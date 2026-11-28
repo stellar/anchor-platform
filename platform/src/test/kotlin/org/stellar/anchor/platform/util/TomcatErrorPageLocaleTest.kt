@@ -17,13 +17,16 @@ import org.junit.jupiter.api.Test
  * HackerOne #4243067 (ANCHOR-1591): when Tomcat refuses a request after reading its headers, its
  * error page is rendered in the language of the first `Accept-Language` tag it has text for. On
  * Tomcat 10.1.19 every tag it tried left an entry in the JDK's cache of missing resource bundles,
- * and nothing evicted it, so about 180 refused requests carrying 1,085 new tags each filled a 256
- * MiB heap until the process restarted.
+ * held by soft references that the JDK frees only when memory runs short, so about 180 refused
+ * requests carrying 1,085 new tags each filled a 256 MiB heap and kept the server in a full-GC
+ * loop.
  *
  * The tests run a real embedded Tomcat, the same artifact the SEP and Platform servers embed, and
  * send it raw HTTP, so Tomcat itself parses the encoded slash and the long header. Retention is
- * measured as live heap after full GCs: the leak keeps about 1.4 MiB per request, the fixed Tomcat
- * about 10 KiB.
+ * measured as live heap after full GCs: the leak keeps about 1.4 MiB per request. Tomcat 10.1.62
+ * only looks up the first 10 tags, so it keeps at most 10 entries (about 5 KiB) per refused
+ * request: 100 times less, but not zero. These tests bound that growth for 100 requests; they do
+ * not show that the heap stays flat under a long flood.
  */
 class TomcatErrorPageLocaleTest {
   companion object {
@@ -32,7 +35,8 @@ class TomcatErrorPageLocaleTest {
     private const val REQUESTS = 100
     private const val TAGS_PER_REQUEST = 1085 // 7.6 KB, inside Tomcat's 8 KiB header limit
     private const val TAG_LENGTH = 6
-    // 100 requests keep about 139 MiB on 10.1.19 and about 1 MiB on 10.1.62.
+    // 100 requests keep about 139 MiB on 10.1.19 and about 0.5 MiB on 10.1.62 (at most 10 cache
+    // entries each, held until memory runs short).
     private const val MAX_GROWTH_BYTES = 48L * 1024 * 1024
 
     private lateinit var tomcat: Tomcat
