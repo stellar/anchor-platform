@@ -12,12 +12,15 @@ import java.util.concurrent.atomic.AtomicLong
  * every byte the client reads. Modeled on `.claude/reports/4247814/ChunkProbe.java`.
  *
  * An endless stream stops after [ENDLESS_LIMIT] bytes and then holds the connection open, so a
- * client without a byte cap fails by timeout instead of taking the test JVM's heap.
+ * client without a byte cap fails by timeout instead of taking the test JVM's heap or CPU.
  */
 internal class WireAttackServer(private val handler: (Socket, WireAttackServer) -> Unit) :
   AutoCloseable {
   companion object {
-    const val ENDLESS_LIMIT = 64L * 1024 * 1024
+    // Four times the cap. Larger is not needed to show the cap acts, and without the cap okio
+    // scans buffered chunk-size digits one by one (quadratic), so a big stream would hang a test
+    // that should fail.
+    const val ENDLESS_LIMIT = 4L * 1024 * 1024
     const val CHUNKED_HEAD =
       "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n"
 
@@ -25,6 +28,24 @@ internal class WireAttackServer(private val handler: (Socket, WireAttackServer) 
     fun chunkExtension() = WireAttackServer { socket, server ->
       server.readRequest(socket)
       server.streamEndless(socket, CHUNKED_HEAD + "1;", 'a')
+    }
+
+    /** A chunked answer whose chunk size is endless hexadecimal digits (no `;`, no CRLF). */
+    fun chunkDigits() = WireAttackServer { socket, server ->
+      server.readRequest(socket)
+      server.streamEndless(socket, CHUNKED_HEAD, 'a')
+    }
+
+    /** A valid chunk and the last chunk, then a trailer line that never ends. */
+    fun trailerLine() = WireAttackServer { socket, server ->
+      server.readRequest(socket)
+      server.streamEndless(socket, CHUNKED_HEAD + "5\r\nhello\r\n0\r\nX-Trailer: ", 'a')
+    }
+
+    /** A status line, then a header line that never ends. */
+    fun headerLine() = WireAttackServer { socket, server ->
+      server.readRequest(socket)
+      server.streamEndless(socket, "HTTP/1.1 200 OK\r\nX-Pad: ", 'a')
     }
   }
 
