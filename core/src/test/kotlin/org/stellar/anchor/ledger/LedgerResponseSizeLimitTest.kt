@@ -208,6 +208,48 @@ internal class LedgerResponseSizeLimitTest {
     }
   }
 
+  // CFG-02 (Horizon half): the limit comes from the config
+  @Test
+  fun `Horizon built from the config uses its max response bytes`() {
+    val config = mockk<StellarNetworkConfig>()
+    every { config.horizonUrl } returns url()
+    every { config.maxResponseBytes } returns HORIZON_LIMIT
+    val horizon = Horizon(config)
+
+    server.enqueue(declared(padded(horizonTransactionJson(), HORIZON_LIMIT)))
+    assertEquals(HASH, horizon.getTransaction(HASH).hash)
+
+    server.enqueue(declared(padded(horizonTransactionJson(), HORIZON_LIMIT + 1)))
+    assertThrows<LedgerResponseTooLargeException> { horizon.getTransaction(HASH) }
+  }
+
+  // LIM-04
+  @Test
+  fun `Horizon getTransaction delivers a small answer unchanged`() {
+    server.enqueue(declared(horizonTransactionJson()))
+    val txn = Horizon(url(), HORIZON_LIMIT).getTransaction(HASH)
+    assertEquals(HASH, txn.hash)
+    assertEquals(1, txn.operations.size)
+  }
+
+  // Edge case: a redirected call is limited on the response the caller receives
+  @Test
+  fun `Horizon getTransaction refuses an oversize answer reached through a redirect`() {
+    server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", server.url("/moved")))
+    server.enqueue(declared(padded(horizonTransactionJson(), HORIZON_LIMIT + 1)))
+    assertThrows<LedgerResponseTooLargeException> {
+      Horizon(url(), HORIZON_LIMIT).getTransaction(HASH)
+    }
+  }
+
+  // Edge case: a failure that is not a refusal is not swallowed (the RuntimeException branch)
+  @Test
+  fun `Horizon getTransaction does not swallow a malformed answer`() {
+    server.enqueue(declared("this is not json"))
+    val ex = assertThrows<RuntimeException> { Horizon(url(), HORIZON_LIMIT).getTransaction(HASH) }
+    assertFalse(ex is LedgerResponseTooLargeException)
+  }
+
   // ---- RPC ----
 
   private fun rpcResult(result: String) = """{"jsonrpc":"2.0","id":"1","result":$result}"""
@@ -277,6 +319,28 @@ internal class LedgerResponseSizeLimitTest {
       assertThrows<LedgerResponseTooLargeException>("$authType over the limit") {
         rpc.getTransaction(HASH)
       }
+    }
+  }
+
+  // LIM-04
+  @Test
+  fun `StellarRpc getTransaction delivers a small successful answer unchanged`() {
+    server.enqueue(declared(rpcResult(rpcSuccess)))
+    assertEquals(HASH, StellarRpc(url(), RPC_LIMIT).getTransaction(HASH).hash)
+  }
+
+  // Edge case: a failure that is not a refusal is not swallowed
+  @Test
+  fun `StellarRpc getTransaction does not swallow a server error or a malformed answer`() {
+    val rpc = StellarRpc(url(), RPC_LIMIT)
+    for ((kind, response) in
+      listOf(
+        "http 500" to MockResponse().setResponseCode(500).setBody("boom"),
+        "malformed" to declared("this is not json"),
+      )) {
+      server.enqueue(response)
+      val ex = assertThrows<RuntimeException>(kind) { rpc.getTransaction(HASH) }
+      assertFalse(ex is LedgerResponseTooLargeException, kind)
     }
   }
 }
