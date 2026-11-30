@@ -31,6 +31,7 @@ import org.xbill.DNS.lookup.LookupSession;
 public class BoundedDnsResolver implements Dns {
   static final long DEFAULT_TIMEOUT_MS = 1_000;
   private static final int MAX_CACHE_ENTRIES = 10_000;
+  static final int MAX_RECORDS_PER_SECTION = 16;
 
   private static final BoundedDnsResolver DEFAULT = new BoundedDnsResolver(DEFAULT_TIMEOUT_MS);
 
@@ -48,7 +49,7 @@ public class BoundedDnsResolver implements Dns {
     cache.setMaxEntries(MAX_CACHE_ENTRIES);
     this.session =
         LookupSession.builder()
-            .resolver(resolver)
+            .resolver(new RecordLimitingResolver(resolver, MAX_RECORDS_PER_SECTION))
             .ndots(config.ndots())
             .searchPath(config.searchPath())
             .cache(cache)

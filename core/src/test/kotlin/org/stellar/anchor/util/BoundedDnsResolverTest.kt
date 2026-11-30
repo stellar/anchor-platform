@@ -71,6 +71,39 @@ class BoundedDnsResolverTest {
     }
   }
 
+  private class ManyRecordsResolver(private val records: Int) : StubResolver() {
+    override fun sendAsync(query: Message): CompletionStage<Message> {
+      val question = query.question
+      val response = Message(query.header.id)
+      response.header.setFlag(Flags.QR.toInt())
+      response.addRecord(question, Section.QUESTION)
+      if (question.type == Type.A) {
+        repeat(records) { response.addRecord(aRecord(question, it), Section.ANSWER) }
+      }
+      return CompletableFuture.completedFuture(response)
+    }
+  }
+
+  private class FailingResolver : StubResolver() {
+    override fun sendAsync(query: Message): CompletionStage<Message> =
+      CompletableFuture.failedFuture(java.io.IOException("nameserver unreachable"))
+  }
+
+  companion object {
+    fun aRecord(question: org.xbill.DNS.Record, i: Int): ARecord =
+      ARecord(
+        question.name,
+        DClass.IN,
+        604_800,
+        InetAddress.getByAddress(
+          byteArrayOf(20, (i shr 16).toByte(), (i shr 8).toByte(), i.toByte())
+        ),
+      )
+
+    fun address(i: Int): InetAddress =
+      InetAddress.getByAddress(byteArrayOf(20, (i shr 16).toByte(), (i shr 8).toByte(), i.toByte()))
+  }
+
   @Test
   fun `test lookup against a nameserver that never answers fails within the timeout`() {
     DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
@@ -169,5 +202,28 @@ class BoundedDnsResolverTest {
     val resolver = BoundedDnsResolver(1_000, StubResolver())
 
     assertThrows(UnknownHostException::class.java) { resolver.lookup("a..b") }
+  }
+
+  @Test
+  fun `test an answer of 4000 A records returns the first 16 addresses`() {
+    val resolver = BoundedDnsResolver(1_000, ManyRecordsResolver(4_000))
+
+    val addresses = resolver.lookup("big.evil.example")
+
+    assertEquals((0 until 16).map { address(it) }, addresses)
+  }
+
+  @Test
+  fun `test an answer of 16 A records returns all of them`() {
+    val resolver = BoundedDnsResolver(1_000, ManyRecordsResolver(16))
+
+    assertEquals((0 until 16).map { address(it) }, resolver.lookup("sixteen.evil.example"))
+  }
+
+  @Test
+  fun `test a failing nameserver makes lookup throw UnknownHostException`() {
+    val resolver = BoundedDnsResolver(1_000, FailingResolver())
+
+    assertThrows(UnknownHostException::class.java) { resolver.lookup("down.example.com") }
   }
 }
