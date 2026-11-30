@@ -176,6 +176,36 @@ internal class ByteLimitedSocketFactoryTest {
     assertEquals(LIMIT.toLong(), second)
   }
 
+  // CDWIRE-18: each socket of one factory has its own budget
+  @Test
+  fun `two sockets of one factory do not share a budget`() {
+    serveBytes(LIMIT + 1, closeAfter = false)
+    serveBytes(LIMIT + 1, closeAfter = false)
+    val a = connect()
+    val b = connect()
+    val buffer = ByteArray(65_536)
+
+    // A spends its whole budget and stops there.
+    var fromA = 0L
+    while (fromA < LIMIT) fromA +=
+      a.getInputStream().read(buffer, 0, minOf(buffer.size.toLong(), LIMIT - fromA).toInt())
+    assertEquals(LIMIT.toLong(), fromA)
+
+    // B reads its own full budget without an exception, although A has spent A's.
+    var fromB = 0L
+    while (fromB < LIMIT) fromB +=
+      b.getInputStream().read(buffer, 0, minOf(buffer.size.toLong(), LIMIT - fromB).toInt())
+    assertEquals(LIMIT.toLong(), fromB)
+
+    // A write on B restarts B's count only: A is still at its limit.
+    b.getOutputStream().write(1)
+    b.getOutputStream().flush()
+    assertEquals(
+      LIMIT_MESSAGE,
+      assertThrows(IOException::class.java) { a.getInputStream().read(buffer) }.message,
+    )
+  }
+
   // Edge case: every createSocket overload returns a limited socket
   @Test
   fun `every createSocket overload returns a limited socket`() {
