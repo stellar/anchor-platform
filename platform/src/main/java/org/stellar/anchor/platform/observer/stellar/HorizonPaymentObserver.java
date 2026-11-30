@@ -33,6 +33,7 @@ import org.stellar.anchor.platform.service.AnchorMetrics;
 import org.stellar.anchor.util.AssetHelper;
 import org.stellar.anchor.util.Log;
 import org.stellar.sdk.MuxedAccount;
+import org.stellar.sdk.TOID;
 import org.stellar.sdk.exception.NetworkException;
 import org.stellar.sdk.requests.EventListener;
 import org.stellar.sdk.requests.PaymentsRequestBuilder;
@@ -93,33 +94,18 @@ public class HorizonPaymentObserver extends AbstractPaymentObserver {
         horizon
             .getServer()
             .payments()
-            .includeTransactions(true)
             .cursor(latestCursor)
             .order(RequestBuilder.Order.ASC)
             .limit(MAX_RESULTS);
+    // The transaction is deliberately not joined (no includeTransactions(true)): Horizon would
+    // attach the whole transaction, with its meta, to every payment of the network, and the SDK
+    // reads an event whole. A transaction is fetched only for a payment that names an observed
+    // account. See HackerOne #4247486.
     return paymentsRequest.stream(
         new EventListener<>() {
           @Override
           public void onEvent(OperationResponse operationResponse) {
-            if (isHealthy()) {
-              traceF("Received operation {}", operationResponse.getId());
-              // clear stream timeout/reconnect status
-              lastActivityTime = Instant.now();
-              silenceTimeoutCount = 0;
-              streamBackoffTimer.reset();
-              try {
-                metricLatestBlockRead.set(operationResponse.getTransaction().getLedger());
-                ;
-                processOperation(operationResponse);
-                metricLatestBlockProcessed.set(operationResponse.getTransaction().getLedger());
-                ;
-              } catch (TransactionException ex) {
-                errorEx("Error handling events", ex);
-                setStatus(DATABASE_ERROR);
-              }
-            } else {
-              warnF("Observer is not healthy. Ignore event {}", operationResponse.getId());
-            }
+            onStreamEvent(operationResponse);
           }
 
           @Override
@@ -127,6 +113,28 @@ public class HorizonPaymentObserver extends AbstractPaymentObserver {
             handleFailure(error.orElse(null));
           }
         });
+  }
+
+  void onStreamEvent(OperationResponse operationResponse) {
+    if (isHealthy()) {
+      traceF("Received operation {}", operationResponse.getId());
+      // clear stream timeout/reconnect status
+      lastActivityTime = Instant.now();
+      silenceTimeoutCount = 0;
+      streamBackoffTimer.reset();
+      try {
+        // An operation id is a TOID: its high 32 bits are the ledger sequence (SEP-35).
+        long ledger = TOID.fromInt64(operationResponse.getId()).getLedgerSequence();
+        metricLatestBlockRead.set(ledger);
+        processOperation(operationResponse);
+        metricLatestBlockProcessed.set(ledger);
+      } catch (TransactionException ex) {
+        errorEx("Error handling events", ex);
+        setStatus(DATABASE_ERROR);
+      }
+    } else {
+      warnF("Observer is not healthy. Ignore event {}", operationResponse.getId());
+    }
   }
 
   void handleFailure(Throwable error) {
