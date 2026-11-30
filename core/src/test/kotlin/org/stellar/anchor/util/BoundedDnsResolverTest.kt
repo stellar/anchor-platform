@@ -1,9 +1,13 @@
 package org.stellar.anchor.util
 
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.lang.ref.WeakReference
+import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.UnknownHostException
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
@@ -188,8 +192,153 @@ class BoundedDnsResolverTest {
     }
   }
 
+  /**
+   * A nameserver on the loopback: every UDP answer carries TC, so the resolver retries over TCP,
+   * where an A query gets [a] distinct A records and an AAAA query [aaaa] distinct AAAA records
+   * (TTL [ttl]); a type with no records gets an empty answer with an SOA. No traffic leaves the
+   * machine.
+   */
+  private class LoopbackNameserver(
+    private val a: Int,
+    private val aaaa: Int,
+    private val ttl: Long,
+  ) : AutoCloseable {
+    private val udp: DatagramSocket
+    private val tcp: ServerSocket
+    val port: Int
+
+    init {
+      var bound: Pair<DatagramSocket, ServerSocket>? = null
+      var attempts = 0
+      while (bound == null) {
+        val socket = DatagramSocket(0, InetAddress.getLoopbackAddress())
+        try {
+          bound = socket to ServerSocket(socket.localPort, 50, InetAddress.getLoopbackAddress())
+        } catch (e: java.io.IOException) {
+          socket.close()
+          if (++attempts >= 10) throw e
+        }
+      }
+      udp = bound.first
+      tcp = bound.second
+      port = udp.localPort
+      daemon { serveUdp() }
+      daemon { serveTcp() }
+    }
+
+    private fun daemon(body: () -> Unit) {
+      Thread { body() }.apply { isDaemon = true }.start()
+    }
+
+    private fun serveUdp() {
+      val buffer = ByteArray(4_096)
+      while (!udp.isClosed) {
+        try {
+          val packet = DatagramPacket(buffer, buffer.size)
+          udp.receive(packet)
+          val query = Message(buffer.copyOf(packet.length))
+          val wire = answer(query, truncated = true)
+          udp.send(DatagramPacket(wire, wire.size, packet.socketAddress))
+        } catch (e: Exception) {
+          // closed, or a malformed datagram
+        }
+      }
+    }
+
+    private fun serveTcp() {
+      while (!tcp.isClosed) {
+        try {
+          val socket = tcp.accept()
+          daemon {
+            socket.use {
+              // dnsjava reuses one TCP connection for the A and the AAAA query
+              val input = DataInputStream(it.getInputStream())
+              val output = DataOutputStream(it.getOutputStream())
+              try {
+                while (true) {
+                  val bytes = ByteArray(input.readUnsignedShort())
+                  input.readFully(bytes)
+                  val wire = answer(Message(bytes), truncated = false)
+                  output.writeShort(wire.size)
+                  output.write(wire)
+                  output.flush()
+                }
+              } catch (e: java.io.IOException) {
+                // the client closed the connection
+              }
+            }
+          }
+        } catch (e: Exception) {
+          // closed
+        }
+      }
+    }
+
+    private fun answer(query: Message, truncated: Boolean): ByteArray {
+      val question = query.question
+      val response = Message(query.header.id)
+      response.header.setFlag(Flags.QR.toInt())
+      response.header.setFlag(Flags.AA.toInt())
+      response.addRecord(question, Section.QUESTION)
+      when {
+        truncated -> response.header.setFlag(Flags.TC.toInt())
+        question.type == Type.A && a > 0 ->
+          repeat(a) {
+            response.addRecord(ARecord(question.name, DClass.IN, ttl, v4(it)), Section.ANSWER)
+          }
+        question.type == Type.AAAA && aaaa > 0 ->
+          repeat(aaaa) {
+            response.addRecord(AAAARecord(question.name, DClass.IN, ttl, v6(it)), Section.ANSWER)
+          }
+        else ->
+          response.addRecord(
+            SOARecord(question.name, DClass.IN, 60, question.name, question.name, 1, 1, 1, 1, 60),
+            Section.AUTHORITY,
+          )
+      }
+      return response.toWire(65_535)
+    }
+
+    override fun close() {
+      udp.close()
+      tcp.close()
+    }
+  }
+
+  private fun loopbackResolver(server: LoopbackNameserver): BoundedDnsResolver {
+    val simple =
+      SimpleResolver(InetSocketAddress(InetAddress.getLoopbackAddress(), server.port)).apply {
+        timeout = Duration.ofSeconds(5)
+      }
+    return BoundedDnsResolver(5_000, simple)
+  }
+
   companion object {
     const val TRACKED_PER_SECTION = 100
+
+    fun v4(i: Int): InetAddress = address(i)
+
+    fun v6(i: Int): InetAddress =
+      InetAddress.getByAddress(
+        byteArrayOf(
+          0x20,
+          0x01,
+          0x0d,
+          0xb8.toByte(),
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          (i shr 8).toByte(),
+          i.toByte()
+        )
+      )
 
     fun aRecord(question: org.xbill.DNS.Record, i: Int): ARecord =
       ARecord(
@@ -467,5 +616,27 @@ class BoundedDnsResolverTest {
     assertEquals(256, BoundedDnsResolver.MAX_CACHE_ENTRIES)
     assertEquals(30, BoundedDnsResolver.MAX_CACHE_TTL_SECONDS)
     assertEquals(16, BoundedDnsResolver.MAX_RECORDS_PER_SECTION)
+  }
+
+  @Test
+  fun `test 4000 A records at a TTL of seven days over UDP truncation then TCP return the first 16`() {
+    LoopbackNameserver(a = 4_000, aaaa = 0, ttl = 604_800).use { server ->
+      val resolver = loopbackResolver(server)
+
+      val addresses = resolver.lookup("h1.evil.example")
+
+      assertEquals((0 until 16).map { v4(it) }, addresses)
+    }
+  }
+
+  @Test
+  fun `test 500 A and 500 AAAA records at a TTL of 30 return 16 of each`() {
+    LoopbackNameserver(a = 500, aaaa = 500, ttl = 30).use { server ->
+      val resolver = loopbackResolver(server)
+
+      val addresses = resolver.lookup("h1.evil.example")
+
+      assertEquals((0 until 16).map { v4(it) } + (0 until 16).map { v6(it) }, addresses)
+    }
   }
 }
