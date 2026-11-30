@@ -1,5 +1,6 @@
 package org.stellar.anchor.util
 
+import java.lang.ref.WeakReference
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -10,7 +11,9 @@ import java.util.concurrent.CompletionStage
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -20,8 +23,11 @@ import org.xbill.DNS.ARecord
 import org.xbill.DNS.DClass
 import org.xbill.DNS.Flags
 import org.xbill.DNS.Message
+import org.xbill.DNS.NSRecord
+import org.xbill.DNS.Name
 import org.xbill.DNS.Rcode
 import org.xbill.DNS.Resolver
+import org.xbill.DNS.SOARecord
 import org.xbill.DNS.Section
 import org.xbill.DNS.SimpleResolver
 import org.xbill.DNS.Type
@@ -89,7 +95,102 @@ class BoundedDnsResolverTest {
       CompletableFuture.failedFuture(java.io.IOException("nameserver unreachable"))
   }
 
+  /**
+   * Answers every A query with [answers] distinct A records, [answers] NS records and [answers]
+   * glue A records (the shape of #4249434 and #4251183), each set under names of its own. It keeps
+   * a weak reference on the first [TRACKED_PER_SECTION] records of every section (the cache can
+   * only keep a prefix of an answer, and tracking all 12,000 per name would cost more heap than the
+   * test measures), so a test can count what the cache still holds.
+   */
+  private class TrackingResolver(
+    private val answers: Int,
+    private val ttl: Int,
+    private val delayMs: Long = 0,
+  ) : StubResolver() {
+    val tracked = java.util.concurrent.CopyOnWriteArrayList<WeakReference<org.xbill.DNS.Record>>()
+    val aQueries = AtomicInteger()
+    private val scheduler = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
+    private val prefixes = Array(answers) { Name.fromString("ns$it") }
+    private val addresses = Array(answers) { address(it) }
+
+    fun reachable(): Int {
+      var count = 0
+      repeat(5) {
+        System.gc()
+        Thread.sleep(50)
+        count = tracked.count { it.get() != null }
+      }
+      return count
+    }
+
+    fun close() {
+      scheduler.shutdownNow()
+    }
+
+    private fun maybeTrack(record: org.xbill.DNS.Record, index: Int): org.xbill.DNS.Record {
+      if (index < TRACKED_PER_SECTION) tracked.add(WeakReference(record))
+      return record
+    }
+
+    override fun sendAsync(query: Message): CompletionStage<Message> {
+      val question = query.question
+      val response = Message(query.header.id)
+      response.header.setFlag(Flags.QR.toInt())
+      response.addRecord(question, Section.QUESTION)
+      if (question.type == Type.A) {
+        aQueries.incrementAndGet()
+        val zone = Name(question.name, 1)
+        repeat(answers) {
+          response.addRecord(maybeTrack(aRecord(question, it), it), Section.ANSWER)
+        }
+        repeat(answers) {
+          val ns = Name.concatenate(prefixes[it], zone)
+          response.addRecord(
+            maybeTrack(NSRecord(zone, DClass.IN, ttl.toLong(), ns), it),
+            Section.AUTHORITY,
+          )
+          response.addRecord(
+            maybeTrack(ARecord(ns, DClass.IN, ttl.toLong(), addresses[it]), it),
+            Section.ADDITIONAL,
+          )
+        }
+      }
+      if (delayMs == 0L) return CompletableFuture.completedFuture(response)
+      val future = CompletableFuture<Message>()
+      scheduler.schedule({ future.complete(response) }, delayMs, TimeUnit.MILLISECONDS)
+      return future
+    }
+  }
+
+  /** NXDOMAIN with an SOA whose negative TTL is a day. */
+  private class NxDomainResolver : StubResolver() {
+    val aQueries = AtomicInteger()
+
+    override fun sendAsync(query: Message): CompletionStage<Message> {
+      val question = query.question
+      if (question.type == Type.A) aQueries.incrementAndGet()
+      val response = Message(query.header.id)
+      response.header.setFlag(Flags.QR.toInt())
+      response.header.rcode = Rcode.NXDOMAIN
+      response.addRecord(question, Section.QUESTION)
+      val zone = Name.fromString("example.")
+      response.addRecord(
+        SOARecord(zone, DClass.IN, 86_400, zone, zone, 1, 1, 1, 1, 86_400),
+        Section.AUTHORITY,
+      )
+      return CompletableFuture.completedFuture(response)
+    }
+  }
+
+  private fun lookupMany(resolver: BoundedDnsResolver, names: Int) {
+    for (i in 0 until names) {
+      resolver.lookup("h$i.z$i.evil.example")
+    }
+  }
+
   companion object {
+    const val TRACKED_PER_SECTION = 100
+
     fun aRecord(question: org.xbill.DNS.Record, i: Int): ARecord =
       ARecord(
         question.name,
@@ -225,5 +326,146 @@ class BoundedDnsResolverTest {
     val resolver = BoundedDnsResolver(1_000, FailingResolver())
 
     assertThrows(UnknownHostException::class.java) { resolver.lookup("down.example.com") }
+  }
+
+  @Test
+  fun `test a small name bound keeps at most names times 16 records after a full GC`() {
+    val stub = TrackingResolver(answers = 4_000, ttl = 604_800)
+    try {
+      val resolver =
+        BoundedDnsResolver(
+          1_000,
+          stub,
+          4,
+          30,
+          16,
+        )
+
+      lookupMany(resolver, 300)
+
+      assertEquals(300 * 3 * TRACKED_PER_SECTION, stub.tracked.size)
+      val reachable = stub.reachable()
+      assertTrue(reachable <= 4 * 16, "expected at most 64 records reachable, found $reachable")
+    } finally {
+      stub.close()
+    }
+  }
+
+  @Test
+  fun `test the default bounds keep at most 256 times 16 records after 400 names of 4000 records`() {
+    val stub = TrackingResolver(answers = 4_000, ttl = 604_800)
+    try {
+      val resolver = BoundedDnsResolver(1_000, stub)
+
+      lookupMany(resolver, 400)
+
+      val reachable = stub.reachable()
+      assertTrue(
+        reachable <= 256 * 16,
+        "expected at most 4096 records reachable out of ${stub.tracked.size}, found $reachable",
+      )
+    } finally {
+      stub.close()
+    }
+  }
+
+  @Test
+  fun `test the same answers are retained when nothing is cut, so the bound is what holds them`() {
+    val stub = TrackingResolver(answers = 1_000, ttl = 604_800)
+    try {
+      val resolver =
+        BoundedDnsResolver(
+          1_000,
+          stub,
+          10_000,
+          604_800,
+          4_000,
+        )
+
+      lookupMany(resolver, 20)
+
+      val reachable = stub.reachable()
+      assertTrue(
+        reachable >= 20 * TRACKED_PER_SECTION,
+        "expected the uncut answers to stay reachable, found $reachable"
+      )
+    } finally {
+      stub.close()
+    }
+  }
+
+  @Test
+  fun `test an answer that arrives after the caller gave up still keeps at most 16 per section`() {
+    val stub = TrackingResolver(answers = 4_000, ttl = 604_800, delayMs = 500)
+    try {
+      val resolver = BoundedDnsResolver(300, stub)
+
+      assertThrows(UnknownHostException::class.java) { resolver.lookup("late.z.evil.example") }
+      Thread.sleep(1_000)
+
+      assertEquals(3 * TRACKED_PER_SECTION, stub.tracked.size, "the late answer was built")
+      val reachable = stub.reachable()
+      assertTrue(reachable > 0, "the late answer reaches the cache, as the reporter saw")
+      assertTrue(reachable <= 3 * 16, "expected at most 48 records reachable, found $reachable")
+    } finally {
+      stub.close()
+    }
+  }
+
+  @Test
+  fun `test an answer with a long TTL is served from the cache inside the lifetime and refreshed after it`() {
+    val stub = TrackingResolver(answers = 1, ttl = 604_800)
+    try {
+      val resolver =
+        BoundedDnsResolver(
+          1_000,
+          stub,
+          256,
+          2,
+          16,
+        )
+
+      resolver.lookup("one.z.evil.example")
+      assertEquals(1, stub.aQueries.get())
+      resolver.lookup("one.z.evil.example")
+      assertEquals(1, stub.aQueries.get(), "a repeat inside the lifetime is a cache hit")
+
+      Thread.sleep(2_300)
+      resolver.lookup("one.z.evil.example")
+
+      assertEquals(2, stub.aQueries.get(), "a lookup after the lifetime asks again")
+    } finally {
+      stub.close()
+    }
+  }
+
+  @Test
+  fun `test a negative answer with a one day SOA is cached for the lifetime only`() {
+    val stub = NxDomainResolver()
+    val resolver =
+      BoundedDnsResolver(
+        1_000,
+        stub,
+        256,
+        2,
+        16,
+      )
+
+    assertThrows(UnknownHostException::class.java) { resolver.lookup("gone.example") }
+    assertEquals(1, stub.aQueries.get())
+    assertThrows(UnknownHostException::class.java) { resolver.lookup("gone.example") }
+    assertEquals(1, stub.aQueries.get(), "a repeat inside the lifetime is a cache hit")
+
+    Thread.sleep(2_300)
+    assertThrows(UnknownHostException::class.java) { resolver.lookup("gone.example") }
+
+    assertEquals(2, stub.aQueries.get(), "a lookup after the lifetime asks again")
+  }
+
+  @Test
+  fun `test the existing constructors use 256 names, 30 seconds and 16 records`() {
+    assertEquals(256, BoundedDnsResolver.MAX_CACHE_ENTRIES)
+    assertEquals(30, BoundedDnsResolver.MAX_CACHE_TTL_SECONDS)
+    assertEquals(16, BoundedDnsResolver.MAX_RECORDS_PER_SECTION)
   }
 }
