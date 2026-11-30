@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
 import org.stellar.anchor.api.exception.LedgerException
 import org.stellar.anchor.api.exception.LedgerResponseTooLargeException
@@ -36,6 +37,7 @@ import org.stellar.sdk.responses.sorobanrpc.SendTransactionResponse
  * chunked, and accept one of exactly the limit. Real HTTP against a MockWebServer: the SDK wraps
  * the interceptor's refusal, and these tests show what `getTransaction` makes of it.
  */
+@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 internal class LedgerResponseSizeLimitTest {
   companion object {
     private const val HORIZON_LIMIT = 4096L
