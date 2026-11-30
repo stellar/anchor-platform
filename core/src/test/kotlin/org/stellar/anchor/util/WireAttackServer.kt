@@ -148,7 +148,12 @@ internal class WireAttackServer(
   fun readRequest(socket: Socket): String {
     val head = StringBuilder()
     val input = socket.getInputStream()
-    while (!head.endsWith("\r\n\r\n")) {
+    // A TLS ClientHello (https attempt against this plain host) ends the connection at once, as a
+    // plain-HTTP server that does not speak TLS would, instead of waiting for a request.
+    val first = input.read()
+    if (first == 0x16) throw IOException("TLS handshake sent to a plain-HTTP host")
+    if (first >= 0) head.append(first.toChar())
+    while (first >= 0 && !head.endsWith("\r\n\r\n")) {
       val b = input.read()
       if (b < 0) break
       head.append(b.toChar())
