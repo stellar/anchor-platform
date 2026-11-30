@@ -622,6 +622,7 @@ class BoundedDnsResolverTest {
       assertEquals(256, resolver.cache.maxEntries)
       assertEquals(30, resolver.cache.maxCache)
       assertEquals(30, resolver.cache.maxNCache)
+      assertEquals(16, resolver.limiter.maxRecordsPerSection)
     }
   }
 

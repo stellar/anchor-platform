@@ -25,7 +25,8 @@ class RecordLimitingResolver implements Resolver {
   private static final int[] SECTIONS = {Section.ANSWER, Section.AUTHORITY, Section.ADDITIONAL};
 
   private final Resolver delegate;
-  private final int maxRecordsPerSection;
+  // Package-private so tests can assert the cap a constructor chain applied.
+  final int maxRecordsPerSection;
 
   RecordLimitingResolver(Resolver delegate, int maxRecordsPerSection) {
     this.delegate = delegate;
