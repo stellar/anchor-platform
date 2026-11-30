@@ -56,6 +56,9 @@ public class OkHttpUtil {
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)
         .protocols(List.of(Protocol.HTTP_1_1))
+        // The host is chosen by the caller: bound what the codec may read from it, because the
+        // call timeout and the decoded body cap do not (an endless chunk-size line is buffered).
+        .socketFactory(new ByteLimitedSocketFactory())
         .dns(dns)
         .build();
   }

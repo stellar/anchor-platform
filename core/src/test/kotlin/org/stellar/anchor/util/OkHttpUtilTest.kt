@@ -33,6 +33,25 @@ internal class OkHttpUtilTest {
     assertEquals(1_000, client.callTimeoutMillis)
   }
 
+  // CDWIRE-11
+  @Test
+  fun `test buildClient(Dns, long) keeps its settings and adds only the byte cap`() {
+    val dns =
+      object : Dns {
+        override fun lookup(hostname: String) = Dns.SYSTEM.lookup(hostname)
+      }
+    val client = OkHttpUtil.buildClient(dns, 2_500)
+    assertEquals(5_000, client.connectTimeoutMillis)
+    assertEquals(10_000, client.readTimeoutMillis)
+    assertEquals(2_500, client.callTimeoutMillis)
+    assertFalse(client.followRedirects)
+    assertFalse(client.followSslRedirects)
+    assertFalse(client.retryOnConnectionFailure)
+    assertEquals(listOf(Protocol.HTTP_1_1), client.protocols)
+    assertTrue(client.dns === dns)
+    assertTrue(client.socketFactory is ByteLimitedSocketFactory)
+  }
+
   @Test
   fun `test buildJsonPostRequest() ok`() {
     val request = OkHttpUtil.buildJsonPostRequest(TEST_URL, TEST_JSON)
