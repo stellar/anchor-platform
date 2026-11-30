@@ -19,6 +19,21 @@ internal class ClientDomainByteCapTest {
       return f.get(null) as OkHttpClient
     }
 
+    const val LIMIT_BYTES = 1_048_576L
+
+    /**
+     * True when the failure was stopped by one of the two bounds: this cap's message, or OkHttp's
+     * own line limit (`\n not found: limit=N`) with N no larger than the cap.
+     */
+    fun stoppedWithinBound(error: Throwable): Boolean {
+      if (chainContains(error, LIMIT_MESSAGE)) return true
+      val limits =
+        generateSequence(error) { it.cause }
+          .mapNotNull { Regex("not found: limit=(\\d+)").find(it.message ?: "") }
+          .map { it.groupValues[1].toLong() }
+      return limits.any { it in 1..LIMIT_BYTES }
+    }
+
     /** True when [message] appears in the message of [error] or any of its causes. */
     fun chainContains(error: Throwable, message: String): Boolean =
       generateSequence(error) { it.cause }.any { it.message?.contains(message) == true }
@@ -63,5 +78,37 @@ internal class ClientDomainByteCapTest {
       elapsedMs < CALL_TIMEOUT_MS,
       "ended after $elapsedMs ms, not before the call timeout"
     )
+  }
+
+  /** Fetches from [server] with the production builder; returns the failure and the elapsed ms. */
+  private fun failedFetch(server: WireAttackServer): Pair<IOException, Long> {
+    val client = OkHttpUtil.buildClient(Dns.SYSTEM, CALL_TIMEOUT_MS)
+    val started = System.nanoTime()
+    val error = assertThrows(IOException::class.java) { Sep1Helper.readToml(url(server), client) }
+    return Pair(error, (System.nanoTime() - started) / 1_000_000)
+  }
+
+  // CDWIRE-03
+  @Test
+  fun `an endless run of chunk-size digits is cut at the byte limit`() {
+    val (error, elapsedMs) = failedFetch(host(WireAttackServer.chunkDigits()))
+    assertTrue(chainContains(error, LIMIT_MESSAGE), "cause chain: ${error.stackTraceToString()}")
+    assertTrue(elapsedMs < CALL_TIMEOUT_MS, "ended after $elapsedMs ms")
+  }
+
+  // CDWIRE-04: OkHttp's own 256 KiB header limit reads the trailer, so either bound may stop it
+  @Test
+  fun `an endless trailer line is stopped within the byte limit`() {
+    val (error, elapsedMs) = failedFetch(host(WireAttackServer.trailerLine()))
+    assertTrue(stoppedWithinBound(error), "cause chain: ${error.stackTraceToString()}")
+    assertTrue(elapsedMs < CALL_TIMEOUT_MS, "ended after $elapsedMs ms")
+  }
+
+  // CDWIRE-05
+  @Test
+  fun `an endless header line is stopped within the byte limit`() {
+    val (error, elapsedMs) = failedFetch(host(WireAttackServer.headerLine()))
+    assertTrue(stoppedWithinBound(error), "cause chain: ${error.stackTraceToString()}")
+    assertTrue(elapsedMs < CALL_TIMEOUT_MS, "ended after $elapsedMs ms")
   }
 }
