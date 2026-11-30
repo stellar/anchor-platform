@@ -22,6 +22,7 @@ import org.stellar.anchor.platform.config.PlatformApiConfig;
 import org.stellar.anchor.platform.config.PlatformServerConfig;
 import org.stellar.anchor.platform.data.JdbcClientConfigRepo;
 import org.stellar.anchor.platform.service.*;
+import org.stellar.anchor.platform.utils.FormBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.RequestBodySizeLimitFilter;
 import org.stellar.anchor.sep24.Sep24DepositInfoGenerator;
 import org.stellar.anchor.sep24.Sep24TransactionStore;
@@ -78,6 +79,24 @@ public class PlatformServerBeans {
       throw new InvalidConfigException("platform_server.max_patch_records must be positive");
     }
     return RequestBodySizeLimitFilter.registration(maxRequestBodySize);
+  }
+
+  @Bean
+  public FilterRegistrationBean<FormBodySizeLimitFilter> formBodySizeLimitFilter(
+      PlatformServerConfig platformServerConfig) throws InvalidConfigException {
+    long maxFormBodySize = platformServerConfig.getMaxFormBodySize();
+    if (maxFormBodySize <= 0) {
+      throw new InvalidConfigException(
+          "platform_server.max_form_body_size must be a positive number of bytes");
+    }
+    FilterRegistrationBean<FormBodySizeLimitFilter> registrationBean =
+        new FilterRegistrationBean<>();
+    registrationBean.setFilter(new FormBodySizeLimitFilter(maxFormBodySize));
+    registrationBean.addUrlPatterns("/*");
+    // Must run before Spring's FormContentFilter, which parses the form body, and before the token
+    // filter.
+    registrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+    return registrationBean;
   }
 
   @Bean
