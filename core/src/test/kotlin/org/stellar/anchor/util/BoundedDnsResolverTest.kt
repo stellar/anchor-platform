@@ -616,6 +616,28 @@ class BoundedDnsResolverTest {
     assertEquals(256, BoundedDnsResolver.MAX_CACHE_ENTRIES)
     assertEquals(30, BoundedDnsResolver.MAX_CACHE_TTL_SECONDS)
     assertEquals(16, BoundedDnsResolver.MAX_RECORDS_PER_SECTION)
+
+    // the constructors the production code uses must apply them
+    for (resolver in listOf(BoundedDnsResolver(1_000, StubResolver()), BoundedDnsResolver(1_000))) {
+      assertEquals(256, resolver.cache.maxEntries)
+      assertEquals(30, resolver.cache.maxCache)
+      assertEquals(30, resolver.cache.maxNCache)
+    }
+  }
+
+  @Test
+  fun `test the default constructor never holds more than 256 names under a flood`() {
+    val stub = TrackingResolver(answers = 100, ttl = 604_800)
+    try {
+      val resolver = BoundedDnsResolver(1_000, stub)
+
+      lookupMany(resolver, 400)
+
+      assertTrue(resolver.cache.size > 0, "the lookups reached the cache")
+      assertTrue(resolver.cache.size <= 256, "cache holds ${resolver.cache.size} names")
+    } finally {
+      stub.close()
+    }
   }
 
   @Test

@@ -153,6 +153,17 @@ class RecordLimitingResolverTest {
   }
 
   @Test
+  fun `test 17 records in the authority or additional section lose only the 17th`() {
+    val authority = response(authority = 17)
+    val authorityAll = authority.getSection(Section.AUTHORITY).toList()
+    val additional = response(additional = 17)
+    val additionalAll = additional.getSection(Section.ADDITIONAL).toList()
+
+    assertEquals(authorityAll.take(16), limited(authority).getSection(Section.AUTHORITY))
+    assertEquals(additionalAll.take(16), limited(additional).getSection(Section.ADDITIONAL))
+  }
+
+  @Test
   fun `test an empty section stays empty and the header counts match`() {
     val out = limited(response(answers = 4_000))
 
@@ -188,6 +199,23 @@ class RecordLimitingResolverTest {
     val ex =
       assertThrows(ExecutionException::class.java) {
         resolver.sendAsync(query).toCompletableFuture().get()
+      }
+
+    assertSame(failure, ex.cause)
+  }
+
+  @Test
+  fun `test a delegate failure is propagated unchanged through the executor variant`() {
+    val failure = java.io.IOException("nameserver unreachable")
+    val resolver =
+      RecordLimitingResolver(
+        FixedResolver(CompletableFuture.failedFuture(failure)),
+        limit,
+      )
+
+    val ex =
+      assertThrows(ExecutionException::class.java) {
+        resolver.sendAsync(query, Executor { it.run() }).toCompletableFuture().get()
       }
 
     assertSame(failure, ex.cause)

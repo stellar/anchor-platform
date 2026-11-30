@@ -38,6 +38,8 @@ public class BoundedDnsResolver implements Dns {
 
   private final LookupSession session;
   private final long timeoutMs;
+  // Package-private so tests can assert the bounds the constructors applied.
+  final Cache cache;
 
   BoundedDnsResolver(long timeoutMs) {
     this(timeoutMs, systemResolver(timeoutMs));
@@ -62,7 +64,7 @@ public class BoundedDnsResolver implements Dns {
       int maxRecordsPerSection) {
     this.timeoutMs = timeoutMs;
     ResolverConfig config = ResolverConfig.getCurrentConfig();
-    Cache cache = new Cache(DClass.IN);
+    this.cache = new Cache(DClass.IN);
     cache.setMaxEntries(maxEntries);
     cache.setMaxCache(maxTtlSeconds);
     cache.setMaxNCache(maxTtlSeconds);
