@@ -177,4 +177,49 @@ internal class ClientDomainByteCapTest {
       pool.shutdownNow()
     }
   }
+
+  private fun tomlOf(server: WireAttackServer, client: OkHttpClient = fetchOnlyClient()) =
+    Sep1Helper.readToml(url(server), client)
+
+  private fun fetchOnlyClient() = OkHttpUtil.buildClient(Dns.SYSTEM, 5_000)
+
+  // CDWIRE-08
+  @Test
+  fun `a valid response of exactly the limit on the wire is returned`() {
+    val server = host(WireAttackServer.exactChunked(LIMIT_BYTES.toInt()))
+    assertEquals("bar", tomlOf(server).getString("FOO"))
+    assertEquals(LIMIT_BYTES, server.written.get())
+  }
+
+  // CDWIRE-09
+  @Test
+  fun `a valid response one byte over the limit on the wire fails at the byte limit`() {
+    val server = host(WireAttackServer.exactChunked(LIMIT_BYTES.toInt() + 1))
+    val error = assertThrows(IOException::class.java) { tomlOf(server) }
+    assertTrue(chainContains(error, LIMIT_MESSAGE), "cause chain: ${error.stackTraceToString()}")
+    assertEquals(LIMIT_BYTES + 1, server.written.get())
+  }
+
+  // CDWIRE-10
+  @Test
+  fun `a reused connection gets a fresh budget for each request`() {
+    val server = host(WireAttackServer.keepAlive(wireBytes = 600_000, requests = 2))
+    val client = fetchOnlyClient()
+    assertEquals("bar", tomlOf(server, client).getString("FOO"))
+    assertEquals("bar", tomlOf(server, client).getString("FOO"))
+    assertEquals(1, server.accepted.get(), "both fetches must use one connection")
+    assertEquals(1_200_000L, server.written.get())
+  }
+
+  // CDWIRE-12
+  @Test
+  fun `a 100 KiB stellar toml is returned unchanged with and without chunked encoding`() {
+    val valueLength = 100 * 1024 - "FOO=\"\"\n".length
+    val body = "FOO=\"" + "a".repeat(valueLength) + "\"\n"
+    assertEquals(100 * 1024, body.length)
+    for (chunked in listOf(true, false)) {
+      val server = host(WireAttackServer.fixedBody(body, chunked))
+      assertEquals("a".repeat(valueLength), tomlOf(server).getString("FOO"), "chunked=$chunked")
+    }
+  }
 }
