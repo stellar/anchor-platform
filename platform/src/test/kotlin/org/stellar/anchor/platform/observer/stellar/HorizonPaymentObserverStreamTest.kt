@@ -44,8 +44,6 @@ class HorizonPaymentObserverStreamTest {
     private const val ENVELOPE_XDR =
       "AAAAAgAAAAACJQsPAYY4MkKbJBd8Wl742m73Fb648rWVhCuwCcbDzAAAAGQAAAfaAAAH2gAAAAEAAAAAAAAAAAAAAABn2vfCAAAAAQAAAA5IZWxsbyBTdGVsbGFyIQAAAAAAAQAAAAAAAAABAAAAANKw4wpgrtrVoAuJ7zcXgZAOgF0etbzpRfZJhXKBED5VAAAAAAAAAAAAAATOAAAAAAAAAAEJxsPMAAAAQLCaLM0qbpcumir7fw4DUT9JLwH23XaViBTDAAbb6nIQGSMqqZgR1gDHQzL6Ub+IG4JXbzOT8GJVwIvpKr37QAg="
     private const val RESULT_XDR = "AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAA="
-    // smaller than the 1 MiB meta the stub attaches when the join is asked
-    private const val OBSERVER_LIMIT = 256L * 1024
     private val OP_UNRELATED = TOID(100, 1, 1).toInt64()
     private val OP_OBSERVED = TOID(101, 1, 1).toInt64()
   }
@@ -153,7 +151,7 @@ class HorizonPaymentObserverStreamTest {
       }
     observer =
       HorizonPaymentObserver(
-        Horizon(server.url("/").toString(), OBSERVER_LIMIT),
+        Horizon(server.url("/").toString()),
         StellarPaymentObserverConfig().apply {
           silenceCheckInterval = 60
           silenceTimeout = 300

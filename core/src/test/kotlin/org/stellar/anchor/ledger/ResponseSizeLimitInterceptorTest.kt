@@ -19,6 +19,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.stellar.anchor.ledger.ResponseSizeLimitInterceptor.ResponseTooLargeException
 
+@org.junit.jupiter.api.Timeout(
+  value = 30,
+  threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD,
+)
 internal class ResponseSizeLimitInterceptorTest {
   companion object {
     private const val LIMIT = 100_000L
