@@ -321,7 +321,9 @@ class StellarRpcPaymentObserverTest {
 
     val registry = io.micrometer.core.instrument.simple.SimpleMeterRegistry()
     io.micrometer.core.instrument.Metrics.addRegistry(registry)
+    io.mockk.mockkStatic(org.stellar.anchor.util.Log::class)
     try {
+      every { org.stellar.anchor.util.Log.errorF(any(), *anyVararg()) } returns Unit
       assertDoesNotThrow {
         observer.processTransferEvent(
           StellarRpcPaymentObserver.ShouldProcessResult.builder()
@@ -331,6 +333,8 @@ class StellarRpcPaymentObserverTest {
         )
       }
       verify(exactly = 0) { observer.processOperation(any(), any(), any()) }
+      // SKIP-02: the log line names the transaction hash
+      verify(exactly = 1) { org.stellar.anchor.util.Log.errorF(any(), "hugeTx", any()) }
       assertEquals(
         1.0,
         registry
@@ -341,6 +345,7 @@ class StellarRpcPaymentObserverTest {
           .count(),
       )
     } finally {
+      io.mockk.unmockkStatic(org.stellar.anchor.util.Log::class)
       io.micrometer.core.instrument.Metrics.removeRegistry(registry)
     }
   }
