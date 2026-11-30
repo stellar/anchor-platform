@@ -21,6 +21,7 @@ public class PropertyStellarNetworkConfig implements StellarNetworkConfig, Valid
   private String horizonUrl;
   private String rpcUrl;
   private RpcAuthConfig rpcAuth;
+  private long maxResponseBytes = DEFAULT_MAX_RESPONSE_BYTES;
   private SecretConfig secretConfig;
 
   public PropertyStellarNetworkConfig(SecretConfig secretConfig) {
@@ -54,6 +55,15 @@ public class PropertyStellarNetworkConfig implements StellarNetworkConfig, Valid
         errors, "network", "stellar-network-empty", "stellar_network.network is not defined.");
 
     config.getStellarNetworkPassphrase();
+
+    if (config.getMaxResponseBytes() <= 0) {
+      errors.rejectValue(
+          "maxResponseBytes",
+          "max-response-bytes-invalid",
+          String.format(
+              "The stellar_network.max_response_bytes:%d must be positive.",
+              config.getMaxResponseBytes()));
+    }
 
     switch (config.getType()) {
       case HORIZON:
