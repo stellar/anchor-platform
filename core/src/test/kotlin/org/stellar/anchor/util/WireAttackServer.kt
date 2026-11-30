@@ -27,6 +27,54 @@ internal class WireAttackServer(
     const val CHUNKED_HEAD =
       "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n"
 
+    const val SMALL_BODY = "FOO=\"bar\"\n"
+
+    /**
+     * A valid chunked answer of exactly [wireBytes] bytes on the wire: the status line and headers,
+     * one chunk holding [body], and the last chunk, with a chunk extension as padding.
+     */
+    fun chunkedResponse(wireBytes: Int, body: String = SMALL_BODY): String {
+      val hex = Integer.toHexString(body.length)
+      val tail = "\r\n$body\r\n0\r\n\r\n"
+      val fixed = CHUNKED_HEAD.length + hex.length + ";pad=".length + tail.length
+      require(wireBytes >= fixed) { "wire size $wireBytes is below the minimum $fixed" }
+      return CHUNKED_HEAD + hex + ";pad=" + "x".repeat(wireBytes - fixed) + tail
+    }
+
+    /** One valid answer of exactly [wireBytes] bytes, then the connection stays open. */
+    fun exactChunked(wireBytes: Int) = WireAttackServer { client, server ->
+      server.readRequest(client)
+      server.write(client, chunkedResponse(wireBytes))
+      server.holdOpen(client)
+    }
+
+    /** Answers [requests] requests on one connection, each with a valid answer of [wireBytes]. */
+    fun keepAlive(wireBytes: Int, requests: Int) = WireAttackServer { client, server ->
+      repeat(requests) {
+        if (server.readRequest(client).isNotEmpty()) {
+          server.write(client, chunkedResponse(wireBytes))
+        }
+      }
+      server.holdOpen(client)
+    }
+
+    /** A valid stellar.toml [body], chunked or with a Content-Length. */
+    fun fixedBody(body: String, chunked: Boolean) = WireAttackServer { client, server ->
+      server.readRequest(client)
+      if (chunked) {
+        server.write(
+          client,
+          CHUNKED_HEAD + Integer.toHexString(body.length) + "\r\n" + body + "\r\n0\r\n\r\n",
+        )
+      } else {
+        server.write(
+          client,
+          "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${body.length}\r\n\r\n$body",
+        )
+      }
+      server.holdOpen(client)
+    }
+
     fun plainServerSocket() = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
 
     /** A TLS server socket whose certificate [certs] holds; the handshake runs on first I/O. */
@@ -130,13 +178,31 @@ internal class WireAttackServer(
       sent += chunk.size
     }
     out.flush()
-    // hold the connection until the client or the test closes it
+    holdOpen(socket)
+  }
+
+  /** Holds the connection until the client or the test closes it. */
+  fun holdOpen(socket: Socket) {
     socket.soTimeout = 5_000
     runCatching { socket.getInputStream().read() }
   }
 
+  /**
+   * Closes the listener and every connection. A TLS socket blocked in a write holds the lock its
+   * own `close()` needs, so each close runs on a daemon thread and is waited for at most a second:
+   * a failing test must end, not hang in teardown.
+   */
   override fun close() {
     runCatching { server.close() }
-    synchronized(sockets) { sockets.forEach { runCatching { it.close() } } }
+    val open = synchronized(sockets) { sockets.toList() }
+    val closers =
+      open.map { socket ->
+        Thread { runCatching { socket.close() } }
+          .also {
+            it.isDaemon = true
+            it.start()
+          }
+      }
+    closers.forEach { it.join(1_000) }
   }
 }
