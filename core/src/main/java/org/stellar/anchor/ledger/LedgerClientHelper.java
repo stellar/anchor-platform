@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.stellar.anchor.api.exception.LedgerException;
+import org.stellar.anchor.api.exception.LedgerResponseTooLargeException;
 import org.stellar.sdk.Address;
 import org.stellar.sdk.StrKey;
 import org.stellar.sdk.TOID;
@@ -22,6 +23,23 @@ import org.stellar.sdk.scval.Scv;
 import org.stellar.sdk.xdr.*;
 
 public class LedgerClientHelper {
+
+  /**
+   * Turns the refusal of {@link ResponseSizeLimitInterceptor}, which the SDK wraps, into a {@link
+   * LedgerResponseTooLargeException}. Does nothing when {@code failure} is anything else.
+   */
+  static void throwIfResponseTooLarge(Throwable failure, String txnHash)
+      throws LedgerResponseTooLargeException {
+    ResponseSizeLimitInterceptor.ResponseTooLargeException refusal =
+        ResponseSizeLimitInterceptor.findRefusal(failure);
+    if (refusal != null) {
+      throw new LedgerResponseTooLargeException(
+          String.format(
+              "The answer for transaction %s is larger than the limit of %d bytes",
+              txnHash, refusal.getLimit()),
+          refusal);
+    }
+  }
 
   /**
    * Convert a Stellar operation to a LedgerOperation.
