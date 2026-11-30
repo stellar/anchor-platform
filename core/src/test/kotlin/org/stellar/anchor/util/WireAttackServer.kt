@@ -6,6 +6,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import okhttp3.tls.HandshakeCertificates
 
 /**
  * A loopback host that answers the fetch with a hand-written HTTP/1.1 stream, so a test controls
@@ -14,8 +15,10 @@ import java.util.concurrent.atomic.AtomicLong
  * An endless stream stops after [ENDLESS_LIMIT] bytes and then holds the connection open, so a
  * client without a byte cap fails by timeout instead of taking the test JVM's heap or CPU.
  */
-internal class WireAttackServer(private val handler: (Socket, WireAttackServer) -> Unit) :
-  AutoCloseable {
+internal class WireAttackServer(
+  private val server: ServerSocket = plainServerSocket(),
+  private val handler: (Socket, WireAttackServer) -> Unit,
+) : AutoCloseable {
   companion object {
     // Four times the cap. Larger is not needed to show the cap acts, and without the cap okio
     // scans buffered chunk-size digits one by one (quadratic), so a big stream would hang a test
@@ -24,11 +27,21 @@ internal class WireAttackServer(private val handler: (Socket, WireAttackServer) 
     const val CHUNKED_HEAD =
       "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n"
 
+    fun plainServerSocket() = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+
+    /** A TLS server socket whose certificate [certs] holds; the handshake runs on first I/O. */
+    fun tlsServerSocket(certs: HandshakeCertificates): ServerSocket =
+      certs
+        .sslContext()
+        .serverSocketFactory
+        .createServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+
     /** The report's stream: a chunked answer whose chunk-size line never ends. */
-    fun chunkExtension() = WireAttackServer { socket, server ->
-      server.readRequest(socket)
-      server.streamEndless(socket, CHUNKED_HEAD + "1;", 'a')
-    }
+    fun chunkExtension(socket: ServerSocket = plainServerSocket()) =
+      WireAttackServer(socket) { client, server ->
+        server.readRequest(client)
+        server.streamEndless(client, CHUNKED_HEAD + "1;", 'a')
+      }
 
     /** A chunked answer whose chunk size is endless hexadecimal digits (no `;`, no CRLF). */
     fun chunkDigits() = WireAttackServer { socket, server ->
@@ -49,7 +62,6 @@ internal class WireAttackServer(private val handler: (Socket, WireAttackServer) 
     }
   }
 
-  private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
   private val sockets = mutableListOf<Socket>()
 
   /** Connections accepted so far. */
@@ -103,14 +115,19 @@ internal class WireAttackServer(private val handler: (Socket, WireAttackServer) 
     written.addAndGet(bytes.size.toLong())
   }
 
-  /** Writes [prefix] and then [fill] bytes without end (up to [ENDLESS_LIMIT]), then waits. */
+  /**
+   * Writes [prefix] and then [fill] bytes without end (up to [ENDLESS_LIMIT] for this connection),
+   * then waits.
+   */
   fun streamEndless(socket: Socket, prefix: String, fill: Char) {
     write(socket, prefix)
     val chunk = ByteArray(65_536) { fill.code.toByte() }
     val out = socket.getOutputStream()
-    while (written.get() < ENDLESS_LIMIT) {
+    var sent = prefix.length.toLong()
+    while (sent < ENDLESS_LIMIT) {
       out.write(chunk)
       written.addAndGet(chunk.size.toLong())
+      sent += chunk.size
     }
     out.flush()
     // hold the connection until the client or the test closes it
