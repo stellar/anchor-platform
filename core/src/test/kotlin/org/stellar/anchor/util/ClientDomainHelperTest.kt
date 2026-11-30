@@ -553,6 +553,26 @@ class ClientDomainHelperTest {
       server.stop(0)
     }
   }
+
+  // CDWIRE-13: the helper SEP-10 and SEP-45 call, on the non-public path with the http retry
+  @Test
+  fun `test fetchSigningKeyFromClientDomain ends quickly on an endless chunk-size line`() {
+    WireAttackServer.chunkExtension().use { server ->
+      val started = System.nanoTime()
+      val error =
+        assertThrows(SepException::class.java) {
+          ClientDomainHelper.fetchSigningKeyFromClientDomain("127.0.0.1:${server.port}", true)
+        }
+      val elapsedMs = (System.nanoTime() - started) / 1_000_000
+
+      assertEquals("Unable to read client_domain's SIGNING_KEY", error.message)
+      // The https attempt is closed by the host at once and the http retry meets the endless line.
+      // Without the byte cap that retry reads until its 1,000 ms call timeout, so finishing
+      // sooner shows the cap ended it.
+      assertEquals(2, server.accepted.get(), "an https attempt and the http retry")
+      assertTrue(elapsedMs < 900, "ended after $elapsedMs ms")
+    }
+  }
 }
 
 private class StubHangingResolver : org.xbill.DNS.Resolver {
