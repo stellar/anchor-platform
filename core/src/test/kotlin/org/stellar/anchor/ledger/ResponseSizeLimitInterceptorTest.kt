@@ -31,6 +31,8 @@ internal class ResponseSizeLimitInterceptorTest {
     var pulled = 0L
 
     override fun read(sink: Buffer, byteCount: Long): Long {
+      // A source is never asked for nothing: fail fast instead of spinning if a reader does.
+      require(byteCount > 0) { "read of $byteCount bytes" }
       if (remaining <= 0) return -1
       val n = min(byteCount, remaining)
       sink.write(ByteArray(n.toInt()) { 'A'.code.toByte() })
@@ -153,6 +155,15 @@ internal class ResponseSizeLimitInterceptorTest {
     val bytes =
       get(client(LIMIT, source, -1, contentType = "text/event-stream")).use { it.body!!.bytes() }
     assertEquals((LIMIT * 5).toInt(), bytes.size)
+  }
+
+  // Edge case: an error answer is bounded too, chunked as well
+  @Test
+  fun `a chunked error answer above the limit is refused`() {
+    val source = CountingSource(LIMIT + 1)
+    get(client(LIMIT, source, -1, contentType = "text/html", code = 502)).use { response ->
+      assertThrows<ResponseTooLargeException> { response.body!!.bytes() }
+    }
   }
 
   // Edge case: an error answer is bounded too

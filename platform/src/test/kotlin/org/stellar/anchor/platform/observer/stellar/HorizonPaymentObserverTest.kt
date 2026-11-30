@@ -480,9 +480,19 @@ class HorizonPaymentObserverTest {
 
     val registry = io.micrometer.core.instrument.simple.SimpleMeterRegistry()
     io.micrometer.core.instrument.Metrics.addRegistry(registry)
+    io.mockk.mockkStatic(org.stellar.anchor.util.Log::class)
     try {
+      every { org.stellar.anchor.util.Log.errorEx(any<String>(), any<Throwable>()) } returns Unit
       observer.processOperation(oversize)
       observer.processOperation(next)
+
+      // SKIP-01: the log line names the operation id and the transaction hash
+      verify(exactly = 1) {
+        org.stellar.anchor.util.Log.errorEx(
+          match<String> { it.contains("123") && it.contains("txHash") && !it.contains("txHash2") },
+          any<Throwable>(),
+        )
+      }
 
       verifyOrder {
         paymentStreamerCursorStore.saveHorizonCursor("999")
@@ -501,6 +511,7 @@ class HorizonPaymentObserverTest {
           .count(),
       )
     } finally {
+      io.mockk.unmockkStatic(org.stellar.anchor.util.Log::class)
       io.micrometer.core.instrument.Metrics.removeRegistry(registry)
     }
   }
