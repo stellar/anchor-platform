@@ -1,9 +1,15 @@
 package org.stellar.anchor.util
 
 import java.io.IOException
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -110,5 +116,65 @@ internal class ClientDomainByteCapTest {
     val (error, elapsedMs) = failedFetch(host(WireAttackServer.headerLine()))
     assertTrue(stoppedWithinBound(error), "cause chain: ${error.stackTraceToString()}")
     assertTrue(elapsedMs < CALL_TIMEOUT_MS, "ended after $elapsedMs ms")
+  }
+
+  // CDWIRE-06
+  @Test
+  fun `the report's stream inside TLS is cut at the byte limit`() {
+    val held = HeldCertificate.Builder().addSubjectAlternativeName("127.0.0.1").build()
+    val serverCerts = HandshakeCertificates.Builder().heldCertificate(held).build()
+    val clientCerts =
+      HandshakeCertificates.Builder().addTrustedCertificate(held.certificate).build()
+    val server =
+      host(WireAttackServer.chunkExtension(WireAttackServer.tlsServerSocket(serverCerts)))
+    // newBuilder() keeps the production builder's socket factory and only adds the test trust store
+    val client =
+      OkHttpUtil.buildClient(Dns.SYSTEM, CALL_TIMEOUT_MS)
+        .newBuilder()
+        .sslSocketFactory(clientCerts.sslSocketFactory(), clientCerts.trustManager)
+        .build()
+
+    val started = System.nanoTime()
+    val error =
+      assertThrows(IOException::class.java) {
+        Sep1Helper.readToml(url(server).replace("http://", "https://"), client)
+      }
+    val elapsedMs = (System.nanoTime() - started) / 1_000_000
+
+    assertTrue(chainContains(error, LIMIT_MESSAGE), "cause chain: ${error.stackTraceToString()}")
+    assertTrue(elapsedMs < CALL_TIMEOUT_MS, "ended after $elapsedMs ms")
+  }
+
+  // CDWIRE-07
+  @Test
+  fun `eight concurrent attacker fetches all fail at the byte limit and none by timeout`() {
+    val server = host(WireAttackServer.chunkExtension())
+    val client = OkHttpUtil.buildClient(Dns.SYSTEM, CALL_TIMEOUT_MS)
+    val pool = Executors.newFixedThreadPool(8)
+    try {
+      val ready = java.util.concurrent.CyclicBarrier(8)
+      val results =
+        pool
+          .invokeAll(
+            List(8) {
+              Callable {
+                ready.await(5, TimeUnit.SECONDS)
+                runCatching { Sep1Helper.readToml(url(server), client) }.exceptionOrNull()
+              }
+            }
+          )
+          .map { it.get(10, TimeUnit.SECONDS) }
+
+      assertEquals(8, results.size)
+      results.forEachIndexed { i, error ->
+        assertTrue(error != null, "fetch $i did not fail")
+        assertTrue(
+          chainContains(error!!, LIMIT_MESSAGE),
+          "fetch $i cause chain: ${error.stackTraceToString()}"
+        )
+      }
+    } finally {
+      pool.shutdownNow()
+    }
   }
 }
