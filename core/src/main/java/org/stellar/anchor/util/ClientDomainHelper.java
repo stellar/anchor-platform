@@ -16,8 +16,10 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import okhttp3.ConnectionPool;
 import okhttp3.Dns;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
@@ -43,10 +45,26 @@ public class ClientDomainHelper {
   private static final long BOUNDED_FETCH_TIMEOUT_MS = 2_500;
   private static final long FETCH_CALL_TIMEOUT_MS = 1_000;
   static Dns dns = BoundedDnsResolver.getDefault();
-  private static final OkHttpClient FETCH_CLIENT =
-      OkHttpUtil.buildClient(hostname -> dns.lookup(hostname), FETCH_CALL_TIMEOUT_MS);
-  private static final OkHttpClient PUBLIC_FETCH_CLIENT =
-      OkHttpUtil.buildClient(validatingDns(), FETCH_CALL_TIMEOUT_MS);
+
+  /**
+   * Builds the HTTP client of one fetch. Replaceable only so tests can observe the clients.
+   *
+   * <p>Each fetch gets its own client because OkHttp keeps, per client, every route whose first
+   * exchange failed and never evicts it, so a client shared by all requests grows with every
+   * hostname a caller names (ANCHOR-1598). {@code newBuilder()} copies that record, so the client
+   * is never derived from one that outlives the call.
+   */
+  static Function<Dns, OkHttpClient> fetchClientFactory = ClientDomainHelper::newFetchClient;
+
+  static OkHttpClient newFetchClient(Dns fetchDns) {
+    // buildClient creates a new builder (and so a new route database) on every call and nothing
+    // else references that client, so the copy below, with its own pool, shares no state with
+    // another fetch.
+    return OkHttpUtil.buildClient(fetchDns, FETCH_CALL_TIMEOUT_MS)
+        .newBuilder()
+        .connectionPool(new ConnectionPool(0, 1, TimeUnit.SECONDS))
+        .build();
+  }
 
   private static class ClientDomainThreadFactory implements ThreadFactory {
     private final AtomicInteger counter = new AtomicInteger();
@@ -98,11 +116,12 @@ public class ClientDomainHelper {
     // allowHttpRetry is true for non-public networks (testnet/dev) and false for mainnet.
     // We only enforce SSRF protection on public network because test/dev environments
     // legitimately use localhost and internal addresses as client_domain.
-    OkHttpClient client = FETCH_CLIENT;
     if (!allowHttpRetry) {
       validateDomainNotPrivateNetwork(clientDomain);
-      client = PUBLIC_FETCH_CLIENT;
     }
+    OkHttpClient client =
+        fetchClientFactory.apply(
+            allowHttpRetry ? hostname -> dns.lookup(hostname) : validatingDns());
 
     String clientSigningKey = "";
     String url = "https://" + clientDomain + "/.well-known/stellar.toml";
@@ -128,6 +147,9 @@ public class ClientDomainHelper {
     } catch (InvalidConfigException e) {
       infoF("Invalid config: {}", e.getMessage());
       throw new SepException(String.format("Invalid config: %s", e.getMessage()));
+    } finally {
+      // Closes anything still pooled, so no socket outlives the call (ANCHOR-1598, #4144603).
+      client.connectionPool().evictAll();
     }
   }
 
