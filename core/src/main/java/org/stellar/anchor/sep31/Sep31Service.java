@@ -120,6 +120,17 @@ public class Sep31Service {
   @Transactional(rollbackOn = {AnchorException.class, RuntimeException.class})
   public Sep31PostTransactionResponse postTransaction(
       WebAuthJwt webAuthJwt, Sep31PostTransactionRequest request) throws AnchorException {
+    try {
+      return doPostTransaction(webAuthJwt, request);
+    } finally {
+      // The context is per request; left behind it would keep the parsed request reachable from
+      // this worker thread until its next SEP-31 call.
+      Context.reset();
+    }
+  }
+
+  private Sep31PostTransactionResponse doPostTransaction(
+      WebAuthJwt webAuthJwt, Sep31PostTransactionRequest request) throws AnchorException {
     Context.reset();
     Context.get().setRequest(request);
     Context.get().setWebAuthJwt(webAuthJwt);
@@ -545,6 +556,15 @@ public class Sep31Service {
 
   @Transactional(rollbackOn = {AnchorException.class, RuntimeException.class})
   public Sep31GetTransactionResponse patchTransaction(
+      WebAuthJwt token, Sep31PatchTransactionRequest request) throws AnchorException {
+    try {
+      return doPatchTransaction(token, request);
+    } finally {
+      Context.reset();
+    }
+  }
+
+  private Sep31GetTransactionResponse doPatchTransaction(
       WebAuthJwt token, Sep31PatchTransactionRequest request) throws AnchorException {
     if (token == null) {
       info("missing SEP-10 token");
@@ -1070,7 +1090,13 @@ public class Sep31Service {
     }
 
     public static void reset() {
-      context.set(null);
+      // remove(), not set(null): the latter leaves the entry in the thread's map.
+      context.remove();
+    }
+
+    /** Whether this thread holds a context; for tests. */
+    static boolean isPresent() {
+      return context.get() != null;
     }
   }
 }

@@ -3219,4 +3219,74 @@ class Sep31ServiceTest {
       assertRejectedWithoutSideEffects(requestWithFields(fields))
     )
   }
+
+  // --- ANCHOR-1604: the per-request context must not outlive the request ---
+
+  @Test
+  fun `test POST transaction leaves no context on the thread after an accepted request`() {
+    useQuotesNotSupportedAssetService()
+    val request =
+      requestWithFields(linkedMapOf("receiver_account_number" to "1", "type" to "SWIFT"))
+    every { txnStore.save(any()) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+    Context.reset()
+
+    sep31Service.postTransaction(
+      TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO),
+      request
+    )
+
+    assertFalse(Context.isPresent())
+  }
+
+  @Test
+  fun `test POST transaction leaves no context on the thread after a rejected request`() {
+    useQuotesNotSupportedAssetService()
+    val request = requestWithFields(mapOf("k".repeat(1_000) to "x"))
+    Context.reset()
+
+    assertRejectedWithoutSideEffects(request)
+
+    assertFalse(Context.isPresent())
+  }
+
+  @Test
+  fun `test POST transaction leaves no context on the thread after an unexpected exception`() {
+    useQuotesNotSupportedAssetService()
+    val request =
+      requestWithFields(linkedMapOf("receiver_account_number" to "1", "type" to "SWIFT"))
+    every { txnStore.save(any()) } throws IllegalStateException("store down")
+    Context.reset()
+
+    assertThrows<IllegalStateException> {
+      sep31Service.postTransaction(
+        TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO),
+        request
+      )
+    }
+
+    assertFalse(Context.isPresent())
+  }
+
+  @Test
+  fun `test PATCH transaction leaves no context on the thread after success and failure`() {
+    val token = TestHelper.createWebAuthJwt()
+    txn.status = "pending_transaction_info_update"
+    every { txnStore.findByTransactionId("a2392add-87c9-42f0-a5c1-5f1728030b68") } returns txn
+    every { txnStore.save(any()) } answers { firstArg() }
+    Context.reset()
+
+    sep31Service.patchTransaction(token, patchRequest)
+    assertFalse(Context.isPresent(), "after a successful PATCH")
+
+    // The status is no longer pending_transaction_info_update, so this one is refused.
+    assertThrows<BadRequestException> { sep31Service.patchTransaction(token, patchRequest) }
+    assertFalse(Context.isPresent(), "after a refused PATCH")
+
+    // Refused before the context is even created.
+    assertThrows<SepNotAuthorizedException> { sep31Service.patchTransaction(null, patchRequest) }
+    assertFalse(Context.isPresent(), "after a PATCH without a token")
+  }
 }
