@@ -91,6 +91,25 @@ internal class StellarRpcSimulateSizeLimitTest {
     assertEquals(limit, refusal!!.limit, message)
   }
 
+  private val latestLedgerJson =
+    """{"jsonrpc":"2.0","id":"1","result":{"id":"abc","protocolVersion":22,"sequence":100}}"""
+
+  /** Another call keeps the 16 MiB limit: 2 MiB is read, 16 MiB + 1 is refused (S45SIM-13). */
+  private fun assertOtherCallsKeepTheConfiguredLimit(rpc: StellarRpc, message: String) {
+    server.enqueue(declared(padded(latestLedgerJson, 2 * ONE_MIB)))
+    assertEquals(100, rpc.getLatestLedger().sequence.toInt(), "$message 2 MiB")
+    server.takeRequest()
+
+    server.enqueue(declared(padded(latestLedgerJson, SIXTEEN_MIB + 1)))
+    val ex = assertThrows<RuntimeException>("$message 16 MiB + 1") { rpc.getLatestLedger() }
+    assertEquals(
+      SIXTEEN_MIB,
+      ResponseSizeLimitInterceptor.findRefusal(ex)!!.limit,
+      "$message 16 MiB + 1",
+    )
+    server.takeRequest()
+  }
+
   private fun configFor(
     authType: RpcAuthConfig.RpcAuthType,
     maxBytes: Long,
@@ -177,12 +196,7 @@ internal class StellarRpcSimulateSizeLimitTest {
       assertRefused(rpc, ONE_MIB, "$authType over the limit")
       server.takeRequest() // the refused call's request, so the queue holds only the next calls
 
-      // Another call keeps the configured limit: 2 MiB is read.
-      val latestLedger =
-        """{"jsonrpc":"2.0","id":"1","result":{"id":"abc","protocolVersion":22,"sequence":100}}"""
-      server.enqueue(declared(padded(latestLedger, 2 * ONE_MIB)))
-      assertEquals(100, rpc.getLatestLedger().sequence.toInt(), "$authType getLatestLedger")
-      server.takeRequest()
+      assertOtherCallsKeepTheConfiguredLimit(rpc, "$authType")
     }
   }
 
@@ -192,11 +206,8 @@ internal class StellarRpcSimulateSizeLimitTest {
     val rpc = StellarRpc(url())
     server.enqueue(declared(padded(simulateJson, ONE_MIB + 1)))
     assertRefused(rpc, ONE_MIB, "url only")
-
-    val latestLedger =
-      """{"jsonrpc":"2.0","id":"1","result":{"id":"abc","protocolVersion":22,"sequence":100}}"""
-    server.enqueue(declared(padded(latestLedger, 2 * ONE_MIB)))
-    assertEquals(100, rpc.getLatestLedger().sequence.toInt())
+    server.takeRequest()
+    assertOtherCallsKeepTheConfiguredLimit(rpc, "url only")
   }
 
   // S45SIM-12: the smaller configured limit wins, on every construction path
