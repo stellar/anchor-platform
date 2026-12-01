@@ -1082,7 +1082,14 @@ class Sep31ServiceTest {
             "enabled": true,
             "receive": {"min_amount": 1, "max_amount": 1000000, "methods": ["SEPA", "SWIFT"]},
             "quotes_supported": false,
-            "quotes_required": false
+            "quotes_required": false,
+            "fields": {
+              "transaction": {
+                "receiver_account_number": {"description": "bank account number", "optional": true},
+                "receiver_routing_number": {"description": "routing number", "optional": true},
+                "type": {"description": "type of deposit to make", "optional": true}
+              }
+            }
           }
         }
       ]
@@ -2913,5 +2920,215 @@ class Sep31ServiceTest {
       }
 
     assertEquals("funding_method(SEPA) does not match quote buy delivery method(sepa)", ex.message)
+  }
+
+  // --- fields.transaction keys: only the names the asset advertises are accepted (ANCHOR-1604) ---
+
+  private val noFieldsAssetJson =
+    """
+    {
+      "items": [
+        {
+          "id": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+          "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+          "significant_decimals": 2,
+          "sep31": {
+            "enabled": true,
+            "receive": {"min_amount": 1, "max_amount": 1000000, "methods": ["SEPA", "SWIFT"]},
+            "quotes_supported": false,
+            "quotes_required": false
+          }
+        }
+      ]
+    }
+    """
+      .trimIndent()
+
+  private fun useNoFieldsAssetService() {
+    sep31Service =
+      Sep31Service(
+        languageConfig,
+        sep31Config,
+        txnStore,
+        quoteStore,
+        DefaultAssetService.fromJsonContent(noFieldsAssetJson),
+        rateIntegration,
+        eventService,
+        Clock.systemUTC(),
+        exchangeAmountsCalculator,
+        customerIdOwnerStore,
+        customerIntegration,
+        clientService,
+      )
+  }
+
+  /** The USDC of `useQuotesNotSupportedAssetService` advertises exactly these three keys. */
+  private fun requestWithFields(fields: Map<String, String>) =
+    ownershipTestRequest(senderId = "sender-customer-id", receiverId = "receiver-customer-id")
+      .apply { this.fields = Sep31TxnFields(LinkedHashMap(fields)) }
+
+  private fun assertRejectedWithoutSideEffects(request: Sep31PostTransactionRequest): String {
+    val ex =
+      assertThrows<BadRequestException> {
+        sep31Service.postTransaction(TestHelper.createWebAuthJwt(), request)
+      }
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { rateIntegration.getRate(any()) }
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIdOwnerStore.verifyOrClaim(any(), any(), any(), any()) }
+    verify(exactly = 0) { quoteStore.findByQuoteId(any()) }
+    return ex.message!!
+  }
+
+  @Test
+  fun `test POST transaction rejects a fields transaction key the asset does not advertise`() {
+    useQuotesNotSupportedAssetService()
+    val request =
+      requestWithFields(
+        linkedMapOf(
+          "receiver_account_number" to "1",
+          "not_advertised" to "x",
+          "another_unknown" to "y",
+        )
+      )
+
+    assertEquals(
+      "[not_advertised] is not an expected field",
+      assertRejectedWithoutSideEffects(request)
+    )
+  }
+
+  @Test
+  fun `test POST transaction echoes at most 64 characters of an unknown key`() {
+    useQuotesNotSupportedAssetService()
+    val request = requestWithFields(mapOf("k".repeat(100_000) to "x"))
+
+    val message = assertRejectedWithoutSideEffects(request)
+
+    assertEquals("[${"k".repeat(64)}...] is not an expected field", message)
+  }
+
+  @Test
+  fun `test POST transaction echoes an unknown key of exactly 64 characters whole`() {
+    useQuotesNotSupportedAssetService()
+    val request = requestWithFields(mapOf("k".repeat(64) to "x"))
+
+    assertEquals(
+      "[${"k".repeat(64)}] is not an expected field",
+      assertRejectedWithoutSideEffects(request)
+    )
+  }
+
+  @Test
+  fun `test POST transaction treats a key differing only by case or whitespace as unknown`() {
+    useQuotesNotSupportedAssetService()
+
+    assertEquals(
+      "[Type] is not an expected field",
+      assertRejectedWithoutSideEffects(requestWithFields(mapOf("Type" to "SWIFT")))
+    )
+    assertEquals(
+      "[ type] is not an expected field",
+      assertRejectedWithoutSideEffects(requestWithFields(mapOf(" type" to "SWIFT")))
+    )
+  }
+
+  @Test
+  fun `test POST transaction reports the unknown key before a missing required key`() {
+    // test_assets.json USDC requires receiver_routing_number and receiver_account_number.
+    val request = Sep31PostTransactionRequest()
+    request.amount = "100"
+    request.assetCode = "USDC"
+    request.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    request.fundingMethod = "SEPA"
+    request.fields = Sep31TxnFields(hashMapOf("not_advertised" to "x"))
+
+    assertEquals(
+      "[not_advertised] is not an expected field",
+      assertRejectedWithoutSideEffects(request)
+    )
+  }
+
+  @Test
+  fun `test POST transaction rejects any key when the asset advertises no fields`() {
+    useNoFieldsAssetService()
+    val request = requestWithFields(mapOf("receiver_account_number" to "1"))
+
+    assertEquals(
+      "[receiver_account_number] is not an expected field",
+      assertRejectedWithoutSideEffects(request)
+    )
+  }
+
+  @Test
+  fun `test POST transaction accepts an empty fields map when the asset advertises no fields`() {
+    useNoFieldsAssetService()
+    every { rateIntegration.getRate(any()) } returns
+      GetRateResponse(
+        GetRateResponse.Rate.builder()
+          .fee(
+            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+          )
+          .build()
+      )
+    val request = ownershipTestRequest().apply { fields = Sep31TxnFields(hashMapOf()) }
+    val txnSlot = slot<Sep31Transaction>()
+    every { txnStore.save(capture(txnSlot)) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+
+    assertDoesNotThrow {
+      sep31Service.postTransaction(
+        TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO),
+        request
+      )
+    }
+
+    assertEquals(emptyMap<String, String>(), txnSlot.captured.fields)
+  }
+
+  @Test
+  fun `test POST transaction stores the advertised keys with the values sent`() {
+    useQuotesNotSupportedAssetService()
+    val sent =
+      linkedMapOf(
+        "receiver_account_number" to "a".repeat(300),
+        "receiver_routing_number" to "r0123",
+        "type" to "SWIFT",
+      )
+    val request =
+      ownershipTestRequest(senderId = "sender-customer-id", receiverId = "receiver-customer-id")
+        .apply { fields = Sep31TxnFields(LinkedHashMap(sent)) }
+    val txnSlot = slot<Sep31Transaction>()
+    every { txnStore.save(capture(txnSlot)) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+
+    assertDoesNotThrow {
+      sep31Service.postTransaction(
+        TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO),
+        request
+      )
+    }
+
+    assertEquals(sent, txnSlot.captured.fields)
+  }
+
+  @Test
+  fun `test PATCH transaction still accepts a transaction whose stored fields hold a legacy key`() {
+    // Rows stored before the POST check existed may carry keys the asset never advertised; the
+    // PATCH merge and its required-field check must keep working on them.
+    val token = TestHelper.createWebAuthJwt()
+    txn.status = "pending_transaction_info_update"
+    txn.fields["legacy_unadvertised_${"k".repeat(1000)}"] = "x"
+    every { txnStore.findByTransactionId("a2392add-87c9-42f0-a5c1-5f1728030b68") } returns txn
+    every { txnStore.save(any()) } answers { firstArg() }
+
+    sep31Service.patchTransaction(token, patchRequest)
+
+    assertEquals("SEPA", txn.fields["type"])
+    assertEquals("pending_receiver", txn.status)
   }
 }

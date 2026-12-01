@@ -52,6 +52,14 @@
         },
         "fields": {
           "transaction": {
+            "receiver_account_number": {
+              "description": "bank account number of the destination",
+              "optional": true
+            },
+            "receiver_routing_number": {
+              "description": "routing number of the destination bank account",
+              "optional": true
+            },
             "type": {
               "description": "type of deposit to make",
               "choices": [

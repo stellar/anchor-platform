@@ -184,6 +184,7 @@ public class Sep31Service {
       throw new BadRequestException("'fields' field cannot be empty");
     }
     Context.get().setTransactionFields(request.getFields().getTransaction());
+    validateFieldKeysAreAdvertised();
     validateRequiredFields();
 
     // Validation that execute HTTP requests
@@ -917,6 +918,52 @@ public class Sep31Service {
         Sep31Info.Fields fields = new Sep31Info.Fields();
         fields.setTransaction(missingFields);
         throw new Sep31MissingFieldException(fields);
+      }
+    }
+  }
+
+  /** Longest part of an unknown `fields.transaction` key that is echoed back or logged. */
+  private static final int MAX_ECHOED_FIELD_KEY_LENGTH = 64;
+
+  /**
+   * Accepts in `fields.transaction` only the names the asset advertises in `/info`. The map is
+   * stored in a JSON column and parsed on every load, so a sender must not choose its keys: the
+   * advertised set bounds both how many keys a transaction carries and how long each is. Runs on
+   * POST only; PATCH is already limited to {@code required_info_updates} and also calls {@link
+   * #validateRequiredFields} on a merged map that may hold rows stored before this check existed.
+   *
+   * @throws BadRequestException on the first key (in request order) the asset does not advertise;
+   *     the message carries at most {@value #MAX_ECHOED_FIELD_KEY_LENGTH} characters of it
+   */
+  void validateFieldKeysAreAdvertised() throws BadRequestException {
+    AssetInfo assetInfo = Context.get().getAsset();
+    Map<String, String> requestFields = Context.get().getTransactionFields();
+    if (assetInfo == null || requestFields == null || requestFields.isEmpty()) {
+      return;
+    }
+
+    AssetResponse fieldSpecs = this.infoResponse.getReceive().get(assetInfo.getCode());
+    Set<String> advertised =
+        fieldSpecs == null
+                || fieldSpecs.getFields() == null
+                || fieldSpecs.getFields().getTransaction() == null
+            ? Set.of()
+            : fieldSpecs.getFields().getTransaction().keySet();
+
+    for (String key : requestFields.keySet()) {
+      if (!advertised.contains(key)) {
+        String echoed =
+            key.length() > MAX_ECHOED_FIELD_KEY_LENGTH
+                ? key.substring(0, MAX_ECHOED_FIELD_KEY_LENGTH) + "..."
+                : key;
+        infoF(
+            "POST /transaction ({}) has an unadvertised fields.transaction key of {} characters: [{}]",
+            Context.get().getWebAuthJwt() == null
+                ? null
+                : Context.get().getWebAuthJwt().getTransactionId(),
+            key.length(),
+            echoed);
+        throw new BadRequestException(String.format("[%s] is not an expected field", echoed));
       }
     }
   }
