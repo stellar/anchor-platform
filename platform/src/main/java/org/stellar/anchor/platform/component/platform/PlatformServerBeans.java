@@ -82,12 +82,7 @@ public class PlatformServerBeans {
     if (platformServerConfig.getMaxPatchRecords() <= 0) {
       throw new InvalidConfigException("platform_server.max_patch_records must be positive");
     }
-    FilterRegistrationBean<RequestBodySizeLimitFilter> registrationBean =
-        new FilterRegistrationBean<>();
-    registrationBean.setFilter(new RequestBodySizeLimitFilter(maxRequestBodySize));
-    registrationBean.addUrlPatterns("/*");
-    registrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);
-    return registrationBean;
+    return RequestBodySizeLimitFilter.registration(maxRequestBodySize);
   }
 
   /**
