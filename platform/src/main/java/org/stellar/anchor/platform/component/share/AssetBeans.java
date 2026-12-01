@@ -12,7 +12,6 @@ import org.stellar.anchor.ledger.LedgerClient;
 import org.stellar.anchor.ledger.StellarRpc;
 import org.stellar.anchor.platform.config.PropertyAssetsConfig;
 import org.stellar.anchor.platform.observer.stellar.SacToAssetMapper;
-import org.stellar.sdk.SorobanServer;
 
 @Configuration
 public class AssetBeans {
@@ -33,6 +32,8 @@ public class AssetBeans {
     if (ledgerClient instanceof StellarRpc stellarRpc) {
       return new SacToAssetMapper(stellarRpc.getSorobanServer());
     }
-    return new SacToAssetMapper(new SorobanServer(stellarNetworkConfig.getRpcUrl()));
+    return new SacToAssetMapper(
+        StellarRpc.newSorobanServer(
+            stellarNetworkConfig.getRpcUrl(), stellarNetworkConfig.getMaxResponseBytes()));
   }
 }

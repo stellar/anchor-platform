@@ -130,6 +130,14 @@ public class StellarRpc implements LedgerClient {
   }
 
   SorobanServer createSorobanServer(String rpcServerUrl, long maxBytes) {
+    return newSorobanServer(rpcServerUrl, maxBytes);
+  }
+
+  /**
+   * Builds a {@link SorobanServer} that refuses an answer above {@code maxBytes}. Every
+   * SorobanServer the platform builds comes from here, so none reads an answer whole.
+   */
+  public static SorobanServer newSorobanServer(String rpcServerUrl, long maxBytes) {
     // The same client as SorobanServer(String) builds, plus the size limit.
     return new SorobanServer(
         rpcServerUrl,
