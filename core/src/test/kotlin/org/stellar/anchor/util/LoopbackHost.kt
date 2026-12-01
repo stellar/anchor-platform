@@ -103,6 +103,7 @@ internal class LoopbackHost(
       try {
         socket.close()
       } catch (e: Exception) {}
+      sockets.remove(socket)
       endedCount.incrementAndGet()
     }
   }

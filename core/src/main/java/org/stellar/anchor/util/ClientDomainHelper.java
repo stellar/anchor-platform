@@ -50,9 +50,10 @@ public class ClientDomainHelper {
    * Builds the HTTP client of one fetch. Replaceable only so tests can observe the clients.
    *
    * <p>Each fetch gets its own client because OkHttp keeps, per client, every route whose first
-   * exchange failed and never evicts it, so a client shared by all requests grows with every
-   * hostname a caller names (ANCHOR-1598). {@code newBuilder()} copies that record, so the client
-   * is never derived from one that outlives the call.
+   * exchange failed and removes it only if a later exchange on that route succeeds, so a client
+   * shared by all requests grows with every hostname a caller names (ANCHOR-1598). {@code
+   * newBuilder()} copies that record, so the client is never derived from one that outlives the
+   * call.
    */
   static Function<Dns, OkHttpClient> fetchClientFactory = ClientDomainHelper::newFetchClient;
 

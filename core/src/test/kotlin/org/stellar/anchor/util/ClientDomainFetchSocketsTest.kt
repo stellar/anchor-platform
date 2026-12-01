@@ -173,6 +173,8 @@ class ClientDomainFetchSocketsTest {
             }
           }
 
+        // Every call must get its own answer; that no call closes another's connection is held by
+        // the per-call clients and pools asserted in ClientDomainFetchClientTest.
         calls.forEach { assertEquals(signingKey, it.get(10, TimeUnit.SECONDS)) }
       } finally {
         workers.shutdownNow()

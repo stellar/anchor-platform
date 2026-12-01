@@ -6,6 +6,7 @@ import java.net.UnknownHostException
 import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.function.Function
 import okhttp3.Dns
 import okhttp3.OkHttpClient
@@ -106,6 +107,21 @@ class ClientDomainFetchClientTest {
       ClientDomainHelper.dns = dnsTo(loopback)
       assertThrows(UnknownHostException::class.java) { passedDns[0].lookup("h0.evil.example") }
     }
+  }
+
+  // Edge case: an SSRF rejection happens before any client is built
+  @Test
+  fun `an SSRF rejection on the mainnet path builds no client`() {
+    val built = AtomicInteger()
+    ClientDomainHelper.fetchClientFactory = Function { d ->
+      built.incrementAndGet()
+      originalFactory.apply(d)
+    }
+
+    val ex = fetch("x.example", false)
+
+    assertEquals("client_domain resolves to a non-public address", ex.message)
+    assertEquals(0, built.get())
   }
 
   // CDROUTE-02
