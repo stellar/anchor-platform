@@ -107,6 +107,25 @@ class NonRetainingJsonFormatMapperTest {
     }
   }
 
+  /** Edge case: an empty or `null` text reads as it does with Hibernate's own mapper. */
+  @Test
+  fun `empty and null JSON text read as Hibernate's default mapper reads them`() {
+    val type = javaTypeOf(JdbcSep31Transaction::class.java.getDeclaredField("fields").genericType)
+
+    for (text in listOf("", "null")) {
+      val expected = runCatching { hibernateDefault.fromString(text, type, options) }
+      val actual = runCatching { ours.fromString(text, type, options) }
+
+      assertEquals(expected.isSuccess, actual.isSuccess, "'$text': succeeds")
+      assertEquals(expected.getOrNull(), actual.getOrNull(), "'$text': value")
+      assertEquals(
+        expected.exceptionOrNull()?.javaClass,
+        actual.exceptionOrNull()?.javaClass,
+        "'$text': exception type"
+      )
+    }
+  }
+
   /** The JSON columns of every entity in the data package, keyed `Entity.field`. */
   private fun jsonColumns(): Map<String, Field> {
     // The default scanner skips abstract classes, and JdbcSepTransaction is an abstract superclass.

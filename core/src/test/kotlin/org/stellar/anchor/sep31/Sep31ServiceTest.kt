@@ -3131,4 +3131,92 @@ class Sep31ServiceTest {
     assertEquals("SEPA", txn.fields["type"])
     assertEquals("pending_receiver", txn.status)
   }
+
+  // --- verifier follow-ups (ANCHOR-1604): edge cases of the key check ---
+
+  @Test
+  fun `test POST transaction accepts advertised keys of 64 and 100 characters`() {
+    // The 64 characters bound only what an unknown key echoes; an advertised key is never cut or
+    // refused for its length.
+    val key64 = "a".repeat(64)
+    val key100 = "b".repeat(100)
+    val assetJson =
+      noFieldsAssetJson.replace(
+        """"quotes_required": false""",
+        """"quotes_required": false,
+          "fields": {"transaction": {
+            "$key64": {"description": "64 characters", "optional": true},
+            "$key100": {"description": "100 characters", "optional": true}
+          }}"""
+      )
+    sep31Service =
+      Sep31Service(
+        languageConfig,
+        sep31Config,
+        txnStore,
+        quoteStore,
+        DefaultAssetService.fromJsonContent(assetJson),
+        rateIntegration,
+        eventService,
+        Clock.systemUTC(),
+        exchangeAmountsCalculator,
+        customerIdOwnerStore,
+        customerIntegration,
+        clientService,
+      )
+    every { rateIntegration.getRate(any()) } returns
+      GetRateResponse(
+        GetRateResponse.Rate.builder()
+          .fee(
+            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+          )
+          .build()
+      )
+    val sent = linkedMapOf(key64 to "x", key100 to "y")
+    val request = ownershipTestRequest().apply { fields = Sep31TxnFields(LinkedHashMap(sent)) }
+    val txnSlot = slot<Sep31Transaction>()
+    every { txnStore.save(capture(txnSlot)) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+
+    assertDoesNotThrow {
+      sep31Service.postTransaction(
+        TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO),
+        request
+      )
+    }
+
+    assertEquals(sent, txnSlot.captured.fields)
+  }
+
+  @Test
+  fun `test POST transaction rejects an unknown key before the quote is looked up`() {
+    // test_assets.json USDC supports quotes, so a quote_id would reach quoteStore if the key check
+    // did not run first.
+    val request = Sep31PostTransactionRequest()
+    request.amount = "100"
+    request.assetCode = "USDC"
+    request.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    request.fundingMethod = "SEPA"
+    request.quoteId = "q-never-looked-up"
+    request.fields = Sep31TxnFields(hashMapOf("not_advertised" to "x"))
+
+    assertEquals(
+      "[not_advertised] is not an expected field",
+      assertRejectedWithoutSideEffects(request)
+    )
+  }
+
+  @Test
+  fun `test POST transaction with 10000 unknown keys is rejected on the first`() {
+    useQuotesNotSupportedAssetService()
+    val fields = linkedMapOf<String, String>()
+    for (i in 0 until 10_000) fields["unknown_$i"] = "x"
+
+    assertEquals(
+      "[unknown_0] is not an expected field",
+      assertRejectedWithoutSideEffects(requestWithFields(fields))
+    )
+  }
 }
