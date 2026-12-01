@@ -112,7 +112,7 @@ class NonRetainingJsonFormatMapperTest {
   fun `empty and null JSON text read as Hibernate's default mapper reads them`() {
     val type = javaTypeOf(JdbcSep31Transaction::class.java.getDeclaredField("fields").genericType)
 
-    for (text in listOf("", "null")) {
+    for (text in listOf<CharSequence?>(null, "", "null")) {
       val expected = runCatching { hibernateDefault.fromString(text, type, options) }
       val actual = runCatching { ours.fromString(text, type, options) }
 

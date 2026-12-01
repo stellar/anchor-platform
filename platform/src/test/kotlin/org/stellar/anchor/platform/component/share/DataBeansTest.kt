@@ -4,7 +4,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer
+import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.ComponentScan
+import org.springframework.context.annotation.Configuration
 import org.stellar.anchor.platform.EventProcessingServer
 import org.stellar.anchor.platform.PlatformServer
 import org.stellar.anchor.platform.SepServer
@@ -44,5 +47,18 @@ class DataBeansTest {
         "${server.simpleName} must scan ${DataBeans::class.java.packageName}: $scanned"
       )
     }
+  }
+
+  /** MAP-04 AC 6: the customizer reaches Hibernate only if Spring registers it as a bean. */
+  @Test
+  fun `the customizer is a bean of a configuration class`() {
+    val method = DataBeans::class.java.getDeclaredMethod("jsonFormatMapperCustomizer")
+
+    assertTrue(
+      DataBeans::class.java.isAnnotationPresent(Configuration::class.java),
+      "DataBeans must be a @Configuration"
+    )
+    assertTrue(method.isAnnotationPresent(Bean::class.java), "the customizer must be a @Bean")
+    assertEquals(HibernatePropertiesCustomizer::class.java, method.returnType)
   }
 }
