@@ -66,6 +66,18 @@ class SepJsonLimitsTest {
       AbstractControllerExceptionHandler::class.java.name
     )
 
+  /** Every event of every logger, to prove no log line carries the body. */
+  private val everything = mutableListOf<String>()
+
+  private val rootAppender =
+    object : AbstractAppender("sep-json-limit-root", null, null, true, Property.EMPTY_ARRAY) {
+      override fun append(event: LogEvent) {
+        everything.add("${event.loggerName} ${event.level} ${event.message.formattedMessage}")
+      }
+    }
+
+  private val rootLogger = LogManager.getRootLogger() as org.apache.logging.log4j.core.Logger
+
   @BeforeEach
   fun setup() {
     sep24Service = mockk()
@@ -91,12 +103,16 @@ class SepJsonLimitsTest {
       org.stellar.anchor.api.sep.sep45.ValidationResponse.builder().token("jwt").build()
     appender.start()
     logger.addAppender(appender)
+    rootAppender.start()
+    rootLogger.addAppender(rootAppender)
   }
 
   @AfterEach
   fun detachAppender() {
     logger.removeAppender(appender)
     appender.stop()
+    rootLogger.removeAppender(rootAppender)
+    rootAppender.stop()
   }
 
   private fun mvc(maxNodes: Int = 5000, maxDepth: Int = 32): MockMvc {
@@ -358,6 +374,18 @@ class SepJsonLimitsTest {
     mvc.perform(request).andExpect(status().isOk)
     assertTrue(received.captured.keys.containsAll((1..10).map { "p$it" }))
 
+    // 10 multipart parameters on SEP-12 PUT /customer against a limit of 2 values
+    var put =
+      multipart("/sep12/customer")
+        .with { it.apply { method = "PUT" } }
+        .requestAttr(JWT_TOKEN, token)
+    mapOf("first_name" to "a", "last_name" to "b", "email_address" to "c").forEach { (k, v) ->
+      put = put.param(k, v)
+    }
+    (1..7).forEach { put = put.param("extra_$it", "v$it") }
+    mvc.perform(put).andExpect(status().isAccepted)
+    verify(exactly = 1) { sep12Service.putCustomer(any(), any()) }
+
     // a form-encoded SEP-10 validation
     mvc
       .perform(
@@ -386,6 +414,10 @@ class SepJsonLimitsTest {
     assertTrue(message.contains("POST /sep24/transactions/deposit/interactive"), message)
     assertTrue(message.contains("max_json_nodes of 3"), message)
     assertFalse(message.contains("SECRET-MARKER"), message)
+    assertTrue(
+      everything.none { it.contains("SECRET-MARKER") },
+      "a log line carries the body: ${everything.filter { it.contains("SECRET-MARKER") }}",
+    )
   }
 
   @Test

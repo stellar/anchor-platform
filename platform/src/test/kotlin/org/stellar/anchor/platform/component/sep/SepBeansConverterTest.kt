@@ -113,7 +113,11 @@ class SepBeansConverterTest {
           Gson::class.java,
           SepServerConfig::class.java,
         )
-    assertNotNull(method.getAnnotation(Bean::class.java))
+    val bean = method.getAnnotation(Bean::class.java)
+    assertNotNull(bean)
+    // the registered bean name is the method name unless the annotation overrides it
+    assertEquals(emptyList<String>(), bean.name.toList(), "@Bean(name) overrides the bean name")
+    assertEquals(emptyList<String>(), bean.value.toList(), "@Bean(value) overrides the bean name")
     assertEquals(GsonHttpMessageConverter::class.java, method.returnType)
 
     val platformMethods = PlatformServerBeans::class.java.methods.map { it.name }
