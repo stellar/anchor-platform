@@ -6,6 +6,7 @@ import static org.stellar.sdk.Auth.authorizeEntry;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.*;
+import java.util.function.Supplier;
 import lombok.AllArgsConstructor;
 import org.stellar.anchor.api.exception.*;
 import org.stellar.anchor.api.exception.rpc.InvalidRequestException;
@@ -21,6 +22,7 @@ import org.stellar.anchor.client.ClientFinder;
 import org.stellar.anchor.config.SecretConfig;
 import org.stellar.anchor.config.Sep45Config;
 import org.stellar.anchor.config.StellarNetworkConfig;
+import org.stellar.anchor.ledger.ResponseSizeLimitInterceptor;
 import org.stellar.anchor.ledger.StellarRpc;
 import org.stellar.anchor.util.ClientDomainHelper;
 import org.stellar.sdk.*;
@@ -33,6 +35,7 @@ import org.stellar.sdk.xdr.*;
 @AllArgsConstructor
 public class Sep45Service {
   private static final String WEB_AUTH_VERIFY_FN = "web_auth_verify";
+  private static final String SIMULATE_FAILED = "Failed to simulate transaction";
   private static final String KEY_ACCOUNT = "account";
   private static final String KEY_HOME_DOMAIN = "home_domain";
   private static final String KEY_CLIENT_DOMAIN = "client_domain";
@@ -85,11 +88,11 @@ public class Sep45Service {
             .build();
 
     SimulateTransactionResponse simulateTransactionResponse =
-        stellarRpc.simulateTransaction(transaction);
+        simulate(transaction, () -> new InternalServerErrorException(SIMULATE_FAILED));
 
     List<SorobanAuthorizationEntry> authEntries = new ArrayList<>();
     if (simulateTransactionResponse.getError() != null) {
-      throw new InternalServerErrorException("Failed to simulate transaction");
+      throw new InternalServerErrorException(SIMULATE_FAILED);
     } else {
 
       // Find and sign the authorization entry belonging to the server
@@ -244,9 +247,9 @@ public class Sep45Service {
             .build();
 
     SimulateTransactionResponse simulateTransactionResponse =
-        stellarRpc.simulateTransaction(transaction);
+        simulate(transaction, () -> new InvalidRequestException(SIMULATE_FAILED));
     if (simulateTransactionResponse.getError() != null) {
-      throw new InvalidRequestException("Failed to simulate transaction");
+      throw new InvalidRequestException(SIMULATE_FAILED);
     }
 
     // Construct the JWT token
@@ -280,6 +283,23 @@ public class Sep45Service {
     jwt.setClientName(clientFinder.getClientName(clientDomain, account));
 
     return ValidationResponse.builder().token(jwtService.encode(jwt)).build();
+  }
+
+  /**
+   * Simulates the transaction on the RPC. An answer the client refused for its size (the contract
+   * simulated can be the caller's own) is reported as {@code onRefusal}; any other failure is
+   * propagated unchanged.
+   */
+  private SimulateTransactionResponse simulate(
+      Transaction transaction, Supplier<AnchorException> onRefusal) throws AnchorException {
+    try {
+      return stellarRpc.simulateTransaction(transaction);
+    } catch (RuntimeException e) {
+      if (ResponseSizeLimitInterceptor.findRefusal(e) != null) {
+        throw onRefusal.get();
+      }
+      throw e;
+    }
   }
 
   /**
