@@ -5,9 +5,12 @@ package org.stellar.anchor.util
 import io.mockk.MockKAnnotations
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
+import java.lang.management.ManagementFactory
 import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.api.exception.SepValidationException
 import org.stellar.anchor.config.LanguageConfig
 import org.stellar.anchor.util.SepLanguageHelper.validateLanguage
 
@@ -59,5 +62,139 @@ class SepLanguageHelperTest {
     Assertions.assertEquals("en-US", validateLanguage(languageConfig, null))
     Assertions.assertEquals("en-US", validateLanguage(languageConfig, "good-language"))
     Assertions.assertEquals("en", validateLanguage(languageConfig, "bad language"))
+  }
+
+  private val configuredLanguages =
+    listOf("en", "es", "fr", "en-US", "en-CA", "es-ES", "fr-FR", "fr-CA", "zh-TW", "zh-CN", "uk-UA")
+
+  // The value of the HackerOne report 4259531: 946,446 characters, one hyphen every other
+  // character.
+  private fun reporterLang(): String {
+    val lang = "a-".repeat(473_223)
+    Assertions.assertEquals(946_446, lang.length)
+    return lang
+  }
+
+  // LANGB-08: results of the helper before the length cap (commit d4c72df9d), same language list.
+  @Test
+  fun `test validateLanguage() keeps the results for values of 64 characters or fewer`() {
+    every { languageConfig.languages } returns configuredLanguages
+    val expected =
+      listOf(
+        null to "en-US",
+        "" to "en",
+        "en" to "en",
+        "EN" to "EN",
+        "pt-BR" to "en-US",
+        "pt-PT" to "en-US",
+        "fr-CA" to "fr-CA",
+        "de" to "en",
+        "a-b-c" to "en-US",
+        "x-y" to "en-US",
+        "zh-Hant-TW" to "en-US",
+        "en-" to "en",
+        "-" to "en-US",
+        "bad language" to "en",
+        "good-language" to "en-US",
+      )
+    Assertions.assertEquals(15, expected.size)
+    expected.forEach { (input, result) ->
+      Assertions.assertEquals(result, validateLanguage(languageConfig, input), "input: $input")
+    }
+  }
+
+  // LANGB-01
+  @Test
+  fun `test Rfc4646Language of() rejects a value over 64 characters without the value in the message`() {
+    val tooLong = "fr-" + "a".repeat(62)
+    Assertions.assertEquals(65, tooLong.length)
+    val ex =
+      Assertions.assertThrows(SepValidationException::class.java) { Rfc4646Language.of(tooLong) }
+    Assertions.assertEquals("Invalid language format", ex.message)
+
+    val exReporter =
+      Assertions.assertThrows(SepValidationException::class.java) {
+        Rfc4646Language.of(reporterLang())
+      }
+    Assertions.assertEquals("Invalid language format", exReporter.message)
+  }
+
+  // LANGB-01: a single token over the cap is refused too
+  @Test
+  fun `test Rfc4646Language of() rejects a value over 64 characters that has no hyphen`() {
+    val ex =
+      Assertions.assertThrows(SepValidationException::class.java) {
+        Rfc4646Language.of("a".repeat(65))
+      }
+    Assertions.assertEquals("Invalid language format", ex.message)
+  }
+
+  // LANGB-02: accepted at exactly the limit (L-025)
+  @Test
+  fun `test Rfc4646Language of() accepts a value of exactly 64 characters`() {
+    val atLimit = "fr-" + "a".repeat(61)
+    Assertions.assertEquals(64, atLimit.length)
+    val lang = Rfc4646Language.of(atLimit)
+    Assertions.assertEquals("fr", lang.language)
+    Assertions.assertEquals("a".repeat(61), lang.locale)
+  }
+
+  // LANGB-03
+  @Test
+  fun `test validateLanguage() resolves a value of exactly 64 characters`() {
+    every { languageConfig.languages } returns configuredLanguages
+    val atLimit = "fr-" + "a".repeat(61)
+    Assertions.assertEquals(64, atLimit.length)
+    Assertions.assertEquals("fr-FR", validateLanguage(languageConfig, atLimit))
+  }
+
+  // LANGB-04
+  @Test
+  fun `test validateLanguage() falls back to en-US for a value of 65 characters`() {
+    every { languageConfig.languages } returns configuredLanguages
+    val overLimit = "fr-" + "a".repeat(62)
+    Assertions.assertEquals(65, overLimit.length)
+    Assertions.assertEquals("en-US", validateLanguage(languageConfig, overLimit))
+  }
+
+  // LANGB-05
+  @Test
+  fun `test validateLanguage() falls back to en-US for the reporter value`() {
+    every { languageConfig.languages } returns configuredLanguages
+    Assertions.assertEquals("en-US", validateLanguage(languageConfig, reporterLang()))
+  }
+
+  // LANGB-06
+  @Test
+  fun `test validateLanguage() allocates under 1 MiB for the reporter value`() {
+    every { languageConfig.languages } returns configuredLanguages
+    val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    Assumptions.assumeTrue(
+      threads.isThreadAllocatedMemorySupported && threads.isThreadAllocatedMemoryEnabled
+    )
+    val lang = reporterLang()
+    // warm up: prepares the alternatives and loads the classes outside the measured call
+    validateLanguage(languageConfig, "pt-BR")
+
+    val id = Thread.currentThread().id
+    val before = threads.getThreadAllocatedBytes(id)
+    validateLanguage(languageConfig, lang)
+    val allocated = threads.getThreadAllocatedBytes(id) - before
+
+    Assertions.assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes in one call")
+  }
+
+  // LANGB-07
+  @Test
+  fun `test Rfc4646Language of() keeps the value out of the message for three or more parts`() {
+    val ex =
+      Assertions.assertThrows(SepValidationException::class.java) { Rfc4646Language.of("a-b-c") }
+    Assertions.assertEquals("Invalid language format", ex.message)
+
+    val value = "x".repeat(20) + "-a-b"
+    val exLong =
+      Assertions.assertThrows(SepValidationException::class.java) { Rfc4646Language.of(value) }
+    Assertions.assertFalse(exLong.message!!.contains(value))
+    Assertions.assertFalse(exLong.message!!.contains("x".repeat(20)))
   }
 }

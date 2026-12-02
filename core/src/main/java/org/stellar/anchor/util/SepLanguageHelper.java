@@ -78,6 +78,12 @@ public class SepLanguageHelper {
 @Getter
 @AllArgsConstructor
 class Rfc4646Language {
+  /**
+   * The longest value that is parsed. Real BCP 47 tags are about 35 characters; a longer value
+   * comes from the caller's request and must not be split or copied.
+   */
+  static final int MAX_LANG_LENGTH = 64;
+
   String language;
   String locale;
 
@@ -85,12 +91,14 @@ class Rfc4646Language {
     if (lang == null) {
       throw new SepValidationException("lang is null");
     }
+    if (lang.length() > MAX_LANG_LENGTH) {
+      throw new SepValidationException("Invalid language format");
+    }
     String[] tokens = lang.split("-");
     return switch (tokens.length) {
       case 1 -> new Rfc4646Language(tokens[0], null);
       case 2 -> new Rfc4646Language(tokens[0], tokens[1]);
-      default ->
-          throw new SepValidationException(String.format("Invalid language format: %s", lang));
+      default -> throw new SepValidationException("Invalid language format");
     };
   }
 
