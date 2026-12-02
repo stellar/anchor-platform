@@ -10,6 +10,9 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.PropertySource;
 import org.stellar.anchor.api.exception.InvalidConfigException;
 import org.stellar.anchor.platform.config.PropertySecretConfig;
 import org.stellar.anchor.util.Log;
@@ -230,6 +233,53 @@ public class DataConfigAdapter extends SpringConfigAdapter {
 
   private String constructH2Url(ConfigMap config) {
     return "jdbc:h2:mem:anchor-platform";
+  }
+
+  /**
+   * Refuses a `spring.datasource.url` or `spring.flyway.url` that the operator set outside the
+   * `data.*` configuration and that differs from the URL built from it. This adapter's own
+   * properties take precedence in the Spring environment, so such a value would be replaced without
+   * a word, together with the TLS mode it carries. The message names the property and never prints
+   * its value, which can carry a password.
+   */
+  @Override
+  void preValidate(Environment environment, ConfigMap config) throws InvalidConfigException {
+    String type = config.getString("data.type", DATABASE_H2).toLowerCase();
+    if (!type.equals(DATABASE_AURORA) && !type.equals(DATABASE_POSTGRES)) {
+      return;
+    }
+    String built = constructPostgressUrl(config);
+    for (String key : List.of("spring.datasource.url", "spring.flyway.url")) {
+      String operatorValue = operatorValue(environment, key);
+      if (operatorValue != null && !operatorValue.equals(built)) {
+        String msg =
+            String.format(
+                "The property %s is set outside the data.* configuration and differs from the "
+                    + "database URL built from it, so it would be replaced and its TLS settings "
+                    + "ignored. Remove it and set data.ssl_mode and data.ssl_root_cert instead.",
+                key);
+        error(msg);
+        throw new InvalidConfigException(msg);
+      }
+    }
+  }
+
+  /** The value an operator set for the property, skipping the source this adapter added itself. */
+  private String operatorValue(Environment environment, String key) {
+    if (!(environment instanceof ConfigurableEnvironment)) {
+      return environment.getProperty(key);
+    }
+    String ownSource = getClass().getSimpleName();
+    for (PropertySource<?> source : ((ConfigurableEnvironment) environment).getPropertySources()) {
+      if (ownSource.equals(source.getName())) {
+        continue;
+      }
+      Object value = source.getProperty(key);
+      if (value != null && !value.toString().isEmpty()) {
+        return value.toString();
+      }
+    }
+    return null;
   }
 
   @Override

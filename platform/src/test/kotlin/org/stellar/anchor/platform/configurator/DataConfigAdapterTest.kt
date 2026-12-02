@@ -18,6 +18,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.postgresql.Driver
+import org.springframework.context.ConfigurableApplicationContext
+import org.springframework.core.env.PropertiesPropertySource
+import org.springframework.core.env.StandardEnvironment
 import org.springframework.core.io.ClassPathResource
 import org.stellar.anchor.api.exception.InvalidConfigException
 import org.stellar.anchor.platform.configurator.ConfigMap.ConfigSource.ENV
@@ -422,6 +425,110 @@ class DataConfigAdapterTest {
       val failure =
         assertThrows(InvalidConfigException::class.java) { DataConfigAdapter().validate(bad) }
       assertTrue(failure.message!!.contains("data.ssl_mode"))
+    }
+  }
+
+  /** An environment in which the operator set these properties, as `-D` or an env var would. */
+  private fun operatorEnvironment(vararg entries: Pair<String, String>) =
+    StandardEnvironment().also { env ->
+      val props = Properties().apply { entries.forEach { (key, value) -> setProperty(key, value) } }
+      env.propertySources.addFirst(PropertiesPropertySource("operator", props))
+    }
+
+  private val operatorUrl =
+    "jdbc:postgresql://operator-host.example/anchor?sslmode=verify-full&sslrootcert=/certs/db.crt&password=topsecret"
+
+  private fun assertRefused(key: String, type: String) {
+    val env = operatorEnvironment(key to operatorUrl)
+
+    val failure =
+      assertThrows(InvalidConfigException::class.java) {
+        DataConfigAdapter().preValidate(env, dbConfig(type))
+      }
+
+    val message = failure.message!!
+    assertTrue(message.contains(key), message)
+    assertTrue(message.contains("data.ssl_mode"), message)
+    listOf("topsecret", "operator-host.example", "/certs/db.crt", "jdbc:").forEach {
+      assertFalse(message.contains(it), "[$type] the message contains $it: $message")
+    }
+  }
+
+  @Test
+  fun `DBTLS-14 a divergent spring datasource url stops the start for postgres and aurora`() {
+    listOf("postgres", "aurora").forEach { assertRefused("spring.datasource.url", it) }
+  }
+
+  @Test
+  fun `DBTLS-14 the refusal does not log the url the operator set`() {
+    val log = RecordingLogger().install()
+
+    assertThrows(InvalidConfigException::class.java) {
+      DataConfigAdapter()
+        .preValidate(operatorEnvironment("spring.datasource.url" to operatorUrl), dbConfig())
+    }
+
+    log.lines.forEach { assertFalse(it.contains("topsecret") || it.contains("operator-host"), it) }
+  }
+
+  @Test
+  fun `DBTLS-15 a divergent spring flyway url stops the start for postgres and aurora`() {
+    listOf("postgres", "aurora").forEach { assertRefused("spring.flyway.url", it) }
+  }
+
+  @Test
+  fun `DBTLS-17 an equal or an unset url starts as before`() {
+    val config = dbConfig("postgres", "data.ssl_mode" to "verify-full")
+    val built = datasourceUrl(config)
+
+    assertDoesNotThrow { DataConfigAdapter().preValidate(StandardEnvironment(), config) }
+    assertDoesNotThrow {
+      DataConfigAdapter()
+        .preValidate(
+          operatorEnvironment("spring.datasource.url" to built, "spring.flyway.url" to built),
+          config
+        )
+    }
+  }
+
+  @Test
+  fun `DBTLS-18 h2 and sqlite do not refuse a datasource url the operator set`() {
+    listOf("h2", "sqlite").forEach { type ->
+      val env =
+        operatorEnvironment(
+          "spring.datasource.url" to "jdbc:h2:mem:test",
+          "spring.flyway.url" to "jdbc:h2:mem:test"
+        )
+
+      assertDoesNotThrow { DataConfigAdapter().preValidate(env, dbConfig(type)) }
+    }
+  }
+
+  @Test
+  fun `DBTLS-19 a second run does not take the adapter's own earlier property source for the operator's`() {
+    val env = StandardEnvironment()
+    val context = mockk<ConfigurableApplicationContext>(relaxed = true)
+    every { context.environment } returns env
+    val adapter = DataConfigAdapter()
+    adapter.updateSpringEnv(context, dbConfig("postgres", "data.ssl_mode" to "prefer"))
+    val first = env.getProperty("spring.datasource.url")
+    assertTrue(first!!.contains("sslmode=prefer"), first)
+
+    // the same environment, another URL: only the adapter's own source holds a different value
+    val config = dbConfig("postgres", "data.ssl_mode" to "verify-full")
+
+    assertDoesNotThrow { DataConfigAdapter().preValidate(env, config) }
+  }
+
+  @Test
+  fun `DBTLS-19 the operator's value is still found behind the adapter's own source`() {
+    val env = operatorEnvironment("spring.datasource.url" to operatorUrl)
+    val context = mockk<ConfigurableApplicationContext>(relaxed = true)
+    every { context.environment } returns env
+    DataConfigAdapter().updateSpringEnv(context, dbConfig())
+
+    assertThrows(InvalidConfigException::class.java) {
+      DataConfigAdapter().preValidate(env, dbConfig())
     }
   }
 }

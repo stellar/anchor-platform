@@ -25,6 +25,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.springframework.context.ConfigurableApplicationContext
+import org.springframework.core.env.PropertiesPropertySource
+import org.springframework.core.env.StandardEnvironment
 import org.stellar.anchor.api.exception.InvalidConfigException
 import org.stellar.anchor.platform.config.PropertySecretConfig
 import org.stellar.anchor.platform.configurator.ConfigMap.ConfigSource.ENV
@@ -78,6 +81,7 @@ class DataConfigAdapterTlsTest {
 
     val passwords = CopyOnWriteArrayList<String>()
     val failedHandshakes = AtomicInteger()
+    val connections = AtomicInteger()
     val address = "127.0.0.1:${socket.localPort}"
 
     init {
@@ -85,6 +89,7 @@ class DataConfigAdapterTlsTest {
           try {
             while (true) {
               val client = socket.accept()
+              connections.incrementAndGet()
               Thread { serve(client) }.apply { isDaemon = true }.start()
             }
           } catch (_: Exception) {}
@@ -245,6 +250,70 @@ class DataConfigAdapterTlsTest {
 
       assertTrue(db.failedHandshakesReach(1))
       assertEquals(listOf<String>(), db.passwords.toList())
+    }
+  }
+
+  private val configManager =
+    object : ConfigManager() {
+      override fun initialize(context: ConfigurableApplicationContext) {}
+    }
+
+  private fun contextWith(
+    vararg operatorProperties: Pair<String, String>
+  ): ConfigurableApplicationContext {
+    val environment = StandardEnvironment()
+    val props = Properties().apply { operatorProperties.forEach { (k, v) -> setProperty(k, v) } }
+    environment.propertySources.addFirst(PropertiesPropertySource("operator", props))
+    return mockk<ConfigurableApplicationContext>(relaxed = true).also {
+      every { it.environment } returns environment
+    }
+  }
+
+  @Test
+  fun `DBTLS-16 a divergent operator url stops the start with no connection to the database`() {
+    WrongCertificateDatabase().use { db ->
+      val operatorUrl =
+        "jdbc:postgresql://${db.address}/anchor?sslmode=verify-full&sslrootcert=${realCertificatePath()}"
+      val context = contextWith("spring.datasource.url" to operatorUrl)
+
+      val thrown =
+        assertThrows(RuntimeException::class.java) {
+          configManager.sendToSpring(context, verifyFull(db), listOf(DataConfigAdapter()))
+        }
+
+      assertTrue(thrown.cause is InvalidConfigException, "${thrown.cause}")
+      Thread.sleep(300)
+      assertEquals(0, db.connections.get())
+      assertEquals(listOf<String>(), db.passwords.toList())
+    }
+  }
+
+  @Test
+  fun `DBTLS-16 without the operator url the same start does reach the database`() {
+    WrongCertificateDatabase().use { db ->
+      assertThrows(RuntimeException::class.java) {
+        configManager.sendToSpring(contextWith(), verifyFull(db), listOf(DataConfigAdapter()))
+      }
+
+      assertTrue(db.failedHandshakesReach(1), "the control never reached the stand-in")
+      assertTrue(db.connections.get() >= 1)
+      assertEquals(listOf<String>(), db.passwords.toList())
+    }
+  }
+
+  @Test
+  fun `DBTLS-24 aurora is refused before any connection as well`() {
+    WrongCertificateDatabase().use { db ->
+      val context = contextWith("spring.flyway.url" to "jdbc:postgresql://${db.address}/anchor")
+
+      val thrown =
+        assertThrows(RuntimeException::class.java) {
+          configManager.sendToSpring(context, verifyFull(db, "aurora"), listOf(DataConfigAdapter()))
+        }
+
+      assertTrue(thrown.cause is InvalidConfigException, "${thrown.cause}")
+      Thread.sleep(300)
+      assertEquals(0, db.connections.get())
     }
   }
 }
