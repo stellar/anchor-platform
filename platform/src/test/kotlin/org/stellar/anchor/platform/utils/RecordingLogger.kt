@@ -13,10 +13,15 @@ import org.stellar.anchor.util.Log
  */
 class RecordingLogger {
   private val recorded = mutableListOf<String>()
+  private val levels = mutableListOf<String>()
 
   /** Everything logged since [install], one entry per call, arguments joined by a space. */
   val lines: List<String>
     get() = recorded.toList()
+
+  /** The lines logged through the `Logger` method of that name (`warn`, `info`, `error`...). */
+  fun linesAt(level: String): List<String> =
+    recorded.filterIndexed { index, _ -> levels[index] == level }
 
   private val logger: Logger =
     Proxy.newProxyInstance(Logger::class.java.classLoader, arrayOf(Logger::class.java)) {
@@ -29,6 +34,7 @@ class RecordingLogger {
         // the `...F(format, args...)` overloads pass their arguments as one array
         val flat = args?.flatMap { if (it is Array<*>) it.toList() else listOf(it) }
         recorded.add(flat?.joinToString(" ") { it.toString() } ?: "")
+        levels.add(method.name)
         null
       }
     } as Logger

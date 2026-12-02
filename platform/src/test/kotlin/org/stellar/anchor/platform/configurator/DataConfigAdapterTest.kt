@@ -465,6 +465,7 @@ class DataConfigAdapterTest {
         assertTrue(lines[0].contains("verify-ca"), lines[0])
         assertTrue(lines[0].contains("host name"), lines[0])
         assertTrue(lines[0].contains("verify-full"), lines[0])
+        assertEquals(lines, log.linesAt("warn").filter { it.contains("data.ssl_mode") })
         listOf("127.0.0.1", "dbname_zz", "a-secret-for-the-test", "jdbc:").forEach {
           assertFalse(lines[0].contains(it), "[$mode] the warning contains $it: ${lines[0]}")
         }
@@ -673,6 +674,24 @@ class DataConfigAdapterTest {
   }
 
   @Test
+  fun `DBTLS-25 the ssl prefix and currentSchema are matched in any letter case`() {
+    listOf("SslMode", "SSLMODE", "SSLROOTCERT", "Ssl", "CURRENTSCHEMA", "CurrentSchema").forEach {
+      assertPoolKeyRefused(operatorEnvironment("$poolPrefix.$it" to "topsecret"), "postgres", it)
+    }
+  }
+
+  @Test
+  fun `DBTLS-25 a key that only contains ssl is not refused`() {
+    assertDoesNotThrow {
+      DataConfigAdapter()
+        .preValidate(
+          operatorEnvironment("$poolPrefix.mysslthing" to "x", "$poolPrefix.notssl" to "x"),
+          dbConfig()
+        )
+    }
+  }
+
+  @Test
   fun `DBTLS-25 the pool property is refused when it comes as an environment variable`() {
     listOf(
         "SPRING_DATASOURCE_HIKARI_DATASOURCEPROPERTIES_SSLMODE" to "sslmode",
@@ -714,6 +733,19 @@ class DataConfigAdapterTest {
       "postgres",
       "spring.datasource.hikari.jdbc-url"
     )
+  }
+
+  @Test
+  fun `DBTLS-26 a hikari jdbc-url that only starts with or only extends the built one is refused`() {
+    val built = datasourceUrl(dbConfig("postgres"))
+
+    listOf(built.substring(0, built.indexOf("?")), "$built&sslmode=disable", "$built ").forEach {
+      assertPoolKeyRefused(
+        operatorEnvironment("spring.datasource.hikari.jdbc-url" to it),
+        "postgres",
+        "spring.datasource.hikari.jdbc-url"
+      )
+    }
   }
 
   @Test
