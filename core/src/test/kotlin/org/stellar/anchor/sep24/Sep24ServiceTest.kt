@@ -1152,13 +1152,15 @@ internal class Sep24ServiceTest {
     val txns = (createTestTransactions("deposit") + createTestTransactions("deposit")).take(rows)
     assertEquals(rows, txns.size)
     every { txnStore.findTransactions(TEST_ACCOUNT, any(), any(), any(), any()) } returns txns
-    val gtr = GetTransactionsRequest.of(TEST_ASSET, "deposit", 10, null, null, "en-US")
+    // not a configured language, so the helper's input matters: the request's value is not null
+    val gtr = GetTransactionsRequest.of(TEST_ASSET, "deposit", 10, null, null, "fr-BE")
 
     withRealLanguageHelper {
       val response = sep24Service.findTransactions(createTestWebAuthJwt(), gtr)
 
       assertEquals(rows, response.transactions.size)
       verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), any()) }
+      verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), "fr-BE") }
     }
   }
 
@@ -1167,7 +1169,8 @@ internal class Sep24ServiceTest {
   fun `test find transactions builds every row with the fallback language for the reporter value`() {
     val txns = (createTestTransactions("deposit") + createTestTransactions("deposit")).take(3)
     every { txnStore.findTransactions(TEST_ACCOUNT, any(), any(), any(), any()) } returns txns
-    val gtr = GetTransactionsRequest.of(TEST_ASSET, "deposit", 1000, null, null, reporterLang())
+    val lang = reporterLang()
+    val gtr = GetTransactionsRequest.of(TEST_ASSET, "deposit", 1000, null, null, lang)
 
     withRealLanguageHelper {
       val response = sep24Service.findTransactions(createTestWebAuthJwt(), gtr)
@@ -1176,6 +1179,7 @@ internal class Sep24ServiceTest {
       verify(exactly = 3) { moreInfoUrlConstructor.construct(any(), "en-US") }
       verify(exactly = 0) { moreInfoUrlConstructor.construct(any(), neq("en-US")) }
       verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), any()) }
+      verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), eq(lang)) }
     }
   }
 
@@ -1183,8 +1187,9 @@ internal class Sep24ServiceTest {
   @Test
   fun `test deposit validates the reporter language once and resolves it to the fallback`() {
     val results = mutableListOf<String>()
+    val lang = reporterLang()
     val request = createTestTransactionRequest()
-    request["lang"] = reporterLang()
+    request["lang"] = lang
 
     withRealLanguageHelper {
       every { SepLanguageHelper.validateLanguage(any(), any()) } answers
@@ -1197,6 +1202,7 @@ internal class Sep24ServiceTest {
       assertEquals("interactive_customer_info_needed", response.type)
       assertNotNull(response.id)
       verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), any()) }
+      verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), eq(lang)) }
     }
     assertEquals(listOf("en-US"), results)
   }

@@ -1894,6 +1894,7 @@ class Sep6ServiceTest {
 
       assertEquals(rows, response.transactions.size)
       verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), any()) }
+      verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), "en-US") }
     }
   }
 
