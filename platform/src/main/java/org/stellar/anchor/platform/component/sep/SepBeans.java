@@ -5,10 +5,13 @@ import jakarta.servlet.MultipartConfigElement;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.MultipartConfigFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.util.unit.DataSize;
 import org.stellar.anchor.MoreInfoUrlConstructor;
 import org.stellar.anchor.api.callback.CustomerIntegration;
@@ -126,6 +129,53 @@ public class SepBeans {
     factory.setMaxFileSize(DataSize.ofBytes(maxRequestBodySize));
     factory.setMaxRequestSize(DataSize.ofBytes(maxRequestBodySize));
     return factory.createMultipartConfig();
+  }
+
+  /**
+   * Bounds what Tomcat reads of a form-encoded POST ({@code getParameter} parses it from the
+   * connector's own buffer, past {@link RequestBodySizeLimitFilter}, chunked or not) and how many
+   * parameters it builds. It runs last: Boot's own customizer sets {@code maxPostSize} from {@code
+   * server.tomcat.max-http-form-post-size} (2 MiB) and would overwrite this one otherwise.
+   */
+  @Bean
+  public SepTomcatFormLimitsCustomizer sepTomcatFormLimitsCustomizer(
+      SepServerConfig sepServerConfig) throws InvalidConfigException {
+    long maxFormBodySize = sepServerConfig.getMaxFormBodySize();
+    if (maxFormBodySize <= 0 || maxFormBodySize > Integer.MAX_VALUE) {
+      throw new InvalidConfigException(
+          "sep_server.max_form_body_size must be a positive number of bytes, at most "
+              + Integer.MAX_VALUE);
+    }
+    int maxParameterCount = sepServerConfig.getMaxParameterCount();
+    if (maxParameterCount <= 0) {
+      throw new InvalidConfigException("sep_server.max_parameter_count must be a positive number");
+    }
+    return new SepTomcatFormLimitsCustomizer((int) maxFormBodySize, maxParameterCount);
+  }
+
+  public static class SepTomcatFormLimitsCustomizer
+      implements WebServerFactoryCustomizer<TomcatServletWebServerFactory>, Ordered {
+    private final int maxFormBodySize;
+    private final int maxParameterCount;
+
+    SepTomcatFormLimitsCustomizer(int maxFormBodySize, int maxParameterCount) {
+      this.maxFormBodySize = maxFormBodySize;
+      this.maxParameterCount = maxParameterCount;
+    }
+
+    @Override
+    public void customize(TomcatServletWebServerFactory factory) {
+      factory.addConnectorCustomizers(
+          connector -> {
+            connector.setMaxPostSize(maxFormBodySize);
+            connector.setMaxParameterCount(maxParameterCount);
+          });
+    }
+
+    @Override
+    public int getOrder() {
+      return Ordered.LOWEST_PRECEDENCE;
+    }
   }
 
   /**
