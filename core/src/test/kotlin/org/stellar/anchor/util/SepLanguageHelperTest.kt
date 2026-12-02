@@ -3,8 +3,13 @@
 package org.stellar.anchor.util
 
 import io.mockk.MockKAnnotations
+import io.mockk.Runs
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
+import io.mockk.just
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import io.mockk.verify
 import java.lang.management.ManagementFactory
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Assumptions
@@ -182,6 +187,40 @@ class SepLanguageHelperTest {
     val allocated = threads.getThreadAllocatedBytes(id) - before
 
     Assertions.assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes in one call")
+  }
+
+  // LANGB-14
+  @Test
+  fun `test an invalid configured language is logged by name and skipped`() {
+    every { languageConfig.languages } returns listOf("a-b-c", "en", "en-US")
+    mockkStatic(Log::class)
+    try {
+      every { Log.errorF(any(), *anyVararg()) } just Runs
+
+      Assertions.assertEquals("en-US", validateLanguage(languageConfig, "en-GB"))
+      Assertions.assertEquals("en", validateLanguage(languageConfig, "de"))
+
+      verify(exactly = 1) { Log.errorF(any(), "a-b-c") }
+      verify(exactly = 1) { Log.errorF(any(), *anyVararg()) }
+    } finally {
+      unmockkStatic(Log::class)
+    }
+  }
+
+  // LANGB-14
+  @Test
+  fun `test a valid language configuration logs no error`() {
+    every { languageConfig.languages } returns configuredLanguages
+    mockkStatic(Log::class)
+    try {
+      every { Log.errorF(any(), *anyVararg()) } just Runs
+
+      Assertions.assertEquals("fr-FR", validateLanguage(languageConfig, "fr-BE"))
+
+      verify(exactly = 0) { Log.errorF(any(), *anyVararg()) }
+    } finally {
+      unmockkStatic(Log::class)
+    }
   }
 
   // LANGB-07

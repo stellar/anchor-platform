@@ -1,6 +1,7 @@
 package org.stellar.anchor.util;
 
 import static org.stellar.anchor.util.Log.errorEx;
+import static org.stellar.anchor.util.Log.errorF;
 
 import java.util.HashMap;
 import java.util.List;
@@ -45,6 +46,8 @@ public class SepLanguageHelper {
                 Rfc4646Language isoLang = Rfc4646Language.of(lang);
                 alternatives.putIfAbsent(isoLang.getAltLangKey(), isoLang);
               } catch (SepValidationException ex) {
+                // the exception message no longer carries the value
+                errorF("Invalid language in the languages config: {}", lang);
                 errorEx(ex);
               }
             });
