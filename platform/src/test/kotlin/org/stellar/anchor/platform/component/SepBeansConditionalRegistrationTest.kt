@@ -208,4 +208,25 @@ class SepBeansConditionalRegistrationTest {
         }
       }
   }
+
+  @Test
+  fun `context registers the connector form limits customizer`() {
+    baseRunner()
+      .withPropertyValues(
+        "sep6.enabled=false",
+        "sep24.enabled=false",
+        "sep31.enabled=false",
+        "sep10.enabled=false",
+      )
+      .run { context ->
+        assert(context.startupFailure == null) {
+          "context failed to start: ${context.startupFailure}"
+        }
+        assert(
+          context.getBeanNamesForType(SepBeans.SepTomcatFormLimitsCustomizer::class.java).size == 1
+        ) {
+          "expected exactly one SepTomcatFormLimitsCustomizer bean: without it the form limits never reach the connector"
+        }
+      }
+  }
 }

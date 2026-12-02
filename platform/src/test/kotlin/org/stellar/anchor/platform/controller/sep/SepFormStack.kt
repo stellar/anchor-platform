@@ -9,6 +9,7 @@ import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.function.Supplier
 import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration
+import org.springframework.boot.autoconfigure.web.embedded.EmbeddedWebServerFactoryCustomizerAutoConfiguration
 import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletAutoConfiguration
 import org.springframework.boot.autoconfigure.web.servlet.MultipartAutoConfiguration
 import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration
@@ -75,6 +76,7 @@ class SepFormStack(
       .applyTo(ctx)
     ctx.register(
       ServletWebServerFactoryAutoConfiguration::class.java,
+      EmbeddedWebServerFactoryCustomizerAutoConfiguration::class.java,
       DispatcherServletAutoConfiguration::class.java,
       WebMvcAutoConfiguration::class.java,
       HttpMessageConvertersAutoConfiguration::class.java,

@@ -265,11 +265,26 @@ class SepFormLimitsTest {
 
   // SEPFORM-11
   @Test
-  fun `a form with thousands of parameters builds at most the limit`() {
-    val response = post("/probe/params", manyParameters(3000, transactionAt = -1), chunked = true)
+  fun `a form of 150 short parameters under the size limit builds exactly the parameter limit`() {
+    val body = manyParameters(150, transactionAt = -1)
+    assertTrue(body.size < maxForm, "the body is ${body.size} bytes, it must fit the size limit")
+
+    val response = post("/probe/params", body, chunked = true)
 
     assertEquals(200, response.status)
-    assertTrue(stack.probe.seen.single() <= maxParams, "built ${stack.probe.seen}")
+    assertEquals(listOf(maxParams), stack.probe.seen)
+  }
+
+  // SEPFORM-11: over the size limit Tomcat parses none of the parameters
+  @Test
+  fun `a form of thousands of parameters over the size limit builds none`() {
+    val body = manyParameters(3000, transactionAt = -1)
+    assertTrue(body.size > maxForm, "the body is ${body.size} bytes, it must exceed the size limit")
+
+    val response = post("/probe/params", body, chunked = true)
+
+    assertEquals(200, response.status)
+    assertEquals(listOf(0), stack.probe.seen)
   }
 
   // SEPFORM-12

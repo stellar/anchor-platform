@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.springframework.boot.autoconfigure.web.embedded.EmbeddedWebServerFactoryCustomizerAutoConfiguration
 import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration
 import org.springframework.boot.test.util.TestPropertyValues
 import org.springframework.boot.web.embedded.tomcat.TomcatWebServer
@@ -29,6 +30,7 @@ class SepTomcatFormLimitsTest {
    */
   private fun <T> withBootTomcat(
     customizer: SepTomcatFormLimitsCustomizer?,
+    vararg properties: String,
     block: (Connector) -> T
   ): T {
     // PlatformIntegrationHelperTest mocks Calendar statically and never undoes it. Tomcat's cookie
@@ -36,8 +38,13 @@ class SepTomcatFormLimitsTest {
     // of the JVM, so a Tomcat started in this class must see the real Calendar.
     unmockkStatic(Calendar::class)
     AnnotationConfigServletWebServerApplicationContext().use { ctx ->
-      TestPropertyValues.of("server.port=0").applyTo(ctx)
-      ctx.register(ServletWebServerFactoryAutoConfiguration::class.java)
+      TestPropertyValues.of("server.port=0", *properties).applyTo(ctx)
+      // Boot's own customizer for server.tomcat.max-http-form-post-size lives in the embedded
+      // customizer auto-configuration; the SEP customizer has to win against it.
+      ctx.register(
+        ServletWebServerFactoryAutoConfiguration::class.java,
+        EmbeddedWebServerFactoryCustomizerAutoConfiguration::class.java,
+      )
       if (customizer != null) {
         ctx.registerBean(
           "sepTomcatFormLimitsCustomizer",
@@ -115,6 +122,23 @@ class SepTomcatFormLimitsTest {
     ) { connector ->
       assertEquals(4096, connector.maxPostSize)
       assertEquals(7, connector.maxParameterCount)
+    }
+  }
+
+  @Test
+  fun `the customizer wins against Boot's own max-http-form-post-size customizer`() {
+    withBootTomcat(
+      SepBeans().sepTomcatFormLimitsCustomizer(config()),
+      "server.tomcat.max-http-form-post-size=5MB"
+    ) { connector ->
+      assertEquals(16384, connector.maxPostSize)
+    }
+  }
+
+  @Test
+  fun `without the customizer Boot's customizer sets the configured form post size`() {
+    withBootTomcat(null, "server.tomcat.max-http-form-post-size=5MB") { connector ->
+      assertEquals(5 * 1024 * 1024, connector.maxPostSize)
     }
   }
 
