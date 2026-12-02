@@ -77,9 +77,6 @@ public class DataConfigAdapter extends SpringConfigAdapter {
   static final String DEFAULT_SSL_MODE = "prefer";
   static final String POOL_DRIVER_PROPERTIES = "spring.datasource.hikari.data-source-properties";
 
-  /** The name of the view Spring Boot attaches over all the other property sources. */
-  private static final String ATTACHED_PROPERTIES_VIEW = "configurationProperties";
-
   static final String POOL_JDBC_URL = "spring.datasource.hikari.jdbc-url";
   static final String POOL_DATA_SOURCE_CLASS_NAME =
       "spring.datasource.hikari.data-source-class-name";
@@ -351,8 +348,9 @@ public class DataConfigAdapter extends SpringConfigAdapter {
 
   /**
    * A binder over the property sources of the environment without the one this adapter added on an
-   * earlier run (and without Spring's `configurationProperties` view, which contains it), so that
-   * only what the operator set is read.
+   * earlier run, so that only what the operator set is read. Spring's own `configurationProperties`
+   * view, which holds every source including that one, is ignored by {@link
+   * ConfigurationPropertySources#from}.
    */
   private Binder operatorBinder(Environment environment) {
     if (!(environment instanceof ConfigurableEnvironment)) {
@@ -361,8 +359,7 @@ public class DataConfigAdapter extends SpringConfigAdapter {
     String ownSource = getClass().getSimpleName();
     MutablePropertySources sources = new MutablePropertySources();
     for (PropertySource<?> source : ((ConfigurableEnvironment) environment).getPropertySources()) {
-      if (!ownSource.equals(source.getName())
-          && !ATTACHED_PROPERTIES_VIEW.equals(source.getName())) {
+      if (!ownSource.equals(source.getName())) {
         sources.addLast(source);
       }
     }
