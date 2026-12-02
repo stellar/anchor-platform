@@ -27,6 +27,9 @@ import org.stellar.anchor.platform.configurator.ConfigMap.ConfigSource.ENV
 import org.stellar.anchor.platform.utils.RecordingLogger
 
 class DataConfigAdapterTest {
+  private val SSL_MODES =
+    listOf("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
+
   private fun configOf(vararg entries: Pair<String, String>) =
     ConfigMap().apply { entries.forEach { (key, value) -> put(key, value, ENV) } }
 
@@ -83,7 +86,13 @@ class DataConfigAdapterTest {
         .inputStream
         .bufferedReader()
         .use { it.readText() }
-    val comments = text.lines().filter { it.trimStart().startsWith("#") }.joinToString("\n")
+    // only the comments of the two new keys count: the rest of the file already says "require"
+    val block =
+      text.substring(
+        text.indexOf("# The TLS mode of the connection to the database"),
+        text.indexOf("  ssl_root_cert:") + "  ssl_root_cert:".length
+      )
+    val comments = block.lines().filter { it.trimStart().startsWith("#") }.joinToString("\n")
 
     listOf(
         "ssl_mode",
@@ -93,11 +102,12 @@ class DataConfigAdapterTest {
         "prefer",
         "require",
         "verify-ca",
-        "verify-full"
+        "verify-full",
+        "driver"
       )
-      .forEach { assertTrue(comments.contains(it), "the comments of the defaults omit `$it`") }
+      .forEach { assertTrue(comments.contains(it), "the comments of the new keys omit `$it`") }
     assertTrue(
-      comments.contains("does not verify"),
+      comments.contains("does not verify the certificate of the database server"),
       "the comments must say that prefer does not verify the certificate"
     )
   }
@@ -143,6 +153,19 @@ class DataConfigAdapterTest {
     assertEquals("/certs/db.crt", parsed(with).getProperty("sslrootcert"))
     assertNull(parsed(without).getProperty("sslrootcert"))
     assertFalse(without.contains("sslrootcert"))
+  }
+
+  @Test
+  fun `DBTLS-02 an empty or blank data ssl_root_cert adds no sslrootcert`() {
+    listOf("", "   ").forEach { blank ->
+      val url =
+        datasourceUrl(
+          dbConfig("postgres", "data.ssl_mode" to "verify-full", "data.ssl_root_cert" to blank)
+        )
+
+      assertFalse(url.contains("sslrootcert"), "[$blank] $url")
+      assertNull(parsed(url).getProperty("sslrootcert"), "[$blank]")
+    }
   }
 
   @Test
@@ -236,6 +259,22 @@ class DataConfigAdapterTest {
 
     assertEquals("verify-full", parsed(url).getProperty("sslmode"))
     assertFalse(url.contains("VERIFY"))
+  }
+
+  @Test
+  fun `DBTLS-21 every mode is accepted in upper case under a Turkish default locale`() {
+    val saved = java.util.Locale.getDefault()
+    java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"))
+    try {
+      SSL_MODES.forEach { mode ->
+        val config = dbConfig("postgres", "data.ssl_mode" to mode.uppercase(java.util.Locale.ROOT))
+
+        assertEquals(mode, parsed(datasourceUrl(config)).getProperty("sslmode"), mode)
+        assertDoesNotThrow { DataConfigAdapter().validateSslMode(config) }
+      }
+    } finally {
+      java.util.Locale.setDefault(saved)
+    }
   }
 
   @Test
@@ -489,6 +528,31 @@ class DataConfigAdapterTest {
           config
         )
     }
+  }
+
+  @Test
+  fun `DBTLS-14 a url that only starts with or only extends the built one is refused`() {
+    val config = dbConfig("postgres", "data.ssl_mode" to "verify-full")
+    val built = datasourceUrl(config)
+
+    listOf("spring.datasource.url", "spring.flyway.url").forEach { key ->
+      listOf(built.substring(0, built.indexOf("?")), "$built&sslmode=disable", "$built ").forEach {
+        val env = operatorEnvironment(key to it)
+
+        assertThrows(
+          InvalidConfigException::class.java,
+          { DataConfigAdapter().preValidate(env, config) },
+          "$key $it"
+        )
+      }
+    }
+  }
+
+  @Test
+  fun `DBTLS-17 an empty url set by the operator is not a url and starts as before`() {
+    val env = operatorEnvironment("spring.datasource.url" to "", "spring.flyway.url" to "")
+
+    assertDoesNotThrow { DataConfigAdapter().preValidate(env, dbConfig()) }
   }
 
   @Test

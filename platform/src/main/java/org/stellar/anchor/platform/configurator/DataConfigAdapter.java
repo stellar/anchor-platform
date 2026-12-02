@@ -9,6 +9,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
@@ -215,7 +216,9 @@ public class DataConfigAdapter extends SpringConfigAdapter {
   /** The `sslmode` of the database connection: `data.ssl_mode` in lower case, `prefer` if unset. */
   private String sslMode(ConfigMap config) {
     String mode = config.getString("data.ssl_mode");
-    return isEmpty(mode) || mode.isBlank() ? DEFAULT_SSL_MODE : mode.trim().toLowerCase();
+    return isEmpty(mode) || mode.isBlank()
+        ? DEFAULT_SSL_MODE
+        : mode.trim().toLowerCase(Locale.ROOT);
   }
 
   /**
@@ -244,7 +247,7 @@ public class DataConfigAdapter extends SpringConfigAdapter {
    */
   @Override
   void preValidate(Environment environment, ConfigMap config) throws InvalidConfigException {
-    String type = config.getString("data.type", DATABASE_H2).toLowerCase();
+    String type = config.getString("data.type", DATABASE_H2).toLowerCase(Locale.ROOT);
     if (!type.equals(DATABASE_AURORA) && !type.equals(DATABASE_POSTGRES)) {
       return;
     }
@@ -294,7 +297,7 @@ public class DataConfigAdapter extends SpringConfigAdapter {
    * the database server. It runs before the first connection, which already sends the password.
    */
   void validateSslMode(ConfigMap config) throws InvalidConfigException {
-    String type = config.getString("data.type").toLowerCase();
+    String type = config.getString("data.type").toLowerCase(Locale.ROOT);
     if (!type.equals(DATABASE_AURORA) && !type.equals(DATABASE_POSTGRES)) {
       return;
     }
