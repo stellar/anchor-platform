@@ -8,4 +8,6 @@ import lombok.Data;
 public class SepServerConfig {
   List<String> trustedProxies = new ArrayList<>();
   long maxRequestBodySize;
+  long maxFormBodySize;
+  int maxParameterCount;
 }
