@@ -189,6 +189,72 @@ class SepLanguageHelperTest {
     Assertions.assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes in one call")
   }
 
+  // LANGB-15
+  @Test
+  fun `test validateLanguage() with no languages configured falls back to en-US over 64 characters`() {
+    every { languageConfig.languages } returns emptyList()
+    val overLimit = "fr-" + "a".repeat(62)
+    Assertions.assertEquals(65, overLimit.length)
+
+    Assertions.assertEquals("en-US", validateLanguage(languageConfig, reporterLang()))
+    Assertions.assertEquals("en-US", validateLanguage(languageConfig, "a".repeat(65)))
+    Assertions.assertEquals("en-US", validateLanguage(languageConfig, overLimit))
+  }
+
+  // LANGB-16
+  @Test
+  fun `test validateLanguage() with no languages configured allocates under 1 MiB for the reporter value`() {
+    every { languageConfig.languages } returns emptyList()
+    val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    Assumptions.assumeTrue(
+      threads.isThreadAllocatedMemorySupported && threads.isThreadAllocatedMemoryEnabled
+    )
+    val lang = reporterLang()
+    // warm up: prepares the alternatives and loads the classes outside the measured call
+    validateLanguage(languageConfig, "pt-BR")
+
+    val id = Thread.currentThread().id
+    val before = threads.getThreadAllocatedBytes(id)
+    val result = validateLanguage(languageConfig, lang)
+    val allocated = threads.getThreadAllocatedBytes(id) - before
+
+    Assertions.assertEquals("en-US", result)
+    Assertions.assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes in one call")
+  }
+
+  // LANGB-17: with no languages configured a value is returned as typed, as before the cap
+  @Test
+  fun `test validateLanguage() with no languages configured returns values of 64 characters or fewer unchanged`() {
+    every { languageConfig.languages } returns emptyList()
+    val atLimit = "fr-" + "a".repeat(61)
+    Assertions.assertEquals(64, atLimit.length)
+    val expected =
+      listOf(
+        null to "en-US",
+        "" to "",
+        "en" to "en",
+        "EN" to "EN",
+        "fr-BE" to "fr-BE",
+        "a-b-c" to "a-b-c",
+        "bad language" to "bad language",
+        atLimit to atLimit,
+      )
+    Assertions.assertEquals(8, expected.size)
+    expected.forEach { (input, result) ->
+      Assertions.assertEquals(result, validateLanguage(languageConfig, input), "input: $input")
+    }
+  }
+
+  // LANGB-15/17: the boundary of the predicate the services use
+  @Test
+  fun `test exceedsMaxLength() is false for null and 64 characters and true for 65`() {
+    Assertions.assertEquals(64, SepLanguageHelper.MAX_LANG_LENGTH)
+    Assertions.assertFalse(SepLanguageHelper.exceedsMaxLength(null))
+    Assertions.assertFalse(SepLanguageHelper.exceedsMaxLength(""))
+    Assertions.assertFalse(SepLanguageHelper.exceedsMaxLength("a".repeat(64)))
+    Assertions.assertTrue(SepLanguageHelper.exceedsMaxLength("a".repeat(65)))
+  }
+
   // LANGB-14
   @Test
   fun `test an invalid configured language is logged by name and skipped`() {
