@@ -1133,9 +1133,12 @@ internal class Sep24ServiceTest {
 
   // Runs the block with the real language helper, a language list set and the helper's calls
   // recorded by mockk (an unstubbed call runs the original).
-  private fun <T> withRealLanguageHelper(block: () -> T): T {
+  private fun <T> withRealLanguageHelper(
+    languages: List<String> = listOf("en", "en-US"),
+    block: () -> T,
+  ): T {
     SepLanguageHelper.reset()
-    every { languageConfig.languages } returns listOf("en", "en-US")
+    every { languageConfig.languages } returns languages
     mockkStatic(SepLanguageHelper::class)
     try {
       return block()
@@ -1205,6 +1208,100 @@ internal class Sep24ServiceTest {
       verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), eq(lang)) }
     }
     assertEquals(listOf("en-US"), results)
+  }
+
+  // Runs deposit or withdraw with the real language helper and returns a COPY of the request map
+  // as the interactive URL constructor received it (the token copies the request's lang).
+  private fun requestSeenByInteractiveUrlConstructor(
+    route: String,
+    languages: List<String>,
+    request: MutableMap<String, String>,
+  ): Map<String, String> {
+    var seen: Map<String, String>? = null
+    // the tests loop over several requests: count only the calls of this one
+    clearMocks(interactiveUrlConstructor)
+    every { txnStore.save(any()) } returns null
+    every { interactiveUrlConstructor.construct(any(), any(), any(), any()) } answers
+      {
+        seen = HashMap(secondArg<Map<String, String>>())
+        "${TEST_SEP24_INTERACTIVE_URL}?token=t"
+      }
+
+    withRealLanguageHelper(languages) {
+      if (route == "deposit") sep24Service.deposit(createTestWebAuthJwt(), request)
+      else sep24Service.withdraw(createTestWebAuthJwt(), request)
+      verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), any()) }
+    }
+    verify(exactly = 1) { interactiveUrlConstructor.construct(any(), any(), any(), any()) }
+    return seen!!
+  }
+
+  private val languageConfigs = listOf(listOf("en", "en-US"), emptyList<String>())
+
+  // LANGB-18, LANGB-19
+  @ParameterizedTest
+  @ValueSource(strings = ["deposit", "withdraw"])
+  fun `test deposit and withdraw hand the interactive url constructor en-US for a lang over 64 characters`(
+    route: String
+  ) {
+    val overLimit = "fr-" + "a".repeat(62)
+    assertEquals(65, overLimit.length)
+    var checked = 0
+    for (languages in languageConfigs) {
+      for (lang in listOf(reporterLang(), overLimit)) {
+        val request = createTestTransactionRequest()
+        request["lang"] = lang
+
+        val seen = requestSeenByInteractiveUrlConstructor(route, languages, request)
+
+        assertEquals("en-US", seen["lang"], "route=$route languages=$languages")
+        checked++
+      }
+    }
+    assertEquals(4, checked)
+  }
+
+  // LANGB-20, LANGB-21
+  @ParameterizedTest
+  @ValueSource(strings = ["deposit", "withdraw"])
+  fun `test deposit and withdraw hand the interactive url constructor the lang as typed up to 64 characters`(
+    route: String
+  ) {
+    val atLimit = "fr-" + "a".repeat(61)
+    assertEquals(64, atLimit.length)
+    var checked = 0
+    for (languages in languageConfigs) {
+      for (lang in listOf("fr-BE", "EN", atLimit)) {
+        val request = createTestTransactionRequest()
+        request["lang"] = lang
+
+        val seen = requestSeenByInteractiveUrlConstructor(route, languages, request)
+
+        assertEquals(lang, seen["lang"], "route=$route languages=$languages")
+        checked++
+      }
+    }
+    assertEquals(6, checked)
+  }
+
+  // LANGB-22, LANGB-23
+  @ParameterizedTest
+  @ValueSource(strings = ["deposit", "withdraw"])
+  fun `test deposit and withdraw add no lang to the request handed to the interactive url constructor`(
+    route: String
+  ) {
+    var checked = 0
+    for (languages in languageConfigs) {
+      val request = createTestTransactionRequest()
+      request.remove("lang")
+
+      val seen = requestSeenByInteractiveUrlConstructor(route, languages, request)
+
+      assertFalse(seen.containsKey("lang"), "route=$route languages=$languages")
+      assertTrue(seen.isNotEmpty())
+      checked++
+    }
+    assertEquals(2, checked)
   }
 
   @ParameterizedTest
