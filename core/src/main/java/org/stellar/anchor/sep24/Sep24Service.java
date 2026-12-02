@@ -465,8 +465,9 @@ public class Sep24Service {
     GetTransactionsResponse result = new GetTransactionsResponse();
     List<TransactionResponse> list = new ArrayList<>();
     debugF("found {} transactions", txns.size());
+    // the language is the same for every row: validate it once per request
+    String lang = validateLanguage(languageConfig, txReq.getLang());
     for (Sep24Transaction txn : txns) {
-      String lang = validateLanguage(languageConfig, txReq.getLang());
       TransactionResponse transactionResponse =
           fromTxn(assetService, moreInfoUrlConstructor, txn, lang);
       list.add(transactionResponse);
