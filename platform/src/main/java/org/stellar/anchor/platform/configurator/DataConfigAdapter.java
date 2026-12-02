@@ -3,6 +3,8 @@ package org.stellar.anchor.platform.configurator;
 import static org.stellar.anchor.util.Log.error;
 import static org.stellar.anchor.util.StringHelper.isEmpty;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Arrays;
@@ -61,6 +63,7 @@ public class DataConfigAdapter extends SpringConfigAdapter {
   public static final String DATABASE_SQLITE = "sqlite";
   public static final String DATABASE_AURORA = "aurora";
   public static final String DATABASE_POSTGRES = "postgres";
+  static final String DEFAULT_SSL_MODE = "prefer";
   final List<String> allFields =
       Arrays.asList(
           "spring.datasource.driver-class-name",
@@ -185,9 +188,35 @@ public class DataConfigAdapter extends SpringConfigAdapter {
     if (isEmpty(schema)) {
       schema = "public";
     }
-    return String.format(
-        "jdbc:postgresql://%s/%s?currentSchema=%s",
-        config.getString("data.server"), config.getString("data.database"), schema);
+    String url =
+        String.format(
+            "jdbc:postgresql://%s/%s?currentSchema=%s&sslmode=%s",
+            config.getString("data.server"),
+            encode(config.getString("data.database")),
+            encode(schema),
+            encode(sslMode(config)));
+    String rootCert = config.getString("data.ssl_root_cert");
+    if (!isEmpty(rootCert)) {
+      // A path reads better with its slashes; a slash inside a query value cannot start a
+      // parameter.
+      url += "&sslrootcert=" + encode(rootCert).replace("%2F", "/");
+    }
+    return url;
+  }
+
+  /** The `sslmode` of the database connection: `data.ssl_mode` in lower case, `prefer` if unset. */
+  private String sslMode(ConfigMap config) {
+    String mode = config.getString("data.ssl_mode");
+    return isEmpty(mode) || mode.isBlank() ? DEFAULT_SSL_MODE : mode.trim().toLowerCase();
+  }
+
+  /**
+   * Percent-encodes a value of the database URL so that it stays one value: the driver decodes the
+   * path and the query values it reads, so a `&`, `=`, `?` or `#` in an operator's value cannot
+   * start another parameter.
+   */
+  private static String encode(String value) {
+    return URLEncoder.encode(String.valueOf(value), StandardCharsets.UTF_8);
   }
 
   private String constructSQLiteUrl(ConfigMap config) {
