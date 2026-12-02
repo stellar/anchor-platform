@@ -64,6 +64,11 @@ public class DataConfigAdapter extends SpringConfigAdapter {
   public static final String DATABASE_AURORA = "aurora";
   public static final String DATABASE_POSTGRES = "postgres";
   static final String DEFAULT_SSL_MODE = "prefer";
+
+  /** The `sslmode` values of the PostgreSQL JDBC driver. */
+  static final List<String> SSL_MODES =
+      List.of("disable", "allow", "prefer", "require", "verify-ca", "verify-full");
+
   final List<String> allFields =
       Arrays.asList(
           "spring.datasource.driver-class-name",
@@ -230,7 +235,35 @@ public class DataConfigAdapter extends SpringConfigAdapter {
   @Override
   void validate(ConfigMap config) throws InvalidConfigException {
     validateCredential(config);
+    validateSslMode(config);
     validateConnection(config);
+  }
+
+  /**
+   * Rejects an unknown `data.ssl_mode` and warns when the mode does not verify the certificate of
+   * the database server. It runs before the first connection, which already sends the password.
+   */
+  void validateSslMode(ConfigMap config) throws InvalidConfigException {
+    String type = config.getString("data.type").toLowerCase();
+    if (!type.equals(DATABASE_AURORA) && !type.equals(DATABASE_POSTGRES)) {
+      return;
+    }
+    String mode = sslMode(config);
+    if (!SSL_MODES.contains(mode)) {
+      String msg =
+          String.format(
+              "Invalid config[data.ssl_mode]=%s. It must be one of: %s.",
+              config.getString("data.ssl_mode"), String.join(", ", SSL_MODES));
+      error(msg);
+      throw new InvalidConfigException(msg);
+    }
+    if (!mode.startsWith("verify")) {
+      Log.warnF(
+          "config[data.ssl_mode]={} does not verify the certificate of the database server, so the "
+              + "database password goes to whoever answers at data.server. Set data.ssl_mode to "
+              + "verify-full and data.ssl_root_cert to the root certificate of the database.",
+          mode);
+    }
   }
 
   void validateConnection(ConfigMap config) throws InvalidConfigException {

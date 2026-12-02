@@ -4,18 +4,24 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.Properties
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.postgresql.Driver
 import org.springframework.core.io.ClassPathResource
+import org.stellar.anchor.api.exception.InvalidConfigException
 import org.stellar.anchor.platform.configurator.ConfigMap.ConfigSource.ENV
+import org.stellar.anchor.platform.utils.RecordingLogger
 
 class DataConfigAdapterTest {
   private fun configOf(vararg entries: Pair<String, String>) =
@@ -268,5 +274,154 @@ class DataConfigAdapterTest {
       "verify-ca",
       parsed(aurora.getProperty("spring.datasource.url")).getProperty("sslmode")
     )
+  }
+
+  /** A loopback listener that only counts the connections made to it. */
+  private class ConnectionCounter : AutoCloseable {
+    private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    private val count = AtomicInteger()
+    val address = "127.0.0.1:${socket.localPort}"
+    val connections: Int
+      get() = count.get()
+
+    init {
+      Thread {
+          try {
+            while (true) {
+              socket.accept().close()
+              count.incrementAndGet()
+            }
+          } catch (_: Exception) {}
+        }
+        .apply { isDaemon = true }
+        .start()
+    }
+
+    override fun close() = socket.close()
+  }
+
+  /** Runs `validate`; a connection failure to the counter is expected and ignored. */
+  private fun validateIgnoringConnection(adapter: DataConfigAdapter, config: ConfigMap) {
+    try {
+      adapter.validate(config)
+    } catch (e: InvalidConfigException) {
+      if (e.message?.contains("Unable to connect") != true) throw e
+    }
+  }
+
+  private fun sslModeLines(log: RecordingLogger) = log.lines.filter { it.contains("data.ssl_mode") }
+
+  @Test
+  fun `DBTLS-04 an unknown ssl mode is rejected before any connection is opened`() {
+    ConnectionCounter().use { db ->
+      listOf("foo", "sslmode=require", "verify_full", "verify-full ;", "tls").forEach { mode ->
+        val config =
+          dbConfig("postgres", "data.ssl_mode" to mode).also {
+            it.put("data.server", db.address, ENV)
+          }
+
+        val failure =
+          assertThrows(InvalidConfigException::class.java) { DataConfigAdapter().validate(config) }
+
+        val message = failure.message!!
+        assertTrue(message.contains("data.ssl_mode"), message)
+        listOf("disable", "allow", "prefer", "require", "verify-ca", "verify-full").forEach {
+          assertTrue(message.contains(it), "[$mode] the message omits $it: $message")
+        }
+        assertFalse(message.contains("Unable to connect"), message)
+      }
+      Thread.sleep(200)
+      assertEquals(0, db.connections)
+    }
+  }
+
+  @Test
+  fun `DBTLS-07 one warning names data ssl_mode when the mode does not verify the certificate`() {
+    ConnectionCounter().use { db ->
+      listOf("disable", "allow", "prefer", "require").forEach { mode ->
+        val log = RecordingLogger().install()
+        val config =
+          dbConfig("postgres", "data.ssl_mode" to mode).also {
+            it.put("data.server", db.address, ENV)
+            it.put("data.database", "dbname_zz", ENV)
+          }
+
+        validateIgnoringConnection(DataConfigAdapter(), config)
+
+        val lines = sslModeLines(log)
+        assertEquals(1, lines.size, "$mode: $lines")
+        assertTrue(lines[0].contains(mode), lines[0])
+        assertTrue(lines[0].contains("does not verify"), lines[0])
+        listOf("127.0.0.1", "dbname_zz", "a-secret-for-the-test", "jdbc:").forEach {
+          assertFalse(lines[0].contains(it), "[$mode] the warning contains $it: ${lines[0]}")
+        }
+      }
+    }
+  }
+
+  @Test
+  fun `DBTLS-07 the warning is logged for the default mode when nothing is set`() {
+    ConnectionCounter().use { db ->
+      val log = RecordingLogger().install()
+      val config = dbConfig().also { it.put("data.server", db.address, ENV) }
+
+      validateIgnoringConnection(DataConfigAdapter(), config)
+
+      val lines = sslModeLines(log)
+      assertEquals(1, lines.size, "$lines")
+      assertTrue(lines[0].contains("prefer"), lines[0])
+    }
+  }
+
+  @Test
+  fun `DBTLS-07 h2 and sqlite ignore data ssl_mode and log no warning`() {
+    listOf("h2", "sqlite").forEach { type ->
+      val log = RecordingLogger().install()
+
+      assertDoesNotThrow {
+        DataConfigAdapter().validate(dbConfig(type, "data.ssl_mode" to "prefer"))
+      }
+      assertDoesNotThrow { DataConfigAdapter().validate(dbConfig(type, "data.ssl_mode" to "foo")) }
+
+      assertEquals(listOf<String>(), sslModeLines(log), type)
+    }
+  }
+
+  @Test
+  fun `DBTLS-08 no warning for verify-ca and verify-full`() {
+    ConnectionCounter().use { db ->
+      listOf("verify-ca", "verify-full", "VERIFY-FULL").forEach { mode ->
+        val log = RecordingLogger().install()
+        val config =
+          dbConfig("postgres", "data.ssl_mode" to mode).also {
+            it.put("data.server", db.address, ENV)
+          }
+
+        validateIgnoringConnection(DataConfigAdapter(), config)
+
+        assertEquals(listOf<String>(), sslModeLines(log), mode)
+      }
+    }
+  }
+
+  @Test
+  fun `DBTLS-24 aurora gets the same warning and the same rejection as postgres`() {
+    ConnectionCounter().use { db ->
+      val log = RecordingLogger().install()
+      val config =
+        dbConfig("aurora", "data.ssl_mode" to "require").also {
+          it.put("data.server", db.address, ENV)
+        }
+
+      validateIgnoringConnection(DataConfigAdapter(), config)
+
+      assertEquals(1, sslModeLines(log).size, "${log.lines}")
+
+      val bad =
+        dbConfig("aurora", "data.ssl_mode" to "foo").also { it.put("data.server", db.address, ENV) }
+      val failure =
+        assertThrows(InvalidConfigException::class.java) { DataConfigAdapter().validate(bad) }
+      assertTrue(failure.message!!.contains("data.ssl_mode"))
+    }
   }
 }
