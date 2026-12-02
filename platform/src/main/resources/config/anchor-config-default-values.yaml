@@ -755,9 +755,12 @@ data:
   # For `h2` and `sqlite`, this is ignored.
   # A `spring.datasource.url` or `spring.flyway.url` set outside this file (for example `SPRING_DATASOURCE_URL`)
   # is refused for `postgres` and `aurora` when it differs from the URL built from the `data.*` values;
-  # set `ssl_mode` and `ssl_root_cert` here instead. The same goes for `spring.datasource.hikari.jdbc-url` and for
-  # `currentSchema` and every `ssl*` key under `spring.datasource.hikari.data-source-properties`: the URL built from
-  # the `data.*` values takes priority over them in the driver, so they are refused too.
+  # set `ssl_mode` and `ssl_root_cert` here instead, whatever the spelling Spring accepts for the property
+  # (`URL`, `data-source`, an environment variable...). The same goes for `spring.datasource.hikari.jdbc-url`,
+  # `spring.datasource.hikari.data-source-class-name`, `spring.datasource.hikari.data-source-jndi` and for
+  # `currentSchema` and every `ssl*` key under `spring.datasource.hikari.data-source-properties`: with them the pool
+  # would not use the URL built from the `data.*` values, or the driver would give that URL priority over them, so
+  # they are refused too.
   ssl_mode: prefer
 
   # Path to the root certificate file (PEM) used by `verify-ca` and `verify-full` to check the database server.

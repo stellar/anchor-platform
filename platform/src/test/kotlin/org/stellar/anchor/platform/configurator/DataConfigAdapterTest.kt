@@ -831,4 +831,155 @@ class DataConfigAdapterTest {
       }
     }
   }
+
+  @Test
+  fun `DBTLS-30 every spelling Spring binds to the datasource url is refused naming the canonical key`() {
+    listOf(
+        "spring.datasource.URL",
+        "spring.datasource.Url",
+        "spring.data-source.url",
+        "spring.dataSource.url",
+        "SPRING.DATASOURCE.URL"
+      )
+      .forEach { key ->
+        listOf("postgres", "aurora").forEach { type ->
+          assertPoolKeyRefused(
+            operatorEnvironment(key to operatorUrl),
+            type,
+            "spring.datasource.url"
+          )
+        }
+      }
+  }
+
+  @Test
+  fun `DBTLS-30 every spelling Spring binds to the flyway url is refused naming the canonical key`() {
+    listOf("spring.flyway.URL", "spring.flyway.Url", "SPRING.FLYWAY.URL").forEach { key ->
+      listOf("postgres", "aurora").forEach { type ->
+        assertPoolKeyRefused(operatorEnvironment(key to operatorUrl), type, "spring.flyway.url")
+      }
+    }
+  }
+
+  @Test
+  fun `DBTLS-30 the url comes as an environment variable too`() {
+    assertPoolKeyRefused(
+      envVarEnvironment("SPRING_DATASOURCE_URL", operatorUrl),
+      "postgres",
+      "spring.datasource.url"
+    )
+    assertPoolKeyRefused(
+      envVarEnvironment("SPRING_FLYWAY_URL", operatorUrl),
+      "postgres",
+      "spring.flyway.url"
+    )
+  }
+
+  @Test
+  fun `DBTLS-30 a spelled url that equals the built one or is empty starts`() {
+    val config = dbConfig("postgres", "data.ssl_mode" to "verify-full")
+    val built = datasourceUrl(config)
+
+    assertDoesNotThrow {
+      DataConfigAdapter()
+        .preValidate(
+          operatorEnvironment("spring.datasource.URL" to built, "spring.flyway.Url" to built),
+          config
+        )
+    }
+    assertDoesNotThrow {
+      DataConfigAdapter()
+        .preValidate(
+          operatorEnvironment("spring.datasource.URL" to "", "spring.flyway.Url" to ""),
+          config
+        )
+    }
+  }
+
+  @Test
+  fun `DBTLS-30 the adapter's own source is ignored for a spelled url and the operator's is still found`() {
+    val env = operatorEnvironment("spring.datasource.URL" to operatorUrl)
+    val context = mockk<ConfigurableApplicationContext>(relaxed = true)
+    every { context.environment } returns env
+    DataConfigAdapter().updateSpringEnv(context, dbConfig("postgres", "data.ssl_mode" to "prefer"))
+
+    assertThrows(InvalidConfigException::class.java) {
+      DataConfigAdapter().preValidate(env, dbConfig("postgres", "data.ssl_mode" to "verify-full"))
+    }
+
+    val own = StandardEnvironment()
+    val ownContext = mockk<ConfigurableApplicationContext>(relaxed = true)
+    every { ownContext.environment } returns own
+    DataConfigAdapter()
+      .updateSpringEnv(ownContext, dbConfig("postgres", "data.ssl_mode" to "prefer"))
+    assertDoesNotThrow {
+      DataConfigAdapter().preValidate(own, dbConfig("postgres", "data.ssl_mode" to "verify-full"))
+    }
+  }
+
+  @Test
+  fun `DBTLS-31 a pool data source class name or jndi name stops the start for postgres and aurora`() {
+    listOf(
+        "spring.datasource.hikari.data-source-class-name" to "topsecret.PGSimpleDataSource",
+        "spring.datasource.hikari.dataSourceClassName" to "topsecret.PGSimpleDataSource",
+        "spring.datasource.hikari.data-source-jndi" to "java:comp/env/topsecret",
+        "spring.datasource.hikari.DATA-SOURCE-JNDI" to "java:comp/env/topsecret"
+      )
+      .forEach { (key, value) ->
+        listOf("postgres", "aurora").forEach { type ->
+          val canonical =
+            if (key.lowercase().contains("jndi")) "spring.datasource.hikari.data-source-jndi"
+            else "spring.datasource.hikari.data-source-class-name"
+          assertPoolKeyRefused(operatorEnvironment(key to value), type, canonical)
+        }
+      }
+    assertPoolKeyRefused(
+      envVarEnvironment("SPRING_DATASOURCE_HIKARI_DATASOURCECLASSNAME", "topsecret.Class"),
+      "postgres",
+      "spring.datasource.hikari.data-source-class-name"
+    )
+  }
+
+  @Test
+  fun `DBTLS-31 an empty class name or jndi name and h2 or sqlite start as before`() {
+    assertDoesNotThrow {
+      DataConfigAdapter()
+        .preValidate(
+          operatorEnvironment(
+            "spring.datasource.hikari.data-source-class-name" to "",
+            "spring.datasource.hikari.data-source-jndi" to ""
+          ),
+          dbConfig()
+        )
+    }
+    listOf("h2", "sqlite").forEach { type ->
+      assertDoesNotThrow {
+        DataConfigAdapter()
+          .preValidate(
+            operatorEnvironment(
+              "spring.datasource.hikari.data-source-class-name" to "x.Y",
+              "spring.datasource.hikari.data-source-jndi" to "java:comp/env/x"
+            ),
+            dbConfig(type)
+          )
+      }
+    }
+  }
+
+  @Test
+  fun `DBTLS-32 the verify-ca warning names the CA that signs other parties' servers`() {
+    ConnectionCounter().use { db ->
+      val log = RecordingLogger().install()
+      val config =
+        dbConfig("postgres", "data.ssl_mode" to "verify-ca").also {
+          it.put("data.server", db.address, ENV)
+        }
+
+      validateIgnoringConnection(DataConfigAdapter(), config)
+
+      val lines = sslModeLines(log)
+      assertEquals(1, lines.size, "$lines")
+      assertTrue(lines[0].contains("other parties"), lines[0])
+    }
+  }
 }

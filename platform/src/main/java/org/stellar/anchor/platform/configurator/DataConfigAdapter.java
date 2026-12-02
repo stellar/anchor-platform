@@ -15,8 +15,11 @@ import java.util.Properties;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 import org.stellar.anchor.api.exception.InvalidConfigException;
 import org.stellar.anchor.platform.config.PropertySecretConfig;
@@ -73,7 +76,14 @@ public class DataConfigAdapter extends SpringConfigAdapter {
   public static final String DATABASE_POSTGRES = "postgres";
   static final String DEFAULT_SSL_MODE = "prefer";
   static final String POOL_DRIVER_PROPERTIES = "spring.datasource.hikari.data-source-properties";
+
+  /** The name of the view Spring Boot attaches over all the other property sources. */
+  private static final String ATTACHED_PROPERTIES_VIEW = "configurationProperties";
+
   static final String POOL_JDBC_URL = "spring.datasource.hikari.jdbc-url";
+  static final String POOL_DATA_SOURCE_CLASS_NAME =
+      "spring.datasource.hikari.data-source-class-name";
+  static final String POOL_DATA_SOURCE_JNDI = "spring.datasource.hikari.data-source-jndi";
 
   /** The `sslmode` values of the PostgreSQL JDBC driver. */
   static final List<String> SSL_MODES =
@@ -245,7 +255,7 @@ public class DataConfigAdapter extends SpringConfigAdapter {
   }
 
   /**
-   * Refuses a datasource URL, or a pool driver property, that the operator set outside the `data.*`
+   * Refuses a datasource URL, or a pool setting, that the operator set outside the `data.*`
    * configuration and that would stop the TLS settings of `data.*` from applying to every
    * connection:
    *
@@ -255,6 +265,8 @@ public class DataConfigAdapter extends SpringConfigAdapter {
    *       precedence in the Spring environment, so the first two would be replaced without a word,
    *       together with the TLS mode they carry; the pool would use the third while the start-up
    *       check and Flyway use the built URL.
+   *   <li>`spring.datasource.hikari.data-source-class-name` and `data-source-jndi`, which make the
+   *       pool build its data source without looking at the URL at all.
    *   <li>`currentSchema` and every `ssl*` key under
    *       `spring.datasource.hikari.data-source-properties`. The driver gives the built URL
    *       priority over the pool's properties, and the built URL always carries `sslmode` and
@@ -262,7 +274,10 @@ public class DataConfigAdapter extends SpringConfigAdapter {
    *       check and Flyway would not read it at all.
    * </ul>
    *
-   * The messages name the property and never print its value, which can carry a password.
+   * Every property is read through Spring's own {@link Binder}, over the property sources without
+   * the one this adapter added, so any spelling that Spring binds to the property (letter case,
+   * `data-source` or `dataSource`, environment variable) is seen. The messages name the property
+   * and never print its value, which can carry a password.
    */
   @Override
   void preValidate(Environment environment, ConfigMap config) throws InvalidConfigException {
@@ -271,29 +286,19 @@ public class DataConfigAdapter extends SpringConfigAdapter {
       return;
     }
     String built = constructPostgressUrl(config);
-    for (String key : List.of("spring.datasource.url", "spring.flyway.url")) {
-      String operatorValue = operatorValue(environment, key);
-      if (operatorValue != null && !operatorValue.equals(built)) {
-        refuse(
-            String.format(
-                "The property %s is set outside the data.* configuration and differs from the "
-                    + "database URL built from it, so it would be replaced and its TLS settings "
-                    + "ignored. Remove it and set data.ssl_mode and data.ssl_root_cert instead.",
-                key));
-      }
-    }
-    validatePoolProperties(environment, built);
-  }
-
-  /**
-   * The pool checks of {@link #preValidate}. A value that Spring cannot bind (a circular
-   * placeholder, a plain value where the driver properties are a map) is refused too, with a
-   * message that names the property and not the value, which the binding error can carry.
-   */
-  private void validatePoolProperties(Environment environment, String built)
-      throws InvalidConfigException {
     try {
-      Binder binder = Binder.get(environment);
+      Binder binder = operatorBinder(environment);
+      for (String key : List.of("spring.datasource.url", "spring.flyway.url")) {
+        String operatorValue = binder.bind(key, String.class).orElse(null);
+        if (!isEmpty(operatorValue) && !operatorValue.equals(built)) {
+          refuse(
+              String.format(
+                  "The property %s is set outside the data.* configuration and differs from the "
+                      + "database URL built from it, so it would be replaced and its TLS settings "
+                      + "ignored. Remove it and set data.ssl_mode and data.ssl_root_cert instead.",
+                  key));
+        }
+      }
       String jdbcUrl = binder.bind(POOL_JDBC_URL, String.class).orElse(null);
       if (!isEmpty(jdbcUrl) && !jdbcUrl.equals(built)) {
         refuse(
@@ -303,6 +308,17 @@ public class DataConfigAdapter extends SpringConfigAdapter {
                     + "would use different URLs. Remove it and set data.ssl_mode and "
                     + "data.ssl_root_cert instead.",
                 POOL_JDBC_URL));
+      }
+      for (String key : List.of(POOL_DATA_SOURCE_CLASS_NAME, POOL_DATA_SOURCE_JNDI)) {
+        if (!isEmpty(binder.bind(key, String.class).orElse(null))) {
+          refuse(
+              String.format(
+                  "The property %s is set outside the data.* configuration. With it the "
+                      + "connection pool is created without the database URL built from data.*, so "
+                      + "data.ssl_mode and data.ssl_root_cert would not apply to it. Remove it "
+                      + "instead.",
+                  key));
+        }
       }
       Map<String, String> poolProperties =
           binder
@@ -323,6 +339,7 @@ public class DataConfigAdapter extends SpringConfigAdapter {
         }
       }
     } catch (BindException e) {
+      // a value Spring cannot bind (a circular placeholder, a plain value where a map is expected)
       refuse(
           String.format(
               "The property %s could not be read: its value cannot be resolved or is not of the "
@@ -332,27 +349,31 @@ public class DataConfigAdapter extends SpringConfigAdapter {
     }
   }
 
+  /**
+   * A binder over the property sources of the environment without the one this adapter added on an
+   * earlier run (and without Spring's `configurationProperties` view, which contains it), so that
+   * only what the operator set is read.
+   */
+  private Binder operatorBinder(Environment environment) {
+    if (!(environment instanceof ConfigurableEnvironment)) {
+      return Binder.get(environment);
+    }
+    String ownSource = getClass().getSimpleName();
+    MutablePropertySources sources = new MutablePropertySources();
+    for (PropertySource<?> source : ((ConfigurableEnvironment) environment).getPropertySources()) {
+      if (!ownSource.equals(source.getName())
+          && !ATTACHED_PROPERTIES_VIEW.equals(source.getName())) {
+        sources.addLast(source);
+      }
+    }
+    return new Binder(
+        ConfigurationPropertySources.from(sources),
+        new PropertySourcesPlaceholdersResolver(sources));
+  }
+
   private static void refuse(String message) throws InvalidConfigException {
     error(message);
     throw new InvalidConfigException(message);
-  }
-
-  /** The value an operator set for the property, skipping the source this adapter added itself. */
-  private String operatorValue(Environment environment, String key) {
-    if (!(environment instanceof ConfigurableEnvironment)) {
-      return environment.getProperty(key);
-    }
-    String ownSource = getClass().getSimpleName();
-    for (PropertySource<?> source : ((ConfigurableEnvironment) environment).getPropertySources()) {
-      if (ownSource.equals(source.getName())) {
-        continue;
-      }
-      Object value = source.getProperty(key);
-      if (value != null && !value.toString().isEmpty()) {
-        return value.toString();
-      }
-    }
-    return null;
   }
 
   @Override
@@ -384,7 +405,8 @@ public class DataConfigAdapter extends SpringConfigAdapter {
       Log.warn(
           "config[data.ssl_mode]=verify-ca checks the certificate chain of the database server "
               + "but not its host name, so any server with a certificate from the same CA is "
-              + "accepted. Set data.ssl_mode to verify-full.");
+              + "accepted. This matters when that CA also signs other parties' servers. Set "
+              + "data.ssl_mode to verify-full.");
     } else if (!mode.startsWith("verify")) {
       Log.warnF(
           "config[data.ssl_mode]={} does not verify the certificate of the database server, so the "
