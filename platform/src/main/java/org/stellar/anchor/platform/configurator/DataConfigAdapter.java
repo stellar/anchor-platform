@@ -354,7 +354,8 @@ public class DataConfigAdapter extends SpringConfigAdapter {
    */
   private Binder operatorBinder(Environment environment) {
     if (!(environment instanceof ConfigurableEnvironment)) {
-      return Binder.get(environment);
+      // Spring binds only over a configurable environment, and ConfigManager always passes one
+      throw new IllegalArgumentException("The Spring environment is not configurable");
     }
     String ownSource = getClass().getSimpleName();
     MutablePropertySources sources = new MutablePropertySources();

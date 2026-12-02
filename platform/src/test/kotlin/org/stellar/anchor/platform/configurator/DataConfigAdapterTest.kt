@@ -942,6 +942,36 @@ class DataConfigAdapterTest {
     }
   }
 
+  private fun twoSourceEnvironment(higher: String, lower: String, key: String) =
+    StandardEnvironment().also { env ->
+      env.propertySources.addFirst(
+        PropertiesPropertySource("lower", Properties().apply { setProperty(key, lower) })
+      )
+      env.propertySources.addFirst(
+        PropertiesPropertySource("higher", Properties().apply { setProperty(key, higher) })
+      )
+    }
+
+  @Test
+  fun `DBTLS-30 the operator's source with the higher precedence decides what is read`() {
+    val config = dbConfig("postgres", "data.ssl_mode" to "verify-full")
+    val built = datasourceUrl(config)
+    val divergent = "jdbc:postgresql://operator-host.example/anchor?sslmode=disable"
+    listOf("spring.datasource.url", "spring.flyway.url", "spring.datasource.hikari.jdbc-url")
+      .forEach { key ->
+        // the divergent value wins over a lower source holding the built URL: refused
+        assertThrows(
+          InvalidConfigException::class.java,
+          { DataConfigAdapter().preValidate(twoSourceEnvironment(divergent, built, key), config) },
+          key
+        )
+        // the built URL wins over a lower source holding a divergent value: starts, as Spring would
+        assertDoesNotThrow {
+          DataConfigAdapter().preValidate(twoSourceEnvironment(built, divergent, key), config)
+        }
+      }
+  }
+
   @Test
   fun `DBTLS-31 a pool data source class name or jndi name stops the start for postgres and aurora`() {
     listOf(
@@ -962,6 +992,11 @@ class DataConfigAdapterTest {
       envVarEnvironment("SPRING_DATASOURCE_HIKARI_DATASOURCECLASSNAME", "topsecret.Class"),
       "postgres",
       "spring.datasource.hikari.data-source-class-name"
+    )
+    assertPoolKeyRefused(
+      envVarEnvironment("SPRING_DATASOURCE_HIKARI_DATASOURCEJNDI", "java:comp/env/topsecret"),
+      "aurora",
+      "spring.datasource.hikari.data-source-jndi"
     )
   }
 
