@@ -4,9 +4,11 @@ import io.mockk.clearAllMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import java.net.URLEncoder
 import java.util.Base64
+import java.util.Calendar
 import java.util.Random
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -56,6 +58,10 @@ class SepFormLimitsTest {
 
   @BeforeAll
   fun start() {
+    // PlatformIntegrationHelperTest mocks Calendar statically and never undoes it. Tomcat's cookie
+    // processor reads Calendar when it first loads and, with the mock in place, fails for the rest
+    // of the JVM, so a Tomcat started in this class must see the real Calendar.
+    unmockkStatic(Calendar::class)
     val config =
       SepServerConfig().apply {
         maxRequestBodySize = 1048576

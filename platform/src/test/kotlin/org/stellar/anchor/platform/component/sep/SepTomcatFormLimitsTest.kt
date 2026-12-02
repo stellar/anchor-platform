@@ -1,5 +1,7 @@
 package org.stellar.anchor.platform.component.sep
 
+import io.mockk.unmockkStatic
+import java.util.Calendar
 import java.util.function.Supplier
 import org.apache.catalina.connector.Connector
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -29,6 +31,10 @@ class SepTomcatFormLimitsTest {
     customizer: SepTomcatFormLimitsCustomizer?,
     block: (Connector) -> T
   ): T {
+    // PlatformIntegrationHelperTest mocks Calendar statically and never undoes it. Tomcat's cookie
+    // processor reads Calendar when it first loads and, with the mock in place, fails for the rest
+    // of the JVM, so a Tomcat started in this class must see the real Calendar.
+    unmockkStatic(Calendar::class)
     AnnotationConfigServletWebServerApplicationContext().use { ctx ->
       TestPropertyValues.of("server.port=0").applyTo(ctx)
       ctx.register(ServletWebServerFactoryAutoConfiguration::class.java)

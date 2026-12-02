@@ -125,7 +125,13 @@ class SepBeansConditionalRegistrationTest {
       .withBean(Clock::class.java, Supplier { Clock.systemUTC() })
       .withBean(
         SepServerConfig::class.java,
-        Supplier { SepServerConfig().apply { maxRequestBodySize = 1048576 } },
+        Supplier {
+          SepServerConfig().apply {
+            maxRequestBodySize = 1048576
+            maxFormBodySize = 16384
+            maxParameterCount = 100
+          }
+        },
       )
       .withPropertyValues(
         "sep10.enabled=false",
