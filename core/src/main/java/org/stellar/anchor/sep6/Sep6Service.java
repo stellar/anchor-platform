@@ -563,8 +563,9 @@ public class Sep6Service {
     List<Sep6Transaction> transactions =
         txnStore.findTransactions(tokenAccount, token.getAccountMemo(), request);
     List<Sep6TransactionResponse> responses = new ArrayList<>();
+    // the language is the same for every row: validate it once per request
+    String lang = validateLanguage(languageConfig, request.getLang());
     for (Sep6Transaction txn : transactions) {
-      String lang = validateLanguage(languageConfig, request.getLang());
       Sep6TransactionResponse tr = Sep6TransactionUtils.fromTxn(txn, moreInfoUrlConstructor, lang);
       responses.add(tr);
     }
