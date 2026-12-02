@@ -748,13 +748,16 @@ data:
   #                    connection but does not verify the certificate of the database server, so whoever answers
   #                    at `data.server` receives the database password. A warning is logged at start-up.
   #     `require`:     TLS only. Does not verify the certificate.
-  #     `verify-ca`:   TLS only; the certificate must be signed by the CA in `ssl_root_cert`.
+  #     `verify-ca`:   TLS only; the certificate must be signed by the CA in `ssl_root_cert`. The host name is not
+  #                    checked, so any server with a certificate from the same CA is accepted. A warning is logged.
   #     `verify-full`: TLS only; the certificate must be signed by the CA in `ssl_root_cert` and match the host name.
   # Set `verify-full` and `ssl_root_cert` in production.
   # For `h2` and `sqlite`, this is ignored.
   # A `spring.datasource.url` or `spring.flyway.url` set outside this file (for example `SPRING_DATASOURCE_URL`)
   # is refused for `postgres` and `aurora` when it differs from the URL built from the `data.*` values;
-  # set `ssl_mode` and `ssl_root_cert` here instead.
+  # set `ssl_mode` and `ssl_root_cert` here instead. The same goes for `spring.datasource.hikari.jdbc-url` and for
+  # `currentSchema` and every `ssl*` key under `spring.datasource.hikari.data-source-properties`: the URL built from
+  # the `data.*` values takes priority over them in the driver, so they are refused too.
   ssl_mode: prefer
 
   # Path to the root certificate file (PEM) used by `verify-ca` and `verify-full` to check the database server.

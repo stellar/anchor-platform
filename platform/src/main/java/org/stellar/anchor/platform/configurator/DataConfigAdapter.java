@@ -10,7 +10,10 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.PropertySource;
@@ -68,6 +71,8 @@ public class DataConfigAdapter extends SpringConfigAdapter {
   public static final String DATABASE_AURORA = "aurora";
   public static final String DATABASE_POSTGRES = "postgres";
   static final String DEFAULT_SSL_MODE = "prefer";
+  static final String POOL_DRIVER_PROPERTIES = "spring.datasource.hikari.data-source-properties";
+  static final String POOL_JDBC_URL = "spring.datasource.hikari.jdbc-url";
 
   /** The `sslmode` values of the PostgreSQL JDBC driver. */
   static final List<String> SSL_MODES =
@@ -239,11 +244,24 @@ public class DataConfigAdapter extends SpringConfigAdapter {
   }
 
   /**
-   * Refuses a `spring.datasource.url` or `spring.flyway.url` that the operator set outside the
-   * `data.*` configuration and that differs from the URL built from it. This adapter's own
-   * properties take precedence in the Spring environment, so such a value would be replaced without
-   * a word, together with the TLS mode it carries. The message names the property and never prints
-   * its value, which can carry a password.
+   * Refuses a datasource URL, or a pool driver property, that the operator set outside the `data.*`
+   * configuration and that would stop the TLS settings of `data.*` from applying to every
+   * connection:
+   *
+   * <ul>
+   *   <li>`spring.datasource.url`, `spring.flyway.url` and `spring.datasource.hikari.jdbc-url` with
+   *       a value different from the URL built from `data.*`. This adapter's own properties take
+   *       precedence in the Spring environment, so the first two would be replaced without a word,
+   *       together with the TLS mode they carry; the pool would use the third while the start-up
+   *       check and Flyway use the built URL.
+   *   <li>`currentSchema` and every `ssl*` key under
+   *       `spring.datasource.hikari.data-source-properties`. The driver gives the built URL
+   *       priority over the pool's properties, and the built URL always carries `sslmode` and
+   *       `currentSchema`, so the operator's value would be ignored for the pool and the start-up
+   *       check and Flyway would not read it at all.
+   * </ul>
+   *
+   * The messages name the property and never print its value, which can carry a password.
    */
   @Override
   void preValidate(Environment environment, ConfigMap config) throws InvalidConfigException {
@@ -255,16 +273,48 @@ public class DataConfigAdapter extends SpringConfigAdapter {
     for (String key : List.of("spring.datasource.url", "spring.flyway.url")) {
       String operatorValue = operatorValue(environment, key);
       if (operatorValue != null && !operatorValue.equals(built)) {
-        String msg =
+        refuse(
             String.format(
                 "The property %s is set outside the data.* configuration and differs from the "
                     + "database URL built from it, so it would be replaced and its TLS settings "
                     + "ignored. Remove it and set data.ssl_mode and data.ssl_root_cert instead.",
-                key);
-        error(msg);
-        throw new InvalidConfigException(msg);
+                key));
       }
     }
+    Binder binder = Binder.get(environment);
+    String jdbcUrl = binder.bind(POOL_JDBC_URL, String.class).orElse(null);
+    if (!isEmpty(jdbcUrl) && !jdbcUrl.equals(built)) {
+      refuse(
+          String.format(
+              "The property %s is set outside the data.* configuration and differs from the "
+                  + "database URL built from it, so the connection pool and the start-up check "
+                  + "would use different URLs. Remove it and set data.ssl_mode and "
+                  + "data.ssl_root_cert instead.",
+              POOL_JDBC_URL));
+    }
+    Map<String, String> poolProperties =
+        binder
+            .bind(POOL_DRIVER_PROPERTIES, Bindable.mapOf(String.class, String.class))
+            .orElse(Map.of());
+    for (Map.Entry<String, String> property : poolProperties.entrySet()) {
+      String name = property.getKey().toLowerCase(Locale.ROOT);
+      boolean tlsOrSchema = name.startsWith("ssl") || name.equals("currentschema");
+      if (tlsOrSchema && !isEmpty(property.getValue())) {
+        refuse(
+            String.format(
+                "The property %s.%s is set outside the data.* configuration. The database URL "
+                    + "built from data.* takes priority over it, and the start-up check and the "
+                    + "migrations do not read it, so it would not apply to every connection. "
+                    + "Remove it and set data.ssl_mode, data.ssl_root_cert and data.schema "
+                    + "instead.",
+                POOL_DRIVER_PROPERTIES, property.getKey()));
+      }
+    }
+  }
+
+  private static void refuse(String message) throws InvalidConfigException {
+    error(message);
+    throw new InvalidConfigException(message);
   }
 
   /** The value an operator set for the property, skipping the source this adapter added itself. */
@@ -310,7 +360,12 @@ public class DataConfigAdapter extends SpringConfigAdapter {
       error(msg);
       throw new InvalidConfigException(msg);
     }
-    if (!mode.startsWith("verify")) {
+    if (mode.equals("verify-ca")) {
+      Log.warn(
+          "config[data.ssl_mode]=verify-ca checks the certificate chain of the database server "
+              + "but not its host name, so any server with a certificate from the same CA is "
+              + "accepted. Set data.ssl_mode to verify-full.");
+    } else if (!mode.startsWith("verify")) {
       Log.warnF(
           "config[data.ssl_mode]={} does not verify the certificate of the database server, so the "
               + "database password goes to whoever answers at data.server. Set data.ssl_mode to "

@@ -21,6 +21,7 @@ import org.postgresql.Driver
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.core.env.PropertiesPropertySource
 import org.springframework.core.env.StandardEnvironment
+import org.springframework.core.env.SystemEnvironmentPropertySource
 import org.springframework.core.io.ClassPathResource
 import org.stellar.anchor.api.exception.InvalidConfigException
 import org.stellar.anchor.platform.configurator.ConfigMap.ConfigSource.ENV
@@ -430,9 +431,9 @@ class DataConfigAdapterTest {
   }
 
   @Test
-  fun `DBTLS-08 no warning for verify-ca and verify-full`() {
+  fun `DBTLS-08 no warning for verify-full`() {
     ConnectionCounter().use { db ->
-      listOf("verify-ca", "verify-full", "VERIFY-FULL").forEach { mode ->
+      listOf("verify-full", "VERIFY-FULL").forEach { mode ->
         val log = RecordingLogger().install()
         val config =
           dbConfig("postgres", "data.ssl_mode" to mode).also {
@@ -442,6 +443,31 @@ class DataConfigAdapterTest {
         validateIgnoringConnection(DataConfigAdapter(), config)
 
         assertEquals(listOf<String>(), sslModeLines(log), mode)
+      }
+    }
+  }
+
+  @Test
+  fun `DBTLS-28 verify-ca logs one warning that the host name is not verified`() {
+    ConnectionCounter().use { db ->
+      listOf("verify-ca", "VERIFY-CA").forEach { mode ->
+        val log = RecordingLogger().install()
+        val config =
+          dbConfig("postgres", "data.ssl_mode" to mode).also {
+            it.put("data.server", db.address, ENV)
+            it.put("data.database", "dbname_zz", ENV)
+          }
+
+        validateIgnoringConnection(DataConfigAdapter(), config)
+
+        val lines = sslModeLines(log)
+        assertEquals(1, lines.size, "$mode: $lines")
+        assertTrue(lines[0].contains("verify-ca"), lines[0])
+        assertTrue(lines[0].contains("host name"), lines[0])
+        assertTrue(lines[0].contains("verify-full"), lines[0])
+        listOf("127.0.0.1", "dbname_zz", "a-secret-for-the-test", "jdbc:").forEach {
+          assertFalse(lines[0].contains(it), "[$mode] the warning contains $it: ${lines[0]}")
+        }
       }
     }
   }
@@ -600,6 +626,132 @@ class DataConfigAdapterTest {
 
     assertThrows(InvalidConfigException::class.java) {
       DataConfigAdapter().preValidate(env, dbConfig())
+    }
+  }
+
+  private val poolPrefix = "spring.datasource.hikari.data-source-properties"
+
+  /** An environment where the operator set an environment variable, as a container would. */
+  private fun envVarEnvironment(name: String, value: String) =
+    StandardEnvironment().also {
+      it.propertySources.addFirst(
+        SystemEnvironmentPropertySource("systemEnvironment", mapOf<String, Any>(name to value))
+      )
+    }
+
+  private fun assertPoolKeyRefused(env: StandardEnvironment, type: String, expectedKey: String) {
+    val failure =
+      assertThrows(InvalidConfigException::class.java) {
+        DataConfigAdapter().preValidate(env, dbConfig(type))
+      }
+
+    val message = failure.message!!
+    assertTrue(message.contains(expectedKey), "[$type] $message")
+    assertTrue(message.contains("data.ssl_mode"), message)
+    listOf("topsecret", "/certs/db.crt", "verify-full").forEach {
+      assertFalse(message.contains(it), "[$type] the message contains $it: $message")
+    }
+  }
+
+  @Test
+  fun `DBTLS-25 an ssl or currentSchema pool property stops the start for postgres and aurora`() {
+    listOf("postgres", "aurora").forEach { type ->
+      listOf("sslmode", "sslrootcert", "ssl", "sslfactory", "sslhostnameverifier", "sslpassword")
+        .forEach { name ->
+          assertPoolKeyRefused(
+            operatorEnvironment("$poolPrefix.$name" to "topsecret"),
+            type,
+            "$poolPrefix.$name"
+          )
+        }
+      assertPoolKeyRefused(
+        operatorEnvironment("$poolPrefix.currentSchema" to "other"),
+        type,
+        "$poolPrefix.currentSchema"
+      )
+    }
+  }
+
+  @Test
+  fun `DBTLS-25 the pool property is refused when it comes as an environment variable`() {
+    listOf(
+        "SPRING_DATASOURCE_HIKARI_DATASOURCEPROPERTIES_SSLMODE" to "sslmode",
+        "SPRING_DATASOURCE_HIKARI_DATASOURCEPROPERTIES_SSLROOTCERT" to "sslrootcert",
+      )
+      .forEach { (name, key) ->
+        assertPoolKeyRefused(envVarEnvironment(name, "verify-full"), "postgres", "$poolPrefix.$key")
+      }
+  }
+
+  @Test
+  fun `DBTLS-25 the pool property refusal opens no connection and does not log the value`() {
+    ConnectionCounter().use { db ->
+      val log = RecordingLogger().install()
+      val config = dbConfig().also { it.put("data.server", db.address, ENV) }
+
+      assertThrows(InvalidConfigException::class.java) {
+        DataConfigAdapter()
+          .preValidate(operatorEnvironment("$poolPrefix.sslmode" to "topsecret"), config)
+      }
+
+      Thread.sleep(200)
+      assertEquals(0, db.connections)
+      log.lines.forEach { assertFalse(it.contains("topsecret"), it) }
+    }
+  }
+
+  @Test
+  fun `DBTLS-26 a differing hikari jdbc-url stops the start naming the key not the value`() {
+    listOf("postgres", "aurora").forEach { type ->
+      assertPoolKeyRefused(
+        operatorEnvironment("spring.datasource.hikari.jdbc-url" to operatorUrl),
+        type,
+        "spring.datasource.hikari.jdbc-url"
+      )
+    }
+    assertPoolKeyRefused(
+      envVarEnvironment("SPRING_DATASOURCE_HIKARI_JDBCURL", operatorUrl),
+      "postgres",
+      "spring.datasource.hikari.jdbc-url"
+    )
+  }
+
+  @Test
+  fun `DBTLS-26 a hikari jdbc-url equal to the built one starts`() {
+    val config = dbConfig("postgres", "data.ssl_mode" to "verify-full")
+    val built = datasourceUrl(config)
+
+    assertDoesNotThrow {
+      DataConfigAdapter()
+        .preValidate(operatorEnvironment("spring.datasource.hikari.jdbc-url" to built), config)
+    }
+  }
+
+  @Test
+  fun `DBTLS-27 other pool properties an empty ssl value and h2 or sqlite start as before`() {
+    assertDoesNotThrow {
+      DataConfigAdapter()
+        .preValidate(
+          operatorEnvironment(
+            "$poolPrefix.ApplicationName" to "anchor",
+            "$poolPrefix.connectTimeout" to "10",
+            "$poolPrefix.sslmode" to "",
+            "spring.datasource.hikari.maximum-pool-size" to "5"
+          ),
+          dbConfig()
+        )
+    }
+    listOf("h2", "sqlite").forEach { type ->
+      assertDoesNotThrow {
+        DataConfigAdapter()
+          .preValidate(
+            operatorEnvironment(
+              "$poolPrefix.sslmode" to "verify-full",
+              "spring.datasource.hikari.jdbc-url" to "jdbc:h2:mem:test"
+            ),
+            dbConfig(type)
+          )
+      }
     }
   }
 }
