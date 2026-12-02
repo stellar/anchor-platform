@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.postgresql.Driver
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.core.env.PropertiesPropertySource
 import org.springframework.core.env.StandardEnvironment
@@ -914,6 +915,30 @@ class DataConfigAdapterTest {
       .updateSpringEnv(ownContext, dbConfig("postgres", "data.ssl_mode" to "prefer"))
     assertDoesNotThrow {
       DataConfigAdapter().preValidate(own, dbConfig("postgres", "data.ssl_mode" to "verify-full"))
+    }
+  }
+
+  @Test
+  fun `DBTLS-30 with Spring's attached configurationProperties view the adapter's own source is still ignored`() {
+    val env = operatorEnvironment("spring.datasource.URL" to operatorUrl)
+    ConfigurationPropertySources.attach(env)
+    val context = mockk<ConfigurableApplicationContext>(relaxed = true)
+    every { context.environment } returns env
+    DataConfigAdapter().updateSpringEnv(context, dbConfig("postgres", "data.ssl_mode" to "prefer"))
+
+    // the operator's value is found, and so is a second run on a clean operator environment
+    assertThrows(InvalidConfigException::class.java) {
+      DataConfigAdapter().preValidate(env, dbConfig("postgres", "data.ssl_mode" to "verify-full"))
+    }
+    val clean = StandardEnvironment()
+    ConfigurationPropertySources.attach(clean)
+    val cleanContext = mockk<ConfigurableApplicationContext>(relaxed = true)
+    every { cleanContext.environment } returns clean
+    DataConfigAdapter()
+      .updateSpringEnv(cleanContext, dbConfig("postgres", "data.ssl_mode" to "prefer"))
+
+    assertDoesNotThrow {
+      DataConfigAdapter().preValidate(clean, dbConfig("postgres", "data.ssl_mode" to "verify-full"))
     }
   }
 
