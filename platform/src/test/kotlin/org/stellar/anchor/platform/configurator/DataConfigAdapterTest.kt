@@ -530,22 +530,29 @@ class DataConfigAdapterTest {
     }
   }
 
-  @Test
-  fun `DBTLS-14 a url that only starts with or only extends the built one is refused`() {
+  private fun assertPrefixAndSuffixRefused(key: String) {
     val config = dbConfig("postgres", "data.ssl_mode" to "verify-full")
     val built = datasourceUrl(config)
 
-    listOf("spring.datasource.url", "spring.flyway.url").forEach { key ->
-      listOf(built.substring(0, built.indexOf("?")), "$built&sslmode=disable", "$built ").forEach {
-        val env = operatorEnvironment(key to it)
+    listOf(built.substring(0, built.indexOf("?")), "$built&sslmode=disable", "$built ").forEach {
+      val env = operatorEnvironment(key to it)
 
-        assertThrows(
-          InvalidConfigException::class.java,
-          { DataConfigAdapter().preValidate(env, config) },
-          "$key $it"
-        )
-      }
+      assertThrows(
+        InvalidConfigException::class.java,
+        { DataConfigAdapter().preValidate(env, config) },
+        "$key $it"
+      )
     }
+  }
+
+  @Test
+  fun `DBTLS-14 a datasource url that only starts with or only extends the built one is refused`() {
+    assertPrefixAndSuffixRefused("spring.datasource.url")
+  }
+
+  @Test
+  fun `DBTLS-15 a flyway url that only starts with or only extends the built one is refused`() {
+    assertPrefixAndSuffixRefused("spring.flyway.url")
   }
 
   @Test
