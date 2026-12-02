@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -281,34 +282,53 @@ public class DataConfigAdapter extends SpringConfigAdapter {
                 key));
       }
     }
-    Binder binder = Binder.get(environment);
-    String jdbcUrl = binder.bind(POOL_JDBC_URL, String.class).orElse(null);
-    if (!isEmpty(jdbcUrl) && !jdbcUrl.equals(built)) {
-      refuse(
-          String.format(
-              "The property %s is set outside the data.* configuration and differs from the "
-                  + "database URL built from it, so the connection pool and the start-up check "
-                  + "would use different URLs. Remove it and set data.ssl_mode and "
-                  + "data.ssl_root_cert instead.",
-              POOL_JDBC_URL));
-    }
-    Map<String, String> poolProperties =
-        binder
-            .bind(POOL_DRIVER_PROPERTIES, Bindable.mapOf(String.class, String.class))
-            .orElse(Map.of());
-    for (Map.Entry<String, String> property : poolProperties.entrySet()) {
-      String name = property.getKey().toLowerCase(Locale.ROOT);
-      boolean tlsOrSchema = name.startsWith("ssl") || name.equals("currentschema");
-      if (tlsOrSchema && !isEmpty(property.getValue())) {
+    validatePoolProperties(environment, built);
+  }
+
+  /**
+   * The pool checks of {@link #preValidate}. A value that Spring cannot bind (a circular
+   * placeholder, a plain value where the driver properties are a map) is refused too, with a
+   * message that names the property and not the value, which the binding error can carry.
+   */
+  private void validatePoolProperties(Environment environment, String built)
+      throws InvalidConfigException {
+    try {
+      Binder binder = Binder.get(environment);
+      String jdbcUrl = binder.bind(POOL_JDBC_URL, String.class).orElse(null);
+      if (!isEmpty(jdbcUrl) && !jdbcUrl.equals(built)) {
         refuse(
             String.format(
-                "The property %s.%s is set outside the data.* configuration. The database URL "
-                    + "built from data.* takes priority over it, and the start-up check and the "
-                    + "migrations do not read it, so it would not apply to every connection. "
-                    + "Remove it and set data.ssl_mode, data.ssl_root_cert and data.schema "
-                    + "instead.",
-                POOL_DRIVER_PROPERTIES, property.getKey()));
+                "The property %s is set outside the data.* configuration and differs from the "
+                    + "database URL built from it, so the connection pool and the start-up check "
+                    + "would use different URLs. Remove it and set data.ssl_mode and "
+                    + "data.ssl_root_cert instead.",
+                POOL_JDBC_URL));
       }
+      Map<String, String> poolProperties =
+          binder
+              .bind(POOL_DRIVER_PROPERTIES, Bindable.mapOf(String.class, String.class))
+              .orElse(Map.of());
+      for (Map.Entry<String, String> property : poolProperties.entrySet()) {
+        String name = property.getKey().toLowerCase(Locale.ROOT);
+        boolean tlsOrSchema = name.startsWith("ssl") || name.equals("currentschema");
+        if (tlsOrSchema && !isEmpty(property.getValue())) {
+          refuse(
+              String.format(
+                  "The property %s.%s is set outside the data.* configuration. The database URL "
+                      + "built from data.* takes priority over it, and the start-up check and the "
+                      + "migrations do not read it, so it would not apply to every connection. "
+                      + "Remove it and set data.ssl_mode, data.ssl_root_cert and data.schema "
+                      + "instead.",
+                  POOL_DRIVER_PROPERTIES, property.getKey()));
+        }
+      }
+    } catch (BindException e) {
+      refuse(
+          String.format(
+              "The property %s could not be read: its value cannot be resolved or is not of the "
+                  + "expected kind. Remove it and set data.ssl_mode, data.ssl_root_cert and "
+                  + "data.schema instead.",
+              e.getName()));
     }
   }
 

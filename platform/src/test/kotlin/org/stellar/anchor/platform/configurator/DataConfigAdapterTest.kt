@@ -760,6 +760,51 @@ class DataConfigAdapterTest {
   }
 
   @Test
+  fun `DBTLS-29 a pool property Spring cannot bind stops the start naming the property not the value`() {
+    val loop = "\${topsecret-loop}"
+    listOf(
+        "$poolPrefix.sslmode" to poolPrefix,
+        "spring.datasource.hikari.jdbc-url" to "spring.datasource.hikari.jdbc-url",
+        poolPrefix to poolPrefix
+      )
+      .forEach { (key, expected) ->
+        val value = if (key == poolPrefix) "topsecret-scalar" else loop
+        listOf("postgres", "aurora").forEach { type ->
+          val log = RecordingLogger().install()
+          val env = operatorEnvironment(key to value, "topsecret-loop" to loop)
+
+          val failure =
+            assertThrows(InvalidConfigException::class.java) {
+              DataConfigAdapter().preValidate(env, dbConfig(type))
+            }
+
+          val message = failure.message!!
+          assertTrue(message.contains(expected), "[$type $key] $message")
+          assertTrue(message.contains("data.ssl_mode"), message)
+          assertFalse(message.contains("topsecret"), "[$type $key] $message")
+          log.lines.forEach { assertFalse(it.contains("topsecret"), "[$type $key] $it") }
+        }
+      }
+  }
+
+  @Test
+  fun `DBTLS-29 an unresolved placeholder or h2 and sqlite with an unbindable property start`() {
+    assertDoesNotThrow {
+      DataConfigAdapter()
+        .preValidate(
+          operatorEnvironment("$poolPrefix.ApplicationName" to "\${missing}"),
+          dbConfig()
+        )
+    }
+    listOf("h2", "sqlite").forEach { type ->
+      assertDoesNotThrow {
+        DataConfigAdapter()
+          .preValidate(operatorEnvironment(poolPrefix to "scalar", "x" to "\${x}"), dbConfig(type))
+      }
+    }
+  }
+
+  @Test
   fun `DBTLS-27 other pool properties an empty ssl value and h2 or sqlite start as before`() {
     assertDoesNotThrow {
       DataConfigAdapter()
