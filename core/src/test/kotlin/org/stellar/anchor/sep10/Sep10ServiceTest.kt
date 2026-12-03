@@ -1851,13 +1851,13 @@ internal class Sep10ServiceTest {
     verifyThresholdCalls(exactly = 0)
   }
 
-  // SEP10H-03: pairs (6) == signatures (3) + signers (3)
+  // SEP10H-03: pairs (3) == signatures (2) + 1
   @Test
   @LockAndMockStatic([Sep10Challenge::class])
-  fun `test validate challenge passes a challenge with hint pairs equal to signatures plus signers to the SDK`() {
+  fun `test validate challenge passes a challenge with hint pairs equal to signatures plus one to the SDK`() {
     mockAccount(publicKeysSharingHint(3, sharedHint).map { signer(it, 1) }, 1)
-    val xdr = challengeWithSignatureHints(List(2) { sharedHint })
-    assertEquals(3, signatureCount(xdr))
+    val xdr = challengeWithSignatureHints(List(1) { sharedHint })
+    assertEquals(2, signatureCount(xdr))
 
     val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
 
@@ -1865,18 +1865,50 @@ internal class Sep10ServiceTest {
     assertTrue(!ex.message!!.contains("Too many signatures share a hint"), ex.message)
   }
 
-  // SEP10H-04: pairs (8) == signatures (3) + signers (4) + 1
+  // SEP10H-04: pairs (4) == signatures (2) + 1 + 1
   @Test
   @LockAndMockStatic([Sep10Challenge::class])
-  fun `test validate challenge refuses a challenge with hint pairs one over signatures plus signers`() {
+  fun `test validate challenge refuses a challenge with hint pairs one over signatures plus one`() {
     mockAccount(publicKeysSharingHint(4, sharedHint).map { signer(it, 1) }, 1)
-    val xdr = challengeWithSignatureHints(List(2) { sharedHint })
-    assertEquals(3, signatureCount(xdr))
+    val xdr = challengeWithSignatureHints(List(1) { sharedHint })
+    assertEquals(2, signatureCount(xdr))
 
     val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
 
     assertEquals("$hintRefusal account_id=${clientKeyPair.accountId}", ex.message)
     verifyThresholdCalls(exactly = 0)
+  }
+
+  // SEP10H-18: the reporter's variant with a few shared-hint signatures padded with random ones:
+  // 2 x 20 = 40 pairs against 20 signatures, which the earlier bound (signatures + signers = 41)
+  // let through
+  @Test
+  @LockAndMockStatic([Sep10Challenge::class])
+  fun `test validate challenge refuses 2 shared-hint signatures padded with 17 random ones against 20 shared-hint signers`() {
+    val signers =
+      publicKeysSharingHint(20, sharedHint).map { signer(it, 1) } + signer(clientKeyPair, 1)
+    mockAccount(signers, 1)
+    val xdr = challengeWithSignatureHints(List(2) { sharedHint } + randomHints(17))
+    assertEquals(20, signatureCount(xdr)) // 2 + 17 crafted + the server's
+
+    val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    assertEquals("$hintRefusal account_id=${clientKeyPair.accountId}", ex.message)
+    verifyThresholdCalls(exactly = 0)
+  }
+
+  // SEP10H-19: the most work left for the SDK, one shared-hint signature against 20 signers
+  @Test
+  @LockAndMockStatic([Sep10Challenge::class])
+  fun `test validate challenge passes one shared-hint signature padded with random ones to the SDK`() {
+    mockAccount(publicKeysSharingHint(20, sharedHint).map { signer(it, 1) }, 1)
+    val xdr = challengeWithSignatureHints(List(1) { sharedHint } + randomHints(18))
+    assertEquals(20, signatureCount(xdr)) // 1 + 18 crafted + the server's
+
+    val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    verifyThresholdCalls(exactly = 1)
+    assertTrue(!ex.message!!.contains("Too many signatures share a hint"), ex.message)
   }
 
   // SEP10H-05: the reporter's control, same size, random hints

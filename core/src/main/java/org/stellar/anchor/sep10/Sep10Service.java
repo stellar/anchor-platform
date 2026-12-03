@@ -457,14 +457,16 @@ public class Sep10Service implements ISep10Service {
    * Refuses a challenge whose signatures and account signers share more 4-byte hints than an
    * ordinary login could. The SDK verifies every signature against every signer whose public key
    * ends in the signature's hint, so 19 signatures carrying the hint of 20 signers cost 380 failed
-   * checks. An ordinary login has about one (signature, signer) pair per signature; the work the
-   * SDK may do is therefore bounded by the number of signatures plus the number of signers.
+   * checks. An ordinary login has one (signature, signer) pair per client signature and none for
+   * the server's signature; the work the SDK may do is therefore bounded by the number of
+   * signatures plus one pair of slack, which lets through the one accidental 32-bit collision
+   * between two real signers of an account.
    *
    * @param challengeXdr the challenge transaction envelope in base64.
    * @param network the network of the challenge.
    * @param signers the account signers that will be handed to the SDK.
    * @param accountId the client account, for the error message.
-   * @throws InvalidSep10ChallengeException if the pairs exceed the signatures plus the signers.
+   * @throws InvalidSep10ChallengeException if the pairs exceed the signatures plus one.
    */
   void rejectCollidingSignatureHints(
       String challengeXdr, Network network, Set<Sep10Challenge.Signer> signers, String accountId)
@@ -483,7 +485,7 @@ public class Sep10Service implements ISep10Service {
       pairs += signersByHint.getOrDefault(hintOf(signature.getHint().getSignatureHint(), 0), 0);
     }
 
-    if (pairs > (long) signatures.size() + signers.size()) {
+    if (pairs > (long) signatures.size() + 1) {
       infoF(
           "Refusing challenge with colliding signature hints. account={}, signatures={}, signers={}, hint_pairs={}",
           shorter(accountId),
