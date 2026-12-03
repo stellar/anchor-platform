@@ -154,6 +154,7 @@ public class Sep24Service {
       info("missing 'asset_code'");
       throw new SepValidationException("missing 'asset_code'");
     }
+    refuseOverLongAsset(assetCode, assetIssuer);
 
     if (isEmpty(sourceAccount)) {
       sourceAccount = token.getAccount();
@@ -305,6 +306,7 @@ public class Sep24Service {
       info("missing 'asset_code'");
       throw new SepValidationException("missing 'asset_code'");
     }
+    refuseOverLongAsset(assetCode, assetIssuer);
 
     if (isEmpty(destinationAccount)) {
       destinationAccount = token.getAccount();
@@ -424,6 +426,21 @@ public class Sep24Service {
     // increment counter
     sep24DepositCounter.increment();
     return response;
+  }
+
+  /**
+   * Refuses an over-long asset_code or asset_issuer before the asset lookup, so the value is not
+   * copied into the log line and the error message of the unknown-asset path.
+   */
+  private static void refuseOverLongAsset(String assetCode, String assetIssuer)
+      throws SepValidationException {
+    if (AssetHelper.exceedsMaxLength(assetCode) || AssetHelper.exceedsMaxLength(assetIssuer)) {
+      infoF(
+          "invalid operation for asset (length {}:{})",
+          assetCode.length(),
+          (assetIssuer == null) ? 0 : assetIssuer.length());
+      throw new SepValidationException("invalid operation for asset");
+    }
   }
 
   public GetTransactionsResponse findTransactions(WebAuthJwt token, GetTransactionsRequest txReq)

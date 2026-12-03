@@ -1337,6 +1337,116 @@ internal class Sep24ServiceTest {
     assertTrue(logged.none { it is String && it.length > 200 }, "a logged value is over 200 chars")
   }
 
+  private fun callRoute(
+    service: Sep24Service,
+    route: String,
+    request: MutableMap<String, String>,
+  ): Any =
+    if (route == "withdraw") service.withdraw(createTestWebAuthJwt(), request)
+    else service.deposit(createTestWebAuthJwt(), request)
+
+  private fun requestWithAsset(assetCode: String?, assetIssuer: String?) =
+    createTestTransactionRequest().also {
+      if (assetCode != null) it["asset_code"] = assetCode
+      if (assetIssuer != null) it["asset_issuer"] = assetIssuer
+    }
+
+  private fun overLongAssetRequest(input: String): MutableMap<String, String> =
+    when (input) {
+      "code-201" -> requestWithAsset("a".repeat(201), null)
+      "code-reporter" -> requestWithAsset(reporterAssetCode(), null)
+      "issuer-201" -> requestWithAsset(null, "a".repeat(201))
+      else -> throw IllegalArgumentException(input)
+    }
+
+  @ParameterizedTest
+  @CsvSource(
+    "withdraw,code-201",
+    "withdraw,code-reporter",
+    "withdraw,issuer-201",
+    "deposit,code-201",
+    "deposit,code-reporter",
+    "deposit,issuer-201",
+  )
+  fun `test deposit and withdraw refuse an over-long asset before the lookup and the save`(
+    route: String,
+    input: String,
+  ) {
+    val (service, spiedAssets) = serviceWithSpiedAssets()
+
+    val ex =
+      assertThrows<SepValidationException> {
+        callRoute(service, route, overLongAssetRequest(input))
+      }
+
+    assertEquals("invalid operation for asset", ex.message)
+    verify(exactly = 0) { spiedAssets.getAsset(any(), any()) }
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+    "withdraw,code-201",
+    "withdraw,code-reporter",
+    "withdraw,issuer-201",
+    "deposit,code-201",
+    "deposit,code-reporter",
+    "deposit,issuer-201",
+  )
+  @LockAndMockStatic([Log::class])
+  fun `test deposit and withdraw copy no part of an over-long asset into a log line`(
+    route: String,
+    input: String,
+  ) {
+    val logged = mutableListOf<Any?>()
+    every { Log.shorter(any()) } answers { callOriginal() }
+    every { Log.info(any<String>()) } answers
+      {
+        logged.addAll(flattenLogArgs(args))
+        Unit
+      }
+    every { Log.infoF(any(), *anyVararg()) } answers
+      {
+        logged.addAll(flattenLogArgs(args))
+        Unit
+      }
+    every { Log.debugF(any(), *anyVararg()) } answers
+      {
+        logged.addAll(flattenLogArgs(args))
+        Unit
+      }
+
+    val ex =
+      assertThrows<SepValidationException> {
+        callRoute(sep24Service, route, overLongAssetRequest(input))
+      }
+
+    assertTrue(logged.isNotEmpty())
+    assertTrue(logged.none { it is String && it.length > 200 }, "a logged value is over 200 chars")
+    assertTrue(ex.message!!.length < 200)
+  }
+
+  @ParameterizedTest
+  @CsvSource("withdraw,code-200", "withdraw,issuer-200", "deposit,code-200", "deposit,issuer-200")
+  fun `test deposit and withdraw look up an asset parameter of exactly 200 characters`(
+    route: String,
+    input: String,
+  ) {
+    val (service, spiedAssets) = serviceWithSpiedAssets()
+    val bound = "a".repeat(200)
+    assertEquals(200, bound.length)
+    val request =
+      if (input == "code-200") requestWithAsset(bound, null) else requestWithAsset(null, bound)
+    val expectedMessage =
+      if (input == "code-200") "invalid operation for asset $bound"
+      else "invalid operation for asset $TEST_ASSET"
+
+    val ex = assertThrows<SepValidationException> { callRoute(service, route, request) }
+
+    assertEquals(expectedMessage, ex.message)
+    verify(exactly = 1) { spiedAssets.getAsset(any(), any()) }
+  }
+
   @ParameterizedTest
   @ValueSource(strings = ["deposit", "withdrawal"])
   fun `test find transactions with validation error`(kind: String) {
