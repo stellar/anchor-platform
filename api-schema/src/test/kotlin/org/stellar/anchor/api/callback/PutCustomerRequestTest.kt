@@ -1,6 +1,7 @@
 package org.stellar.anchor.api.callback
 
 import com.google.gson.annotations.SerializedName
+import java.lang.management.ManagementFactory
 import java.lang.reflect.Field
 import java.lang.reflect.Modifier
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerRequest
 
@@ -133,9 +135,52 @@ class PutCustomerRequestTest {
     assertNull(copy.photoIdBack)
   }
 
+  /** Bytes allocated on the calling thread by [block], after one warm-up call. */
+  private fun allocatedBy(warmUp: () -> Unit, block: () -> Unit): Long {
+    val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    assumeTrue(threads.isThreadAllocatedMemorySupported)
+    threads.isThreadAllocatedMemoryEnabled = true
+    warmUp()
+    val id = Thread.currentThread().id
+    val before = threads.getThreadAllocatedBytes(id)
+    block()
+    return threads.getThreadAllocatedBytes(id) - before
+  }
+
+  @Test
+  fun `from allocates less than 1 MiB for a 1000000-byte photo`() {
+    // PCOPY-01 (88.4 MiB with the JSON round trip)
+    val photo = ByteArray(1_000_000) { it.toByte() }
+    val source = newSource(mapOf("photo_id_front" to photo))
+    val small = newSource(mapOf("photo_id_front" to ByteArray(1)))
+
+    val allocated =
+      allocatedBy({ PutCustomerRequest.from(small) }) { PutCustomerRequest.from(source) }
+
+    assertTrue(allocated < ONE_MIB, "allocated $allocated bytes for a 1,000,000-byte photo")
+  }
+
+  @Test
+  fun `from allocates less than 1 MiB for six photos that total the body cap`() {
+    // PCOPY-02
+    val photos = photoFields.associateWith { ByteArray(174_762) { i -> i.toByte() } }
+    val source = newSource(photos)
+    val small = newSource(mapOf("photo_id_front" to ByteArray(1)))
+    assertEquals(1_048_572, photos.values.sumOf { it.size })
+
+    val allocated =
+      allocatedBy({ PutCustomerRequest.from(small) }) { PutCustomerRequest.from(source) }
+
+    assertTrue(allocated < ONE_MIB, "allocated $allocated bytes for six photos of 174,762 bytes")
+  }
+
   @Test
   fun `from returns null for a null request`() {
     // PCOPY-08
     assertNull(PutCustomerRequest.from(null))
+  }
+
+  private companion object {
+    const val ONE_MIB = 1024L * 1024L
   }
 }
