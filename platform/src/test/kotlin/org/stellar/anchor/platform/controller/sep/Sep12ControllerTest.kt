@@ -294,4 +294,14 @@ class Sep12ControllerTest {
 
     assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes for a 1 MiB first_name")
   }
+
+  // Edge case of the spec: no text parts, no file parts -> nothing is defaulted or injected.
+  @Test
+  fun `test putCustomerMultipart without any part passes a request with every field null`() {
+    val result = putMultipart(multipartRequest(emptyMap()))
+
+    for (field in requestFields()) {
+      assertNull(field.get(result), serializedName(field))
+    }
+  }
 }
