@@ -44,6 +44,7 @@ import org.stellar.sdk.Sep10Challenge.ChallengeTransaction;
 import org.stellar.sdk.exception.InvalidSep10ChallengeException;
 import org.stellar.sdk.operations.ManageDataOperation;
 import org.stellar.sdk.operations.Operation;
+import org.stellar.sdk.xdr.DecoratedSignature;
 
 /** The Sep-10 protocol service. */
 public class Sep10Service implements ISep10Service {
@@ -424,6 +425,10 @@ public class Sep10Service implements ISep10Service {
     int threshold = account.getThresholds().getMedium();
     Network network = new Network(stellarNetworkConfig.getStellarNetworkPassphrase());
     String homeDomain = extractHomeDomainFromChallengeXdr(request.getTransaction(), network);
+    // Before any signature is checked: the SDK checks each signature against every signer that
+    // shares its hint, so colliding hints multiply the work of one unauthenticated request.
+    rejectCollidingSignatureHints(
+        request.getTransaction(), network, signers, account.getAccountId());
 
     infoF(
         "Verifying challenge threshold. server_account={}, client_domain={}, threshold={}, signers={}",
@@ -446,6 +451,57 @@ public class Sep10Service implements ISep10Service {
     // then met by an empty set, so SEP-10's requirement of at least one signature from a signer of
     // the client account must be enforced here.
     validateVerifiedSignersWeight(verifiedSigners, signers, clientDomain, account.getAccountId());
+  }
+
+  /**
+   * Refuses a challenge whose signatures and account signers share more 4-byte hints than an
+   * ordinary login could. The SDK verifies every signature against every signer whose public key
+   * ends in the signature's hint, so 19 signatures carrying the hint of 20 signers cost 380 failed
+   * checks. An ordinary login has about one (signature, signer) pair per signature; the work the
+   * SDK may do is therefore bounded by the number of signatures plus the number of signers.
+   *
+   * @param challengeXdr the challenge transaction envelope in base64.
+   * @param network the network of the challenge.
+   * @param signers the account signers that will be handed to the SDK.
+   * @param accountId the client account, for the error message.
+   * @throws InvalidSep10ChallengeException if the pairs exceed the signatures plus the signers.
+   */
+  void rejectCollidingSignatureHints(
+      String challengeXdr, Network network, Set<Sep10Challenge.Signer> signers, String accountId)
+      throws InvalidSep10ChallengeException {
+    List<DecoratedSignature> signatures =
+        AbstractTransaction.fromEnvelopeXdr(challengeXdr, network).getSignatures();
+
+    Map<Integer, Integer> signersByHint = new HashMap<>();
+    for (Sep10Challenge.Signer signer : signers) {
+      byte[] publicKey = KeyPair.fromAccountId(signer.getKey()).getPublicKey();
+      signersByHint.merge(hintOf(publicKey, publicKey.length - 4), 1, Integer::sum);
+    }
+
+    long pairs = 0;
+    for (DecoratedSignature signature : signatures) {
+      pairs += signersByHint.getOrDefault(hintOf(signature.getHint().getSignatureHint(), 0), 0);
+    }
+
+    if (pairs > (long) signatures.size() + signers.size()) {
+      infoF(
+          "Refusing challenge with colliding signature hints. account={}, signatures={}, signers={}, hint_pairs={}",
+          shorter(accountId),
+          signatures.size(),
+          signers.size(),
+          pairs);
+      throw new InvalidSep10ChallengeException(
+          format(
+              "Invalid SEP 10 challenge. Too many signatures share a hint with the account's signers. account_id=%s",
+              accountId));
+    }
+  }
+
+  private static int hintOf(byte[] bytes, int offset) {
+    return ((bytes[offset] & 0xff) << 24)
+        | ((bytes[offset + 1] & 0xff) << 16)
+        | ((bytes[offset + 2] & 0xff) << 8)
+        | (bytes[offset + 3] & 0xff);
   }
 
   void validateVerifiedSignersWeight(
