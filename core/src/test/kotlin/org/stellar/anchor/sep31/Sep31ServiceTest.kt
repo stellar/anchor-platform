@@ -2712,6 +2712,80 @@ class Sep31ServiceTest {
     assertTrue(allLogged.contains(request.assetCode))
   }
 
+  // ANCHOR-1624 (HackerOne #4265236): LOGV-10, 11, 12 and LOGV-03 on the four failing validations.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test validate required fields logs a bounded view of the request on each failure`() {
+    every { Log.getLogger() } returns logger
+    val loggedLines = mutableListOf<String>()
+    every { logger.info(capture(loggedLines)) } answers {}
+    val reporterValue = controlChars(1_047_000)
+    assertEquals(1_047_000, reporterValue.length)
+    val cut = "\\u0001".repeat(200) + "...(length 1047000)"
+    val view = """{"values":{"amount":"500","asset_code":"USDC","destination_asset":"$cut"}}"""
+
+    Context.reset()
+    request.senderId = "SENDER-SENTINEL-7f3a"
+    request.receiverId = "RECEIVER-SENTINEL-91c2"
+    request.destinationAsset = reporterValue
+    Context.get().request = request
+    assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+
+    val assetInfo = assetService.getAsset("USDC") as StellarAssetInfo
+    val originalId = assetInfo.id
+    Context.get().asset = assetInfo
+    assetInfo.id = "stellar:BAD:issuer"
+    assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+
+    assetInfo.id = originalId
+    assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+
+    Context.get().transactionFields = mapOf("receiver_routing_number" to "123", "type" to "SWIFT")
+    assertThrows<Sep31MissingFieldException> { sep31Service.validateRequiredFields() }
+
+    assertEquals(
+      listOf(
+        "Missing asset information for request:$view",
+        "Asset has no fields definition for request:$view",
+        "'fields' field must have one 'transaction' field for request:$view",
+        """Missing required transaction fields for request:{"missingFields":["receiver_account_number"],"request":$view}""",
+      ),
+      loggedLines,
+    )
+    for (line in loggedLines) {
+      assertFalse(line.contains("SENDER-SENTINEL-7f3a"))
+      assertFalse(line.contains("RECEIVER-SENTINEL-91c2"))
+      assertTrue(line.length < 12_000, "line of ${line.length} chars")
+    }
+  }
+
+  // LOGV-13: the PATCH flow reaches validateRequiredFields with no request in the context.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test validate required fields logs an empty view when the context has no request`() {
+    every { Log.getLogger() } returns logger
+    val loggedLines = mutableListOf<String>()
+    every { logger.info(capture(loggedLines)) } answers {}
+
+    Context.reset()
+    assertNull(Context.get().request)
+    val ex1 = assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+    assertEquals("Missing asset information.", ex1.message)
+
+    Context.get().asset = assetService.getAsset("USDC") as StellarAssetInfo
+    Context.get().transactionFields = mapOf("receiver_routing_number" to "123", "type" to "SWIFT")
+    val ex2 = assertThrows<Sep31MissingFieldException> { sep31Service.validateRequiredFields() }
+    assertEquals(setOf("receiver_account_number"), ex2.missingFields.transaction.keys)
+
+    assertEquals(
+      listOf(
+        """Missing asset information for request:{"values":{}}""",
+        """Missing required transaction fields for request:{"missingFields":["receiver_account_number"],"request":{"values":{}}}""",
+      ),
+      loggedLines,
+    )
+  }
+
   @Test
   fun `Test update fee ok`() {
     val jwtToken = TestHelper.createWebAuthJwt()
