@@ -61,6 +61,8 @@ dependencies {
   testImplementation("org.springframework.boot:spring-boot-starter-test")
   testImplementation(libs.okhttp3.mockserver)
   testImplementation(libs.flyway.database.postgresql)
+  // The service-runner ships kotlinx-serialization, which makes Spring register Kotlin converters.
+  testImplementation(libs.kotlin.serialization.json)
   testImplementation(libs.okhttp3.tls)
   testImplementation(libs.testcontainers.junit.jupiter)
   testImplementation(libs.testcontainers.postgresql)

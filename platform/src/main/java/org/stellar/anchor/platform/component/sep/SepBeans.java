@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.converter.json.GsonHttpMessageConverter;
 import org.springframework.util.unit.DataSize;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.stellar.anchor.MoreInfoUrlConstructor;
 import org.stellar.anchor.api.callback.CustomerIntegration;
 import org.stellar.anchor.api.callback.RateIntegration;
@@ -33,6 +34,7 @@ import org.stellar.anchor.platform.condition.OnAnySepsEnabled;
 import org.stellar.anchor.platform.config.*;
 import org.stellar.anchor.platform.service.SimpleInteractiveUrlConstructor;
 import org.stellar.anchor.platform.utils.BoundedGsonHttpMessageConverter;
+import org.stellar.anchor.platform.utils.KotlinSerializationConverterRemover;
 import org.stellar.anchor.platform.utils.RequestBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.TransactionCreationRateLimiter;
 import org.stellar.anchor.sep1.Sep1Service;
@@ -151,6 +153,15 @@ public class SepBeans {
             .maxNodes(sepServerConfig.getMaxJsonNodes())
             .maxDepth(sepServerConfig.getMaxJsonDepth())
             .build());
+  }
+
+  /**
+   * Keeps Spring's Kotlin serialization converters from reading a SEP server body ahead of {@link
+   * #sepBoundedGsonHttpMessageConverter}: they read a plain map without any limit.
+   */
+  @Bean
+  public WebMvcConfigurer sepKotlinSerializationConverterRemover() {
+    return new KotlinSerializationConverterRemover();
   }
 
   /**
