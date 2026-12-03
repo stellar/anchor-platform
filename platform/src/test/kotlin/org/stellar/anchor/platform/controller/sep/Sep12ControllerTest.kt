@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -263,5 +264,34 @@ class Sep12ControllerTest {
     assertSame(token, tokenSlot.captured)
     assertEquals("sep31-sender", captured.captured.type)
     assertEquals("customer-1", response.id)
+  }
+
+  // SEP12MP-01 (HackerOne #4265617): a 1 MiB control-character value used to cost 27.2 MiB because
+  // the parameters were written out as one JSON string and parsed back (each char below 0x20 is
+  // written as six). Allocation on the calling thread is the only observable: the value arrives
+  // equal either way.
+  @Test
+  fun `test putCustomerMultipart does not amplify a 1 MiB first_name of control characters`() {
+    val threadMXBean =
+      java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+    assumeTrue(threadMXBean != null && threadMXBean.isThreadAllocatedMemorySupported)
+    every { sep12Service.putCustomer(any(), any()) } returns
+      Sep12PutCustomerResponse.builder().id("customer-1").build()
+    val request =
+      multipartRequest(
+        mapOf(
+          "type" to arrayOf("sep31-sender"),
+          "first_name" to arrayOf("\u0001".repeat(1_040_000)),
+        )
+      )
+    // Warm up so class loading is not counted.
+    repeat(3) { controller.putCustomerMultipart(request) }
+
+    val threadId = Thread.currentThread().id
+    val before = threadMXBean!!.getThreadAllocatedBytes(threadId)
+    controller.putCustomerMultipart(request)
+    val allocated = threadMXBean.getThreadAllocatedBytes(threadId) - before
+
+    assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes for a 1 MiB first_name")
   }
 }
