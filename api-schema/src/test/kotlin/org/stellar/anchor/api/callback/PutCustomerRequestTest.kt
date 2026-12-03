@@ -135,6 +135,25 @@ class PutCustomerRequestTest {
     assertNull(copy.photoIdBack)
   }
 
+  @Test
+  fun `from called twice returns equal copies and leaves the source request unchanged`() {
+    // edge case: the same request copied twice
+    val values = sourceFields.mapValues { (name, field) -> valueFor(name, field) }
+    val snapshot =
+      values.mapValues { (_, value) -> if (value is ByteArray) value.clone() else value }
+    val source = newSource(values)
+
+    val first = PutCustomerRequest.from(source)
+    val second = PutCustomerRequest.from(source)
+
+    assertEquals(first, second)
+    snapshot.forEach { (name, expected) ->
+      assertSameValue(name, expected, targetFields.getValue(name).get(first))
+      assertSameValue(name, expected, targetFields.getValue(name).get(second))
+      assertSameValue(name, expected, sourceFields.getValue(name).get(source))
+    }
+  }
+
   /** Bytes allocated on the calling thread by [block], after one warm-up call. */
   private fun allocatedBy(warmUp: () -> Unit, block: () -> Unit): Long {
     val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
