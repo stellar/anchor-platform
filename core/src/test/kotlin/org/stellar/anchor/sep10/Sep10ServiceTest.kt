@@ -1994,6 +1994,103 @@ internal class Sep10ServiceTest {
     assertTrue(keys.none { everything.contains(it.accountId) }, "a signer key was logged")
     assertTrue(!everything.contains("1752ee3a", ignoreCase = true), "the hint was logged")
   }
+
+  private fun accountOf(id: String, accountSigners: List<TestSigner>, medium: Int) =
+    mockk<LedgerClient.Account> {
+      every { accountId } returns id
+      every { sequenceNumber } returns 1
+      every { signers } returns accountSigners.map { it.toSigner() }
+      every { thresholds.medium } returns medium
+    }
+
+  // SEP10H-13: the reporter's flood, with the wrapper's lock in place
+  @Test
+  fun `test legitimate logins stay fast while the crafted hint envelope is replayed without pause`() {
+    val network = Network(TESTNET.networkPassphrase)
+    val server = KeyPair.fromSecretSeed(TEST_SIGNING_SEED)
+    val accounts = java.util.concurrent.ConcurrentHashMap<String, LedgerClient.Account>()
+    accounts[clientKeyPair.accountId] =
+      accountOf(
+        clientKeyPair.accountId,
+        publicKeysSharingHint(20, sharedHint).map { signer(it, 1) },
+        1,
+      )
+    val users = List(60) { KeyPair.random() }
+    users.forEach { accounts[it.accountId] = accountOf(it.accountId, listOf(signer(it, 1)), 1) }
+    every { ledgerClient.getAccount(any()) } answers { accounts.getValue(firstArg()) }
+
+    val crafted = challengeWithSignatureHints(List(19) { sharedHint })
+    fun login(user: KeyPair): Sep10Jwt {
+      val now = System.currentTimeMillis() / 1000L
+      val txn =
+        Sep10ChallengeWrapper.instance()
+          .newChallenge(
+            server,
+            network,
+            user.accountId,
+            TEST_HOME_DOMAIN,
+            TEST_WEB_AUTH_DOMAIN,
+            TimeBounds(now, now + 900),
+            "",
+            "",
+            null,
+          )
+      txn.sign(user)
+      return validate(txn.toEnvelopeXdrBase64())
+    }
+    login(
+      KeyPair.random().also {
+        accounts[it.accountId] = accountOf(it.accountId, listOf(signer(it, 1)), 1)
+      }
+    ) // warm-up
+
+    val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+    val attacks = java.util.concurrent.atomic.AtomicLong()
+    val refused = java.util.concurrent.atomic.AtomicLong()
+    val attackers =
+      List(8) {
+        Thread {
+          while (!stop.get()) {
+            attacks.incrementAndGet()
+            try {
+              sep10Service.validateChallenge(ValidationRequest().also { it.transaction = crafted })
+            } catch (e: InvalidSep10ChallengeException) {
+              if (e.message!!.startsWith(hintRefusal)) refused.incrementAndGet()
+            }
+          }
+        }
+      }
+    attackers.forEach { it.start() }
+
+    val latenciesMs = mutableListOf<Long>()
+    val failures = mutableListOf<String>()
+    val deadline = System.nanoTime() + 5_000_000_000L
+    var next = 0
+    while (System.nanoTime() < deadline && next < users.size) {
+      val user = users[next++]
+      val started = System.nanoTime()
+      try {
+        val token = login(user)
+        if (!token.sub.startsWith(user.accountId)) failures.add("wrong subject ${token.sub}")
+      } catch (e: Exception) {
+        failures.add(e.toString())
+      }
+      latenciesMs.add((System.nanoTime() - started) / 1_000_000)
+      Thread.sleep(100)
+    }
+    stop.set(true)
+    attackers.forEach { it.join() }
+
+    assertTrue(attacks.get() > 0, "the attackers did not run")
+    assertEquals(
+      attacks.get(),
+      refused.get(),
+      "every attacker call must be the pre-check's refusal"
+    )
+    assertTrue(latenciesMs.size >= 30, "only ${latenciesMs.size} logins ran in 5 s")
+    assertEquals(listOf<String>(), failures)
+    assertTrue(latenciesMs.max() < 500, "slowest login ${latenciesMs.max()} ms; all: $latenciesMs")
+  }
 }
 
 fun Sep10Service.validateAuthorizationToken(
