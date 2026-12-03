@@ -16,6 +16,18 @@ import org.stellar.sdk.xdr.Asset;
 public class AssetHelper {
   public static BigDecimal XDR_SCALE_FACTOR = BigDecimal.valueOf(10000000);
 
+  /**
+   * The longest {@code asset_code} or {@code asset_issuer} a SEP request may carry before it is
+   * parsed, looked up, logged or echoed. The longest valid {@code stellar:CODE:ISSUER} id is 77
+   * characters.
+   */
+  public static final int MAX_ASSET_PARAM_LENGTH = 200;
+
+  /** Returns true when the value is longer than {@link #MAX_ASSET_PARAM_LENGTH}. Null is false. */
+  public static boolean exceedsMaxLength(String value) {
+    return value != null && value.length() > MAX_ASSET_PARAM_LENGTH;
+  }
+
   public static boolean isISO4217(String assetCode, String assetIssuer) {
     // assetIssuer must be empty to be a valid Fiat
     if (!isEmpty(assetIssuer)) {
