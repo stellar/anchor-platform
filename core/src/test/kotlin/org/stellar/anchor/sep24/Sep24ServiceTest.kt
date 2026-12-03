@@ -4,6 +4,7 @@ package org.stellar.anchor.sep24
 
 import io.mockk.*
 import io.mockk.impl.annotations.MockK
+import java.lang.management.ManagementFactory
 import java.net.URI
 import java.nio.charset.Charset
 import java.time.Clock
@@ -11,6 +12,7 @@ import java.time.Duration
 import java.time.Instant
 import org.apache.hc.core5.net.URLEncodedUtils
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -1153,6 +1155,186 @@ internal class Sep24ServiceTest {
       }
 
     assertEquals("missing request object", ex.message)
+  }
+
+  // ANCHOR-1612 (HackerOne #4261200): findTransactions split the whole asset_code at every colon
+  // before checking its length or looking the asset up.
+  private fun reporterAssetCode(): String {
+    val value = "stellar:" + "a:".repeat(470_000)
+    assertEquals(940_008, value.length)
+    return value
+  }
+
+  /** A `stellar:`-prefixed value of exactly [length] characters whose colon-split has 4+ parts. */
+  private fun stellarValueOfLength(length: Int): String {
+    val value = ("stellar:" + "a:".repeat(length)).substring(0, length)
+    assertEquals(length, value.length)
+    return value
+  }
+
+  private fun serviceWithSpiedAssets(): Pair<Sep24Service, AssetService> {
+    val spiedAssets = spyk(assetService)
+    val service =
+      Sep24Service(
+        languageConfig,
+        stellarNetworkConfig,
+        sep24Config,
+        spiedAssets,
+        requestValidator,
+        jwtService,
+        txnStore,
+        eventService,
+        interactiveUrlConstructor,
+        moreInfoUrlConstructor,
+        calculator,
+      )
+    return Pair(service, spiedAssets)
+  }
+
+  private fun allocatedBytes(block: () -> Unit): Long {
+    val bean = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    Assumptions.assumeTrue(
+      bean.isThreadAllocatedMemorySupported && bean.isThreadAllocatedMemoryEnabled
+    )
+    val threadId = Thread.currentThread().id
+    val before = bean.getThreadAllocatedBytes(threadId)
+    block()
+    return bean.getThreadAllocatedBytes(threadId) - before
+  }
+
+  private fun flattenLogArgs(args: List<Any?>): List<Any?> =
+    args.flatMap { if (it is Array<*>) it.toList() else listOf(it) }
+
+  // Expected results hard-coded from the code on d7b1e98dd (run on the unchanged code first).
+  @ParameterizedTest
+  @CsvSource(
+    value =
+      [
+        "USDC,USDC,",
+        "stellar:native,native,",
+        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP,USDC,GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:,USDC,",
+        "stellar:USDC::,USDC,",
+        "stellar:,REJECTED,",
+        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP:x,REJECTED,",
+        "x:stellar:USDC,REJECTED,",
+        "'',REJECTED,",
+        "BAD_ASSET_CODE,REJECTED,",
+      ]
+  )
+  fun `test find transactions resolves asset codes of up to 200 characters as before`(
+    requested: String,
+    expectedCode: String,
+    expectedIssuer: String?,
+  ) {
+    every { txnStore.findTransactions(TEST_ACCOUNT, any(), any(), any(), any()) } returns
+      emptyList()
+    val gtr = GetTransactionsRequest.of(requested, "deposit", 10, null, null, "en-US")
+
+    if (expectedCode == "REJECTED") {
+      val ex =
+        assertThrows<SepValidationException> {
+          sep24Service.findTransactions(createTestWebAuthJwt(), gtr)
+        }
+      assertEquals("asset code not supported", ex.message)
+      verify(exactly = 0) { txnStore.findTransactions(any(), any(), any(), any(), any()) }
+    } else {
+      sep24Service.findTransactions(createTestWebAuthJwt(), gtr)
+      verify(exactly = 1) {
+        txnStore.findTransactions(TEST_ACCOUNT, any(), expectedCode, expectedIssuer, any())
+      }
+    }
+  }
+
+  @Test
+  fun `test find transactions allocates little for the reporter's asset_code`() {
+    val gtr = GetTransactionsRequest.of(reporterAssetCode(), "deposit", 10, null, null, "en-US")
+    // warm up the class loading and the logger with a short value
+    assertThrows<SepValidationException> {
+      sep24Service.findTransactions(
+        createTestWebAuthJwt(),
+        GetTransactionsRequest.of("BAD", "deposit", 10, null, null, "en-US"),
+      )
+    }
+
+    val allocated = allocatedBytes {
+      assertThrows<SepValidationException> {
+        sep24Service.findTransactions(createTestWebAuthJwt(), gtr)
+      }
+    }
+
+    assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes for one request")
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = [201, 940_008])
+  fun `test find transactions refuses an over-long asset_code before the lookup`(length: Int) {
+    val (service, spiedAssets) = serviceWithSpiedAssets()
+    val value = if (length == 940_008) reporterAssetCode() else stellarValueOfLength(length)
+    val gtr = GetTransactionsRequest.of(value, "deposit", 10, null, null, "en-US")
+
+    val ex =
+      assertThrows<SepValidationException> { service.findTransactions(createTestWebAuthJwt(), gtr) }
+
+    assertEquals("asset code not supported", ex.message)
+    verify(exactly = 0) { spiedAssets.getAsset(any(), any()) }
+    verify(exactly = 0) { txnStore.findTransactions(any(), any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun `test find transactions refuses a null asset_code`() {
+    val (service, spiedAssets) = serviceWithSpiedAssets()
+    val gtr = GetTransactionsRequest.of(null, "deposit", 10, null, null, "en-US")
+
+    val ex =
+      assertThrows<SepValidationException> { service.findTransactions(createTestWebAuthJwt(), gtr) }
+
+    assertEquals("asset code not supported", ex.message)
+    verify(exactly = 0) { spiedAssets.getAsset(any(), any()) }
+  }
+
+  @Test
+  fun `test find transactions looks up an asset_code of exactly 200 characters`() {
+    val (service, spiedAssets) = serviceWithSpiedAssets()
+    val gtr =
+      GetTransactionsRequest.of(stellarValueOfLength(200), "deposit", 10, null, null, "en-US")
+
+    val ex =
+      assertThrows<SepValidationException> { service.findTransactions(createTestWebAuthJwt(), gtr) }
+
+    assertEquals("asset code not supported", ex.message)
+    verify(exactly = 1) { spiedAssets.getAsset(any(), any()) }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = [201, 940_008])
+  @LockAndMockStatic([Log::class])
+  fun `test find transactions logs the length of an over-long asset_code and none of its value`(
+    length: Int
+  ) {
+    val logged = mutableListOf<Any?>()
+    every { Log.shorter(any()) } answers { callOriginal() }
+    every { Log.info(any<String>()) } answers
+      {
+        logged.addAll(flattenLogArgs(args))
+        Unit
+      }
+    every { Log.infoF(any(), *anyVararg()) } answers
+      {
+        logged.addAll(flattenLogArgs(args))
+        Unit
+      }
+    val value = if (length == 940_008) reporterAssetCode() else stellarValueOfLength(length)
+    val gtr = GetTransactionsRequest.of(value, "deposit", 10, null, null, "en-US")
+
+    assertThrows<SepValidationException> {
+      sep24Service.findTransactions(createTestWebAuthJwt(), gtr)
+    }
+
+    assertTrue(logged.isNotEmpty())
+    assertTrue(logged.any { it is String && it.contains("not supported") && it.contains("length") })
+    assertTrue(logged.contains(length), "the logged arguments carry the length $length")
+    assertTrue(logged.none { it is String && it.length > 200 }, "a logged value is over 200 chars")
   }
 
   @ParameterizedTest

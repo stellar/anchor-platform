@@ -441,8 +441,15 @@ public class Sep24Service {
     String assetCode = txReq.getAssetCode();
     String assetIssuer = null;
 
+    // The value is attacker-controlled and up to the request body cap: refuse it before it is split
+    // into one String per colon, looked up or logged.
+    if (assetCode == null || AssetHelper.exceedsMaxLength(assetCode)) {
+      infoF("asset code not supported (length {})", (assetCode == null) ? 0 : assetCode.length());
+      throw new SepValidationException("asset code not supported");
+    }
+
     if (assetCode.contains("stellar:")) {
-      String[] parsed = txReq.getAssetCode().split(":");
+      String[] parsed = assetCode.split(":");
       if (parsed.length == 3) {
         assetCode = parsed[1];
         assetIssuer = parsed[2];
