@@ -553,6 +553,18 @@ class ClientDomainHelperTest {
       server.stop(0)
     }
   }
+
+  // CDROUTE-07: the invalid-key message is unchanged by the per-call client.
+  @Test
+  fun `test fetchSigningKeyFromClientDomain rejects an invalid SIGNING_KEY with the same message`() {
+    LoopbackHost(LoopbackHost.Mode.TOML_KEEP_ALIVE, signingKey = "GABC").use { host ->
+      val ex =
+        assertThrows(SepException::class.java) {
+          ClientDomainHelper.fetchSigningKeyFromClientDomain("127.0.0.1:${host.port}", true)
+        }
+      assertEquals("SIGNING_KEY GABC is not a valid Stellar account Id.", ex.message)
+    }
+  }
 }
 
 private class StubHangingResolver : org.xbill.DNS.Resolver {
