@@ -1335,6 +1335,10 @@ internal class Sep24ServiceTest {
     assertTrue(logged.any { it is String && it.contains("not supported") && it.contains("length") })
     assertTrue(logged.contains(length), "the logged arguments carry the length $length")
     assertTrue(logged.none { it is String && it.length > 200 }, "a logged value is over 200 chars")
+    assertTrue(
+      logged.none { it is String && it.contains(value.take(20)) },
+      "a logged value carries a part of the asset_code",
+    )
   }
 
   private fun callRoute(
@@ -1416,14 +1420,19 @@ internal class Sep24ServiceTest {
         Unit
       }
 
-    val ex =
-      assertThrows<SepValidationException> {
-        callRoute(sep24Service, route, overLongAssetRequest(input))
-      }
+    val request = overLongAssetRequest(input)
+    val overLong =
+      if (input.startsWith("code")) request["asset_code"]!! else request["asset_issuer"]!!
+    val ex = assertThrows<SepValidationException> { callRoute(sep24Service, route, request) }
 
     assertTrue(logged.isNotEmpty())
     assertTrue(logged.none { it is String && it.length > 200 }, "a logged value is over 200 chars")
+    assertTrue(
+      logged.none { it is String && it.contains(overLong.take(20)) },
+      "a logged value carries a part of the asset",
+    )
     assertTrue(ex.message!!.length < 200)
+    assertFalse(ex.message!!.contains(overLong.take(20)))
   }
 
   @ParameterizedTest

@@ -847,14 +847,22 @@ class Sep31ServiceTest {
         Unit
       }
 
+    val postTxRequest = overLongAssetPostRequest(input)
+    val overLong =
+      if (input.startsWith("code")) postTxRequest.assetCode else postTxRequest.assetIssuer
     val ex =
       assertThrows<BadRequestException> {
-        sep31Service.postTransaction(TestHelper.createWebAuthJwt(), overLongAssetPostRequest(input))
+        sep31Service.postTransaction(TestHelper.createWebAuthJwt(), postTxRequest)
       }
 
     assertTrue(logged.isNotEmpty())
     assertTrue(logged.none { it is String && it.length > 200 }, "a logged value is over 200 chars")
+    assertTrue(
+      logged.none { it is String && it.contains(overLong.take(20)) },
+      "a logged value carries a part of the asset",
+    )
     assertTrue(ex.message!!.length < 200)
+    assertFalse(ex.message!!.contains(overLong.take(20)))
   }
 
   @ParameterizedTest
