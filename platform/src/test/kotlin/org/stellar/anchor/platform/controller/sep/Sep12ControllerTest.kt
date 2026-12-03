@@ -47,6 +47,7 @@ class Sep12ControllerTest {
   fun `test putCustomer does not log bank or KYC fields`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isDebugEnabled } returns true
     every { logger.debug(capture(loggedLines)) } answers {}
 
     every { sep12Service.putCustomer(any(), any()) } returns
@@ -83,6 +84,7 @@ class Sep12ControllerTest {
   fun `test putCustomerMultipart does not log bank or KYC fields`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isDebugEnabled } returns true
     every { logger.debug(capture(loggedLines)) } answers {}
 
     every { sep12Service.putCustomer(any(), any()) } returns
