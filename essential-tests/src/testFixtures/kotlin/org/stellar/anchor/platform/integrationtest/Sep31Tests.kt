@@ -691,6 +691,28 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
   }
 
   @Test
+  fun `test POST sep31 transactions rejects a fields key the asset does not advertise`() {
+    val fields = fieldsOfSerializedLength(255).apply { put("not_advertised", "x") }
+
+    val ex = assertThrows<SepValidationException> { postWithFields(fields) }
+
+    assertTrue(ex.message!!.contains("[not_advertised] is not an expected field"), ex.message)
+  }
+
+  @Test
+  fun `test POST sep31 transactions rejects a 100000-character fields key without echoing it`() {
+    // HackerOne #4252491: each new key of this size stayed in Hibernate's JSON mapper until
+    // restart.
+    val longKey = "k".repeat(100_000)
+    val fields = fieldsOfSerializedLength(255).apply { put(longKey, "x") }
+
+    val ex = assertThrows<SepValidationException> { postWithFields(fields) }
+
+    assertTrue(ex.message!!.contains("[${"k".repeat(64)}...] is not an expected field"), ex.message)
+    assertFalse(ex.message!!.contains("k".repeat(65)), "the 400 must not echo the whole key")
+  }
+
+  @Test
   fun `test non-ASCII fields round trip`() {
     val fields = fieldsOfSerializedLength(300)
     fields["receiver_account_number"] = "José Ñandú 東京都 \uD83D\uDE80 ".repeat(20)
