@@ -10,6 +10,7 @@ import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.exception.BadRequestException
 import org.stellar.anchor.api.exception.InternalServerErrorException
 import org.stellar.anchor.api.exception.SepNotAuthorizedException
+import org.stellar.anchor.api.exception.rpc.InvalidRequestException
 import org.stellar.anchor.api.sep.sep45.ChallengeRequest
 import org.stellar.anchor.api.sep.sep45.ValidationRequest
 import org.stellar.anchor.auth.JwtService
@@ -20,6 +21,7 @@ import org.stellar.anchor.client.ClientFinder
 import org.stellar.anchor.config.SecretConfig
 import org.stellar.anchor.config.Sep45Config
 import org.stellar.anchor.config.StellarNetworkConfig
+import org.stellar.anchor.ledger.ResponseSizeLimitInterceptor
 import org.stellar.anchor.ledger.StellarRpc
 import org.stellar.anchor.util.ClientDomainHelper
 import org.stellar.anchor.util.GsonUtils
@@ -261,6 +263,94 @@ class Sep45ServiceTest {
 
     assertNotNull(response)
     assertEquals(jwtToken, response.token)
+  }
+
+  private val simulateRefusal =
+    RuntimeException(
+      "Failed to simulate",
+      java.io.IOException(
+        "wrapped",
+        ResponseSizeLimitInterceptor.ResponseTooLargeException(
+          "/",
+          StellarRpc.SIMULATE_MAX_RESPONSE_BYTES
+        ),
+      ),
+    )
+
+  private fun validationRequest() =
+    ValidationRequest.builder()
+      .authorizationEntries(
+        "AAAAAgAAAAEAAAABMXx6BpvcLPv+Ys0+pKSVYuT5yS/rba13ZMWowRmb+pxF2uWzaxsY/AAIcHUAAAAQAAAAAQAAAAEAAAARAAAAAQAAAAIAAAAPAAAACnB1YmxpY19rZXkAAAAAAA0AAAAg0rDjCmCu2tWgC4nvNxeBkA6AXR61vOlF9kmFcoEQPlUAAAAPAAAACXNpZ25hdHVyZQAAAAAAAA0AAABAo074x7qA8Iqyn/P1Ewffdh7zMeBtIHvcMhTaUyIBzPEyTx67xLr9pO2AToTSh/VHFki+g3lfEz8eZsh0w0b0BQAAAAAAAAAB9rB6Ki9HordR0vv2WusMZEtYjSf5gJC5lIzUxSZAimgAAAAPd2ViX2F1dGhfdmVyaWZ5AAAAAAEAAAARAAAAAQAAAAUAAAAPAAAAB2FjY291bnQAAAAADgAAADhDQVlYWTZRR1RQT0NaNjc2TUxHVDVKRkVTVlJPSjZPSkY3VlczTExYTVRDMlJRSVpUUDVKWU5FTAAAAA8AAAALaG9tZV9kb21haW4AAAAADgAAABVodHRwOi8vbG9jYWxob3N0OjgwODAAAAAAAAAPAAAABW5vbmNlAAAAAAAADgAAACRkOTQ2YTFiOS01MzExLTQxMDgtYmQ1MC1hM2YxZjQ4YWY4ZDYAAAAPAAAAD3dlYl9hdXRoX2RvbWFpbgAAAAAOAAAADmxvY2FsaG9zdDo4MDgwAAAAAAAPAAAAF3dlYl9hdXRoX2RvbWFpbl9hY2NvdW50AAAAAA4AAAA4R0NITEhEQk9LRzJKV01KUUJUTFNMNVhHNk5PN0VTWEkyVEFRS1pYQ1hXWEI1V0kyWDZXMjMzUFIAAAAAAAAAAQAAAAAAAAAAjrOMLlG0mzEwDNcl9ubzXfJK6NTBBWbiva4e2Rq/ra0rVNLbc72XYAAIcHUAAAAQAAAAAQAAAAEAAAARAAAAAQAAAAIAAAAPAAAACnB1YmxpY19rZXkAAAAAAA0AAAAgjrOMLlG0mzEwDNcl9ubzXfJK6NTBBWbiva4e2Rq/ra0AAAAPAAAACXNpZ25hdHVyZQAAAAAAAA0AAABAw4WS+M2bdw9HoLBOiFT9DjqU02Z8gm13Mk0/sBS2AIdC7AbxmoWtS/o1A6feb/hNixTaSBArU0SZKx/l3p5TBAAAAAAAAAAB9rB6Ki9HordR0vv2WusMZEtYjSf5gJC5lIzUxSZAimgAAAAPd2ViX2F1dGhfdmVyaWZ5AAAAAAEAAAARAAAAAQAAAAUAAAAPAAAAB2FjY291bnQAAAAADgAAADhDQVlYWTZRR1RQT0NaNjc2TUxHVDVKRkVTVlJPSjZPSkY3VlczTExYTVRDMlJRSVpUUDVKWU5FTAAAAA8AAAALaG9tZV9kb21haW4AAAAADgAAABVodHRwOi8vbG9jYWxob3N0OjgwODAAAAAAAAAPAAAABW5vbmNlAAAAAAAADgAAACRkOTQ2YTFiOS01MzExLTQxMDgtYmQ1MC1hM2YxZjQ4YWY4ZDYAAAAPAAAAD3dlYl9hdXRoX2RvbWFpbgAAAAAOAAAADmxvY2FsaG9zdDo4MDgwAAAAAAAPAAAAF3dlYl9hdXRoX2RvbWFpbl9hY2NvdW50AAAAAA4AAAA4R0NITEhEQk9LRzJKV01KUUJUTFNMNVhHNk5PN0VTWEkyVEFRS1pYQ1hXWEI1V0kyWDZXMjMzUFIAAAAA"
+      )
+      .build()
+
+  // S45SIM-05, and the edge case that the nonce stays consumed
+  @Test
+  fun `test validate fails like a simulation error when the simulate answer is refused for its size`() {
+    every { stellarRpc.simulateTransaction(any()) } throws simulateRefusal
+
+    val ex =
+      assertThrows(InvalidRequestException::class.java) {
+        sep45Service.validate(validationRequest())
+      }
+
+    assertEquals("Failed to simulate transaction", ex.message)
+    verify(exactly = 0) { jwtService.encode(any<Sep45Jwt>()) }
+    verify(exactly = 1) { nonceManager.verifyAndUse(any()) }
+  }
+
+  // S45SIM-06
+  @Test
+  fun `test getChallenge fails like a simulation error when the simulate answer is refused for its size`() {
+    every { stellarRpc.simulateTransaction(any()) } throws simulateRefusal
+    val request =
+      ChallengeRequest.builder()
+        .account(TEST_CONTRACT_ID)
+        .homeDomain("http://localhost:8080")
+        .clientDomain(null)
+        .build()
+
+    val ex =
+      assertThrows(InternalServerErrorException::class.java) { sep45Service.getChallenge(request) }
+
+    assertEquals("Failed to simulate transaction", ex.message)
+  }
+
+  // S45SIM-07
+  @Test
+  fun `test a simulate failure that is not a size refusal is propagated unchanged`() {
+    val failure = RuntimeException("rpc is down", java.io.IOException("connection reset"))
+    every { stellarRpc.simulateTransaction(any()) } throws failure
+    val request =
+      ChallengeRequest.builder()
+        .account(TEST_CONTRACT_ID)
+        .homeDomain("http://localhost:8080")
+        .clientDomain(null)
+        .build()
+
+    assertSame(
+      failure,
+      assertThrows(RuntimeException::class.java) { sep45Service.validate(validationRequest()) }
+    )
+    assertSame(
+      failure,
+      assertThrows(RuntimeException::class.java) { sep45Service.getChallenge(request) }
+    )
+  }
+
+  // Edge case: a normal answer that carries an error keeps its exception in validate
+  @Test
+  fun `test validate throws InvalidRequestException when the simulation answer carries an error`() {
+    val badSimulateResponse = mockk<SimulateTransactionResponse>()
+    every { stellarRpc.simulateTransaction(any()) } returns badSimulateResponse
+    every { badSimulateResponse.error } returns "some error"
+
+    val ex =
+      assertThrows(InvalidRequestException::class.java) {
+        sep45Service.validate(validationRequest())
+      }
+
+    assertEquals("Failed to simulate transaction", ex.message)
   }
 
   @Test

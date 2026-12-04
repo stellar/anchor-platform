@@ -32,9 +32,20 @@ import org.stellar.sdk.xdr.LedgerKey.LedgerKeyTrustLine;
 
 /** The Stellar RPC server that implements LedgerClient. */
 public class StellarRpc implements LedgerClient {
+  /**
+   * The largest {@code simulateTransaction} answer the client reads: 1 MiB. The callers read only
+   * {@code error} and a few authorization entries, and the contract being simulated can be the
+   * caller's own, so the answer is held to a size well below {@link
+   * StellarNetworkConfig#DEFAULT_MAX_RESPONSE_BYTES}.
+   */
+  public static final long SIMULATE_MAX_RESPONSE_BYTES = 1024L * 1024;
+
   String rpcServerUrl;
   final long maxResponseBytes;
   @Getter SorobanServer sorobanServer;
+
+  /** Used only by {@link #simulateTransaction(Transaction)}; same URL and auth as the above. */
+  SorobanServer simulationServer;
 
   public StellarRpc(String rpcServerUrl) {
     this(rpcServerUrl, StellarNetworkConfig.DEFAULT_MAX_RESPONSE_BYTES);
@@ -48,6 +59,7 @@ public class StellarRpc implements LedgerClient {
     this.rpcServerUrl = rpcServerUrl;
     this.maxResponseBytes = maxResponseBytes;
     sorobanServer = createSorobanServer(rpcServerUrl);
+    simulationServer = createSorobanServer(rpcServerUrl, simulateMaxResponseBytes());
   }
 
   public StellarRpc(StellarNetworkConfig stellarNetworkConfig, SecretConfig secretConfig) {
@@ -57,17 +69,31 @@ public class StellarRpc implements LedgerClient {
     switch (rpcAuth.getType()) {
       case NONE:
         sorobanServer = createSimpleRpcServer(stellarNetworkConfig);
+        simulationServer =
+            createSorobanServer(stellarNetworkConfig.getRpcUrl(), simulateMaxResponseBytes());
         break;
       case HEADER:
         sorobanServer = createHeaderAuthServer(stellarNetworkConfig, secretConfig);
+        simulationServer =
+            createHeaderAuthServer(stellarNetworkConfig, secretConfig, simulateMaxResponseBytes());
         break;
       default:
         throw new IllegalStateException("Unexpected value: " + rpcAuth.getType());
     }
   }
 
+  /** The limit of {@link #simulateTransaction(Transaction)}: the smaller of the two limits. */
+  long simulateMaxResponseBytes() {
+    return Math.min(maxResponseBytes, SIMULATE_MAX_RESPONSE_BYTES);
+  }
+
   SorobanServer createHeaderAuthServer(
       StellarNetworkConfig stellarNetworkConfig, SecretConfig secretConfig) {
+    return createHeaderAuthServer(stellarNetworkConfig, secretConfig, maxResponseBytes);
+  }
+
+  SorobanServer createHeaderAuthServer(
+      StellarNetworkConfig stellarNetworkConfig, SecretConfig secretConfig, long maxBytes) {
     RpcAuthConfig rpcAuth = stellarNetworkConfig.getRpcAuth();
 
     // Create a SorobanServer with http header
@@ -86,7 +112,7 @@ public class StellarRpc implements LedgerClient {
                           .build();
                   return chain.proceed(request);
                 })
-            .addInterceptor(new ResponseSizeLimitInterceptor(maxResponseBytes))
+            .addInterceptor(new ResponseSizeLimitInterceptor(maxBytes))
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(40, TimeUnit.SECONDS)
             .followRedirects(false)
@@ -100,12 +126,24 @@ public class StellarRpc implements LedgerClient {
   }
 
   SorobanServer createSorobanServer(String rpcServerUrl) {
+    return createSorobanServer(rpcServerUrl, maxResponseBytes);
+  }
+
+  SorobanServer createSorobanServer(String rpcServerUrl, long maxBytes) {
+    return newSorobanServer(rpcServerUrl, maxBytes);
+  }
+
+  /**
+   * Builds a {@link SorobanServer} that refuses an answer above {@code maxBytes}. Every
+   * SorobanServer the platform builds comes from here, so none reads an answer whole.
+   */
+  public static SorobanServer newSorobanServer(String rpcServerUrl, long maxBytes) {
     // The same client as SorobanServer(String) builds, plus the size limit.
     return new SorobanServer(
         rpcServerUrl,
         new OkHttpClient.Builder()
             .addInterceptor(new ClientIdentificationInterceptor())
-            .addInterceptor(new ResponseSizeLimitInterceptor(maxResponseBytes))
+            .addInterceptor(new ResponseSizeLimitInterceptor(maxBytes))
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
@@ -316,8 +354,13 @@ public class StellarRpc implements LedgerClient {
         .build();
   }
 
+  /**
+   * Simulates the transaction. An answer above {@link #simulateMaxResponseBytes()} is refused
+   * before it is read: the failure carries a {@link
+   * ResponseSizeLimitInterceptor.ResponseTooLargeException} in its cause chain.
+   */
   public SimulateTransactionResponse simulateTransaction(Transaction transaction) {
-    return sorobanServer.simulateTransaction(transaction, null, null, false);
+    return simulationServer.simulateTransaction(transaction, null, null, false);
   }
 
   public GetLatestLedgerResponse getLatestLedger() {
