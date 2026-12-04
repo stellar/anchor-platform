@@ -125,7 +125,13 @@ class SepBeansConditionalRegistrationTest {
       .withBean(Clock::class.java, Supplier { Clock.systemUTC() })
       .withBean(
         SepServerConfig::class.java,
-        Supplier { SepServerConfig().apply { maxRequestBodySize = 1048576 } },
+        Supplier {
+          SepServerConfig().apply {
+            maxRequestBodySize = 1048576
+            maxFormBodySize = 16384
+            maxParameterCount = 100
+          }
+        },
       )
       .withPropertyValues(
         "sep10.enabled=false",
@@ -199,6 +205,27 @@ class SepBeansConditionalRegistrationTest {
         }
         assert(context.getBeanNamesForType(Sep10Service::class.java).size == 1) {
           "expected exactly one Sep10Service bean when only sep10 is enabled"
+        }
+      }
+  }
+
+  @Test
+  fun `context registers the connector form limits customizer`() {
+    baseRunner()
+      .withPropertyValues(
+        "sep6.enabled=false",
+        "sep24.enabled=false",
+        "sep31.enabled=false",
+        "sep10.enabled=false",
+      )
+      .run { context ->
+        assert(context.startupFailure == null) {
+          "context failed to start: ${context.startupFailure}"
+        }
+        assert(
+          context.getBeanNamesForType(SepBeans.SepTomcatFormLimitsCustomizer::class.java).size == 1
+        ) {
+          "expected exactly one SepTomcatFormLimitsCustomizer bean: without it the form limits never reach the connector"
         }
       }
   }

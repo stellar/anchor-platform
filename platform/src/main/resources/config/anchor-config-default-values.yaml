@@ -245,6 +245,16 @@ sep_server:
   # Ex: trusted_proxies: [10.0.0.0/8, 2001:db8::/32]
   # Ex: trusted_proxies: 10.0.0.0/8,2001:db8::/32
   trusted_proxies:
+  # The maximum size, in bytes, of the body of a form-encoded (`application/x-www-form-urlencoded`) request. A larger
+  # body is not parsed: the web server (POST) or the web framework (PUT, PATCH, DELETE) refuses it before holding it in
+  # memory, chunked or not, and before any authentication. The parsed form costs several times its size, so this cap
+  # times the number of concurrent request threads (200 by default) must stay under the JVM heap.
+  # SEP-10 and SEP-45 forms and SEP-12 form fields are a few KiB; binary fields are sent as multipart, which this limit
+  # does not cover.
+  max_form_body_size: 16384
+  # The maximum number of request parameters the web server reads: query string, form fields and multipart parts
+  # together. Parameters past the limit are not read. A SEP-12 request has about 45 fields.
+  max_parameter_count: 100
 
 ######################
 # SEP-1 Configuration
