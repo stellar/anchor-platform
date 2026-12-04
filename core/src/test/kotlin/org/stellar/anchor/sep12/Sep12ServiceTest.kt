@@ -6,6 +6,7 @@ import io.mockk.*
 import io.mockk.impl.annotations.MockK
 import java.time.Instant
 import kotlin.test.assertNotNull
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -842,6 +843,33 @@ class Sep12ServiceTest {
     assertDoesNotThrow { sep12Service.putCustomer(jwtToken, request) }
 
     verify(exactly = 0) { customerIdOwnerStore.verifyOrClaim(any(), any(), any()) }
+  }
+
+  @Test
+  fun `test put customer hands the callback the uploaded photo bytes unchanged`() {
+    val photo = ByteArray(1_000_000) { (it * 7).toByte() }
+    val forwarded = slot<PutCustomerRequest>()
+    every { customerIntegration.putCustomer(capture(forwarded)) } returns
+      PutCustomerResponse.builder().id("existing-id").status(Sep12Status.ACCEPTED.name).build()
+    every { customerIntegration.getCustomer(any()) } returns
+      GetCustomerResponse.builder().id("existing-id").build()
+
+    val request =
+      Sep12PutCustomerRequest.builder()
+        .id("existing-id")
+        .type("sep31-sender")
+        .firstName("Jane")
+        .photoIdFront(photo)
+        .build()
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+
+    assertDoesNotThrow { sep12Service.putCustomer(jwtToken, request) }
+
+    assertEquals("Jane", forwarded.captured.firstName)
+    assertEquals("existing-id", forwarded.captured.id)
+    assertEquals("sep31-sender", forwarded.captured.type)
+    assertArrayEquals(photo, forwarded.captured.photoIdFront)
+    assertNull(forwarded.captured.photoIdBack)
   }
 
   @Test
