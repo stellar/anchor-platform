@@ -571,20 +571,29 @@ class Sep45ServiceTest {
   }
 
   @Test
-  fun `test getChallenge and validate refuse a home_domain of 301 characters`() {
-    every { sep45Config.homeDomains } returns listOf("*.sdp.stellar.org")
-    every { jwtService.encode<Sep45Jwt>(any()) } returns "header.payload.signature"
-    val value = "a".repeat(301)
-    assertEquals(301, value.length)
+  fun `test getChallenge and validate refuse a wildcard match of 301 characters and accept 300`() {
+    // The old code accepted both values: the matcher measures only the host before the last colon.
+    every { sep45Config.homeDomains } returns listOf("*:*")
+    val host = listOf(60, 60, 60, 60).joinToString(".") { "a".repeat(it) }
+    val atLimit = "$host:" + "9".repeat(56)
+    val overLimit = "$host:" + "9".repeat(57)
+    assertEquals(300, atLimit.length)
+    assertEquals(301, overLimit.length)
+    val jwt = captureEncodedJwt()
 
+    assertNotNull(sep45Service.getChallenge(challengeRequestFor(atLimit)).authorizationEntries)
+    sep45Service.validate(authEntriesWithHomeDomain(atLimit))
+    assertEquals(atLimit, jwt.captured.homeDomain)
+
+    clearMocks(nonceManager, stellarRpc, jwtService, answers = false, recordedCalls = true)
     val challengeEx =
       assertThrows(BadRequestException::class.java) {
-        sep45Service.getChallenge(challengeRequestFor(value))
+        sep45Service.getChallenge(challengeRequestFor(overLimit))
       }
     assertEquals("Invalid home domain", challengeEx.message)
     val validateEx =
       assertThrows(BadRequestException::class.java) {
-        sep45Service.validate(authEntriesWithHomeDomain(value))
+        sep45Service.validate(authEntriesWithHomeDomain(overLimit))
       }
     assertEquals("Invalid home domain", validateEx.message)
 
