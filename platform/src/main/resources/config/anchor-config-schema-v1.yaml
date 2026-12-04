@@ -133,6 +133,7 @@ sep_server.max_request_body_size:
 sep_server.port:
 sep_server.trusted_proxies:
 stellar_network.horizon_url:
+stellar_network.max_response_bytes:
 stellar_network.network:
 stellar_network.rpc_auth.type:
 stellar_network.rpc_auth.header.name:

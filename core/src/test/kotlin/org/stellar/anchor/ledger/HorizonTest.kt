@@ -56,6 +56,8 @@ internal class HorizonTest {
     fun setup() {
       every { stellarNetworkConfig.horizonUrl } returns TEST_HORIZON_URI
       every { stellarNetworkConfig.stellarNetworkPassphrase } returns TEST_HORIZON_PASSPHRASE
+      every { stellarNetworkConfig.maxResponseBytes } returns
+        StellarNetworkConfig.DEFAULT_MAX_RESPONSE_BYTES
     }
   }
 
