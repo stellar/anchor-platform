@@ -1988,7 +1988,7 @@ class Sep12ServiceTest {
     // succeeds if the request account is equals the token's, and the token memo is empty while the
     // request's is not
     jwtToken = createJwtToken(TEST_ACCOUNT)
-    assertDoesNotThrow { sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, "foo_bar", null) }
+    assertDoesNotThrow { sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, "654321", null) }
 
     // PART 3 - muxed account
     // throws exception if request is missing the memo
@@ -2007,6 +2007,278 @@ class Sep12ServiceTest {
 
     // succeeds if request account is equals the token's muxed account
     assertDoesNotThrow { sep12Service.deleteCustomer(jwtToken, TEST_MUXED_ACCOUNT, null, null) }
+  }
+
+  // CLK-01
+  @ParameterizedTest
+  @ValueSource(strings = ["id"])
+  @NullSource
+  fun `test delete refuses a 1 MB memo before any callback call`(memoType: String?) {
+    val memo = "\u0001".repeat(1_000_000)
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+    val refused = {
+      val ex =
+        assertThrows<SepValidationException> {
+          sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, memo, memoType)
+        }
+      assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+    }
+    refused() // warm up class loading
+    val allocated = allocatedBytes { refused() }
+
+    assertTrue(allocated < 1_048_576, "allocated $allocated bytes")
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIntegration.deleteCustomer(any()) }
+  }
+
+  // CLK-02
+  @Test
+  fun `test delete answers 403 before it validates the memo`() {
+    val memo = "\u0001".repeat(1_000_000)
+
+    val ex =
+      assertThrows<SepNotAuthorizedException> {
+        sep12Service.deleteCustomer(
+          createJwtToken("$TEST_ACCOUNT:$TEST_MEMO"),
+          TEST_ACCOUNT,
+          memo,
+          "id",
+        )
+      }
+
+    assertTrue(ex.message!!.length < 200, "message length ${ex.message!!.length}")
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+  }
+
+  // CLK-03
+  @ValueSource(strings = ["12345", "18446744073709551615"])
+  @ParameterizedTest
+  fun `test delete looks a valid id memo up as before`(memo: String) {
+    val slot = captureDeleteLookup()
+
+    sep12Service.deleteCustomer(createJwtToken(TEST_ACCOUNT), TEST_ACCOUNT, memo, "id")
+    assertEquals(
+      GetCustomerRequest.builder().account(TEST_ACCOUNT).memo(memo).memoType("id").build(),
+      slot.captured,
+    )
+
+    sep12Service.deleteCustomer(createJwtToken(TEST_ACCOUNT), TEST_ACCOUNT, memo, null)
+    assertEquals(
+      GetCustomerRequest.builder().account(TEST_ACCOUNT).memo(memo).memoType("id").build(),
+      slot.captured,
+    )
+  }
+
+  // CLK-04
+  @Test
+  fun `test delete 403 message cuts the memo at 64 characters`() {
+    val jwtToken = createJwtToken("$TEST_ACCOUNT:$TEST_MEMO")
+
+    val long = "7".repeat(65) + "tail"
+    val ex =
+      assertThrows<SepNotAuthorizedException> {
+        sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, long, null)
+      }
+    assertEquals(
+      "Not authorized to delete account [$TEST_ACCOUNT] with memo [${"7".repeat(64)}...]",
+      ex.message,
+    )
+
+    val exact = "7".repeat(64)
+    val exactEx =
+      assertThrows<SepNotAuthorizedException> {
+        sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, exact, null)
+      }
+    assertEquals(
+      "Not authorized to delete account [$TEST_ACCOUNT] with memo [$exact]",
+      exactEx.message,
+    )
+  }
+
+  // CLK-05
+  @ValueSource(strings = ["hash", "text"])
+  @ParameterizedTest
+  fun `test delete refuses a 1 MB memo of any memo type`(memoType: String) {
+    val ex =
+      assertThrows<SepValidationException> {
+        sep12Service.deleteCustomer(
+          createJwtToken(TEST_ACCOUNT),
+          TEST_ACCOUNT,
+          "A".repeat(1_000_000),
+          memoType,
+        )
+      }
+
+    assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+  }
+
+  // CLK-06
+  @Test
+  fun `test delete refuses a memo type longer than 16 characters`() {
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+
+    val ex =
+      assertThrows<SepValidationException> {
+        sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, "12345", "x".repeat(17))
+      }
+    assertEquals("Invalid 'memo_type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+
+    // 16 characters pass the ceiling and fail as an unknown memo type
+    val unknown =
+      assertThrows<SepValidationException> {
+        sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, "12345", "x".repeat(16))
+      }
+    assertEquals("Invalid 'memo' for 'memo_type'", unknown.message)
+  }
+
+  // CLK-07
+  @Test
+  fun `test delete drops the memo type when there is no memo`() {
+    val slot = captureDeleteLookup()
+
+    sep12Service.deleteCustomer(
+      createJwtToken(TEST_ACCOUNT),
+      TEST_ACCOUNT,
+      null,
+      "x".repeat(1_000_000),
+    )
+    assertEquals(GetCustomerRequest.builder().account(TEST_ACCOUNT).build(), slot.captured)
+
+    sep12Service.deleteCustomer(createJwtToken(TEST_ACCOUNT), TEST_ACCOUNT, "", "text")
+    assertEquals(GetCustomerRequest.builder().account(TEST_ACCOUNT).build(), slot.captured)
+  }
+
+  // CLK-08
+  @Test
+  fun `test put refuses a 1 MB type before any callback call`() {
+    val request = Sep12PutCustomerRequest.builder().type("\u0001".repeat(1_000_000)).build()
+
+    val ex =
+      assertThrows<SepValidationException> {
+        sep12Service.putCustomer(createJwtToken(TEST_ACCOUNT), request)
+      }
+
+    assertEquals("Invalid 'type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIntegration.putCustomer(any()) }
+  }
+
+  // CLK-09
+  @Test
+  fun `test get bounds type at 64 characters`() {
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+
+    val ex =
+      assertThrows<SepValidationException> {
+        sep12Service.getCustomer(
+          jwtToken,
+          Sep12GetCustomerRequest.builder().type("t".repeat(65)).build()
+        )
+      }
+    assertEquals("Invalid 'type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+
+    assertDoesNotThrow {
+      sep12Service.getCustomer(
+        jwtToken,
+        Sep12GetCustomerRequest.builder().type("t".repeat(64)).build()
+      )
+      sep12Service.getCustomer(
+        jwtToken,
+        Sep12GetCustomerRequest.builder().type("sep31-sender").build()
+      )
+    }
+  }
+
+  // CLK-05, GET and PUT
+  @Test
+  fun `test get and put bound the memo at 64 characters and accept valid memos`() {
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+
+    val long = "1".repeat(65)
+    var ex =
+      assertThrows<SepValidationException> {
+        sep12Service.getCustomer(
+          jwtToken,
+          Sep12GetCustomerRequest.builder().memo(long).memoType("text").build(),
+        )
+      }
+    assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+    ex =
+      assertThrows<SepValidationException> {
+        sep12Service.putCustomer(
+          jwtToken,
+          Sep12PutCustomerRequest.builder().memo(long).memoType("text").build(),
+        )
+      }
+    assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+
+    val hash = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    assertEquals(44, hash.length)
+    assertDoesNotThrow {
+      sep12Service.getCustomer(
+        jwtToken,
+        Sep12GetCustomerRequest.builder().memo(hash).memoType("hash").build(),
+      )
+      sep12Service.getCustomer(
+        jwtToken,
+        Sep12GetCustomerRequest.builder().memo("18446744073709551615").memoType("id").build(),
+      )
+    }
+  }
+
+  // CLK-06, GET and PUT
+  @Test
+  fun `test get and put refuse a memo type longer than 16 characters`() {
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+    val memoType = "x".repeat(1_000_000)
+
+    var ex =
+      assertThrows<SepValidationException> {
+        sep12Service.getCustomer(
+          jwtToken,
+          Sep12GetCustomerRequest.builder().memo("12345").memoType(memoType).build(),
+        )
+      }
+    assertEquals("Invalid 'memo_type'", ex.message)
+    ex =
+      assertThrows<SepValidationException> {
+        sep12Service.putCustomer(
+          jwtToken,
+          Sep12PutCustomerRequest.builder().memo("12345").memoType(memoType).build(),
+        )
+      }
+    assertEquals("Invalid 'memo_type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+  }
+
+  // CLK-12
+  @Test
+  fun `test get ignores the memo type when the token carries a memo`() {
+    val slot = slot<GetCustomerRequest>()
+    every { customerIntegration.getCustomer(capture(slot)) } returns null
+
+    sep12Service.getCustomer(
+      createJwtToken("$TEST_ACCOUNT:$TEST_MEMO"),
+      Sep12GetCustomerRequest.builder().memo(TEST_MEMO).memoType("x".repeat(1_000)).build(),
+    )
+
+    assertEquals("id", slot.captured.memoType)
+    assertEquals(TEST_MEMO, slot.captured.memo)
+  }
+
+  private fun allocatedBytes(block: () -> Unit): Long {
+    val mx =
+      java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(mx != null && mx.isThreadAllocatedMemorySupported)
+    mx!!.isThreadAllocatedMemoryEnabled = true
+    val id = Thread.currentThread().id
+    val before = mx.getThreadAllocatedBytes(id)
+    block()
+    return mx.getThreadAllocatedBytes(id) - before
   }
 
   private fun captureDeleteLookup(): CapturingSlot<GetCustomerRequest> {
@@ -2084,9 +2356,9 @@ class Sep12ServiceTest {
       slot.captured,
     )
 
-    sep12Service.deleteCustomer(createJwtToken(TEST_ACCOUNT), TEST_ACCOUNT, "foo_bar", null)
+    sep12Service.deleteCustomer(createJwtToken(TEST_ACCOUNT), TEST_ACCOUNT, "654321", null)
     assertEquals(
-      GetCustomerRequest.builder().account(TEST_ACCOUNT).memo("foo_bar").memoType("id").build(),
+      GetCustomerRequest.builder().account(TEST_ACCOUNT).memo("654321").memoType("id").build(),
       slot.captured,
     )
   }
