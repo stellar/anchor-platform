@@ -1,0 +1,175 @@
+package org.stellar.anchor.platform.controller.sep
+
+import io.mockk.*
+import io.mockk.impl.annotations.MockK
+import jakarta.servlet.http.HttpServletRequest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.api.sep.sep38.GetPriceResponse
+import org.stellar.anchor.api.sep.sep38.Sep38Context
+import org.stellar.anchor.api.sep.sep38.Sep38GetPriceRequest
+import org.stellar.anchor.auth.WebAuthJwt
+import org.stellar.anchor.filter.AbstractJwtFilter.JWT_TOKEN
+import org.stellar.anchor.sep38.Sep38Service
+
+@ExtendWith(LockAndMockTest::class)
+class Sep38ControllerTest {
+  @MockK(relaxed = true) private lateinit var sep38Service: Sep38Service
+
+  private lateinit var controller: Sep38Controller
+
+  @BeforeEach
+  fun setUp() {
+    MockKAnnotations.init(this, relaxUnitFun = true)
+    controller = Sep38Controller(sep38Service)
+  }
+
+  // ANCHOR-1633 (HackerOne #4268596): GET /sep38/price copies the request parameters into a
+  // Sep38GetPriceRequest. These tests pin what that copy delivers to the service; the mapping
+  // tests were written and run on the unchanged controller first.
+
+  private fun serializedName(field: java.lang.reflect.Field): String =
+    field.getAnnotation(com.google.gson.annotations.SerializedName::class.java)?.value ?: field.name
+
+  private fun requestFields(): List<java.lang.reflect.Field> =
+    Sep38GetPriceRequest::class
+      .java
+      .declaredFields
+      .filter { !it.isSynthetic && !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+      .onEach { it.isAccessible = true }
+
+  private fun requestWithToken(token: WebAuthJwt?): HttpServletRequest {
+    val request = mockk<HttpServletRequest>(relaxed = true)
+    every { request.getAttribute(any()) } returns null
+    every { request.getAttribute(JWT_TOKEN) } returns token
+    return request
+  }
+
+  private data class Call(val token: WebAuthJwt?, val request: Sep38GetPriceRequest)
+
+  private fun getPrice(
+    params: Map<String, String>,
+    token: WebAuthJwt? = mockk(relaxed = true),
+  ): Call {
+    val tokenSlot = slot<WebAuthJwt?>()
+    val requestSlot = slot<Sep38GetPriceRequest>()
+    every { sep38Service.getPrice(captureNullable(tokenSlot), capture(requestSlot)) } returns
+      mockk<GetPriceResponse>(relaxed = true)
+    controller.getPrice(requestWithToken(token), params)
+    return Call(if (tokenSlot.isCaptured) tokenSlot.captured else null, requestSlot.captured)
+  }
+
+  // SEP38P-02
+  @Test
+  fun `test getPrice passes a sell_asset of control characters unchanged`() {
+    val sellAsset = "\u0001".repeat(1_046_000)
+
+    val result = getPrice(mapOf("sell_asset" to sellAsset)).request
+
+    assertEquals(sellAsset, result.sellAssetName)
+  }
+
+  // SEP38P-03: every String field arrives under its serialized name
+  @Test
+  fun `test getPrice maps every text parameter to the field of the same serialized name`() {
+    val textFields = requestFields().filter { it.type == String::class.java }
+    // Every field is text or the context enum; a new type would go unchecked.
+    assertTrue(
+      requestFields().all { it.type == String::class.java || it.type == Sep38Context::class.java }
+    )
+    assertEquals(
+      setOf(
+        "sell_asset",
+        "sell_amount",
+        "sell_delivery_method",
+        "buy_asset",
+        "buy_amount",
+        "buy_delivery_method",
+        "country_code",
+      ),
+      textFields.map { serializedName(it) }.toSet(),
+    )
+    val values =
+      textFields.associate { serializedName(it) to "v-${serializedName(it)}-\"<&é\u0001" }
+
+    val result = getPrice(values).request
+
+    for (field in textFields) {
+      assertEquals(values[serializedName(field)], field.get(result), serializedName(field))
+    }
+  }
+
+  // SEP38P-04
+  @Test
+  fun `test getPrice maps each context value to its enum constant`() {
+    assertEquals(Sep38Context.SEP6, getPrice(mapOf("context" to "sep6")).request.context)
+    assertEquals(Sep38Context.SEP24, getPrice(mapOf("context" to "sep24")).request.context)
+    assertEquals(Sep38Context.SEP31, getPrice(mapOf("context" to "sep31")).request.context)
+  }
+
+  // SEP38P-05
+  @Test
+  fun `test getPrice maps an unknown context to null and keeps the other parameters`() {
+    val result = getPrice(mapOf("context" to "sep99", "sell_asset" to "iso4217:USD")).request
+
+    assertNull(result.context)
+    assertEquals("iso4217:USD", result.sellAssetName)
+  }
+
+  // SEP38P-06
+  @Test
+  fun `test getPrice ignores a parameter that is not a request field`() {
+    val result =
+      getPrice(
+          mapOf(
+            "sell_asset" to "iso4217:USD",
+            "not_a_sep38_field" to "x",
+            "buy_asset" to "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+          )
+        )
+        .request
+
+    assertEquals("iso4217:USD", result.sellAssetName)
+    assertEquals(
+      "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      result.buyAssetName,
+    )
+    assertNull(result.sellAmount)
+  }
+
+  // SEP38P-07
+  @Test
+  fun `test getPrice hands the SEP-10 token to the service`() {
+    val token = mockk<WebAuthJwt>(relaxed = true)
+
+    val call = getPrice(mapOf("sell_asset" to "iso4217:USD"), token)
+
+    assertSame(token, call.token)
+    assertEquals("iso4217:USD", call.request.sellAssetName)
+  }
+
+  // SEP38P-07
+  @Test
+  fun `test getPrice passes a null token when the request carries none`() {
+    val call = getPrice(mapOf("sell_asset" to "iso4217:USD"), null)
+
+    assertNull(call.token)
+    assertEquals("iso4217:USD", call.request.sellAssetName)
+  }
+
+  // SEP38P-08
+  @Test
+  fun `test getPrice without any parameter passes a request with every field null`() {
+    val result = getPrice(emptyMap()).request
+
+    for (field in requestFields()) {
+      assertNull(field.get(result), serializedName(field))
+    }
+  }
+}
