@@ -21,6 +21,8 @@ data.initial_connection_pool_size:
 data.max_active_connections:
 data.schema:
 data.server:
+data.ssl_mode:
+data.ssl_root_cert:
 data.type:
 event_processor.callback_api_request.enabled:
 event_processor.client_status_callback.enabled:
