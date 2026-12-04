@@ -21,6 +21,7 @@ import static org.stellar.anchor.util.SepHelper.*;
 import static org.stellar.anchor.util.SepHelper.AccountType.*;
 import static org.stellar.anchor.util.SepHelper.generateSepTransactionId;
 import static org.stellar.anchor.util.SepHelper.memoTypeString;
+import static org.stellar.anchor.util.SepLanguageHelper.exceedsMaxLength;
 import static org.stellar.anchor.util.SepLanguageHelper.validateLanguage;
 import static org.stellar.anchor.util.StringHelper.isEmpty;
 
@@ -149,6 +150,8 @@ public class Sep24Service {
 
     String lang = validateLanguage(languageConfig, withdrawRequest.get("lang"));
     debugF("language: {}", lang);
+    // the interactive URL token copies the request's lang: an over-long value is replaced
+    if (exceedsMaxLength(withdrawRequest.get("lang"))) withdrawRequest.put("lang", lang);
 
     if (assetCode == null) {
       info("missing 'asset_code'");
@@ -300,6 +303,8 @@ public class Sep24Service {
 
     String lang = validateLanguage(languageConfig, depositRequest.get("lang"));
     debugF("language: {}", lang);
+    // the interactive URL token copies the request's lang: an over-long value is replaced
+    if (exceedsMaxLength(depositRequest.get("lang"))) depositRequest.put("lang", lang);
 
     if (assetCode == null) {
       info("missing 'asset_code'");
@@ -465,8 +470,9 @@ public class Sep24Service {
     GetTransactionsResponse result = new GetTransactionsResponse();
     List<TransactionResponse> list = new ArrayList<>();
     debugF("found {} transactions", txns.size());
+    // the language is the same for every row: validate it once per request
+    String lang = validateLanguage(languageConfig, txReq.getLang());
     for (Sep24Transaction txn : txns) {
-      String lang = validateLanguage(languageConfig, txReq.getLang());
       TransactionResponse transactionResponse =
           fromTxn(assetService, moreInfoUrlConstructor, txn, lang);
       list.add(transactionResponse);
