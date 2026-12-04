@@ -2113,6 +2113,40 @@ class Sep12ServiceTest {
     verify(exactly = 0) { customerIntegration.getCustomer(any()) }
   }
 
+  // CLK-05: the memo is refused on its length, before MemoHelper decodes it. A 10 MB hash memo
+  // costs tens of MB to decode, so the allocation bound tells the ceiling from makeMemo.
+  @Test
+  fun `test a 10 MB hash memo is refused without being decoded`() {
+    val memo = "A".repeat(10_000_000)
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+    val refusals =
+      listOf<() -> Unit>(
+        { sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, memo, "hash") },
+        {
+          sep12Service.getCustomer(
+            jwtToken,
+            Sep12GetCustomerRequest.builder().memo(memo).memoType("hash").build(),
+          )
+        },
+        {
+          sep12Service.putCustomer(
+            jwtToken,
+            Sep12PutCustomerRequest.builder().memo(memo).memoType("hash").build(),
+          )
+        },
+      )
+
+    refusals.forEach { refuse ->
+      val refused = {
+        val ex = assertThrows<SepValidationException> { refuse() }
+        assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+      }
+      refused() // warm up class loading
+      val allocated = allocatedBytes { refused() }
+      assertTrue(allocated < 1_048_576, "allocated $allocated bytes")
+    }
+  }
+
   // CLK-06
   @Test
   fun `test delete refuses a memo type longer than 16 characters`() {

@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.stellar.anchor.api.callback.GetCustomerRequest
 import org.stellar.anchor.api.callback.GetCustomerResponse
@@ -176,12 +178,20 @@ class RestCustomerIntegrationTest {
 
     assertTrue(allocated < 1_048_576, "allocated $allocated bytes")
     assertEquals(2, mockAnchor.requestCount)
+  }
 
-    val over = GetCustomerRequest.builder().type("a".repeat(1025)).build()
+  // CLK-11: every field has the ceiling
+  @ParameterizedTest
+  @ValueSource(strings = ["id", "account", "memo", "transactionId", "memoType", "type", "lang"])
+  fun test_getCustomer_refuses_1025_characters_in_any_field(field: String) {
+    val builder = GetCustomerRequest.builder()
+    builder.javaClass.getMethod(field, String::class.java).invoke(builder, "a".repeat(1025))
     mockAnchor.enqueue(MockResponse().setResponseCode(404).setBody("""{"error": "not found"}"""))
-    val ex = assertThrows<BadRequestException> { customerIntegration.getCustomer(over) }
+
+    val ex = assertThrows<BadRequestException> { customerIntegration.getCustomer(builder.build()) }
+
     assertEquals("invalid customer lookup parameter", ex.message)
-    assertEquals(2, mockAnchor.requestCount)
+    assertEquals(0, mockAnchor.requestCount)
   }
 
   // CLK-13
