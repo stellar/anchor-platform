@@ -1696,6 +1696,146 @@ class Sep31ServiceTest {
     assertEquals(listOf(FeeDescription("Sell fee", null, "2")), txnSlot.captured.feeDetails.details)
   }
 
+  // HackerOne #4267842: fields.transaction is stored in a JSON column parsed on every load of the
+  // row, so a 1 MiB value of 0x01 (6 MB once escaped) cost 43.8 MiB per GET of that row.
+  @Test
+  fun `test postTransaction refuses a 1 MiB fields value before any callback or store write`() {
+    useNoSep12AssetService()
+    val postTxRequest =
+      ownershipTestRequest().apply {
+        fields = Sep31TxnFields(hashMapOf("receiver_account_number" to "\u0001".repeat(1_048_576)))
+      }
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    val refuse = {
+      assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
+    }
+    refuse() // loads the classes on the path, so the measured call counts only the request
+
+    var ex: BadRequestException? = null
+    val allocated = allocatedBytes { ex = refuse() }
+
+    assertEquals(
+      "fields.transaction value for [receiver_account_number] exceeds 1024 characters",
+      ex!!.message,
+    )
+    assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes")
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { rateIntegration.getRate(any()) }
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+  }
+
+  @Test
+  fun `test postTransaction stores a fields value of exactly 1024 characters unchanged`() {
+    useNoSep12AssetService()
+    val value = "1".repeat(1024)
+    val postTxRequest =
+      ownershipTestRequest().apply {
+        fields = Sep31TxnFields(hashMapOf("receiver_account_number" to value))
+      }
+    val txnSlot = slot<Sep31Transaction>()
+    every { txnStore.save(capture(txnSlot)) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    assertDoesNotThrow { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    assertEquals(value, txnSlot.captured.fields["receiver_account_number"])
+  }
+
+  @Test
+  fun `test postTransaction refuses a fields value of 1025 characters`() {
+    useNoSep12AssetService()
+    val postTxRequest =
+      ownershipTestRequest().apply {
+        fields = Sep31TxnFields(hashMapOf("receiver_account_number" to "1".repeat(1025)))
+      }
+
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    val ex =
+      assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    assertEquals(
+      "fields.transaction value for [receiver_account_number] exceeds 1024 characters",
+      ex.message,
+    )
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test postTransaction accepts fields whose keys and values add up to exactly 8192 characters`() {
+    useNoSep12AssetService()
+    val fields = fieldsOfTotalLength(8192)
+    val postTxRequest = ownershipTestRequest().apply { this.fields = Sep31TxnFields(fields) }
+    val txnSlot = slot<Sep31Transaction>()
+    every { txnStore.save(capture(txnSlot)) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    assertDoesNotThrow { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    assertEquals(fields, txnSlot.captured.fields)
+  }
+
+  @Test
+  fun `test postTransaction refuses fields whose keys and values add up to 8193 characters`() {
+    useNoSep12AssetService()
+    val postTxRequest =
+      ownershipTestRequest().apply { fields = Sep31TxnFields(fieldsOfTotalLength(8193)) }
+
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    val ex =
+      assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    assertEquals("fields.transaction exceeds 8192 characters in total", ex.message)
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test postTransaction refuses 1 MiB of short fields keys with short values`() {
+    useNoSep12AssetService()
+    val fields = HashMap<String, String>()
+    var i = 0
+    while (fields.size * 20 < 1_048_576) fields["k%09d".format(i++)] = "v".repeat(10)
+    val postTxRequest = ownershipTestRequest().apply { this.fields = Sep31TxnFields(fields) }
+
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    val ex =
+      assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    assertEquals("fields.transaction exceeds 8192 characters in total", ex.message)
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { rateIntegration.getRate(any()) }
+  }
+
+  /** A map whose key lengths and value lengths add up to [total], every value within 1024. */
+  private fun fieldsOfTotalLength(total: Int): HashMap<String, String> {
+    val fields = HashMap<String, String>()
+    var remaining = total
+    var i = 0
+    while (remaining > 1024) {
+      fields["f%03d".format(i++)] = "v".repeat(1020)
+      remaining -= 1024
+    }
+    fields["z"] = "v".repeat(remaining - 1)
+    assertEquals(total, fields.entries.sumOf { it.key.length + it.value.length })
+    return fields
+  }
+
+  private fun allocatedBytes(block: () -> Unit): Long {
+    val mx =
+      java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(mx != null && mx.isThreadAllocatedMemorySupported)
+    mx!!.isThreadAllocatedMemoryEnabled = true
+    val id = Thread.currentThread().id
+    val before = mx.getThreadAllocatedBytes(id)
+    block()
+    return mx.getThreadAllocatedBytes(id) - before
+  }
+
   @Test
   fun `test postTransaction rejects a refund memo without a refund memo type`() {
     useNoSep12AssetService()

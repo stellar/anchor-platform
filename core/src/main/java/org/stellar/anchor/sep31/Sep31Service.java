@@ -64,6 +64,7 @@ import org.stellar.anchor.util.ExchangeAmountsCalculator;
 import org.stellar.anchor.util.Log;
 import org.stellar.anchor.util.SepRequestValidator;
 import org.stellar.anchor.util.StringHelper;
+import org.stellar.anchor.util.TransactionFieldsLimits;
 import org.stellar.anchor.util.TransactionMapper;
 
 public class Sep31Service {
@@ -184,6 +185,7 @@ public class Sep31Service {
       throw new BadRequestException("'fields' field cannot be empty");
     }
     Context.get().setTransactionFields(request.getFields().getTransaction());
+    TransactionFieldsLimits.check("fields.transaction", request.getFields().getTransaction());
     validateRequiredFields();
 
     // Validation that execute HTTP requests
