@@ -48,11 +48,12 @@ public final class TransactionFieldsLimits {
 
       if (valueLength > MAX_VALUE_LENGTH) {
         infoF(
-            "{} value for [{}] has {} characters, more than {}",
+            "{} value for [{}] has {} characters, more than {}; running total {} characters",
             name,
             echo(key),
             valueLength,
-            MAX_VALUE_LENGTH);
+            MAX_VALUE_LENGTH,
+            total + keyLength + valueLength);
         throw new BadRequestException(
             String.format(
                 "%s value for [%s] exceeds %d characters", name, echo(key), MAX_VALUE_LENGTH));
@@ -61,10 +62,12 @@ public final class TransactionFieldsLimits {
       total += keyLength + valueLength;
       if (total > MAX_TOTAL_LENGTH) {
         infoF(
-            "{} reached {} characters at key [{}], more than {} in total",
+            "{} reached {} characters at key [{}] with a value of {} characters, more than {} in"
+                + " total",
             name,
             total,
             echo(key),
+            valueLength,
             MAX_TOTAL_LENGTH);
         throw new BadRequestException(
             String.format("%s exceeds %d characters in total", name, MAX_TOTAL_LENGTH));

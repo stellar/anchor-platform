@@ -1,11 +1,17 @@
 package org.stellar.anchor.util
 
+import io.mockk.every
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.extension.ExtendWith
+import org.stellar.anchor.LockAndMockStatic
+import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.exception.BadRequestException
 
+@ExtendWith(LockAndMockTest::class)
 internal class TransactionFieldsLimitsTest {
   private fun check(fields: Map<String, String?>?) {
     @Suppress("UNCHECKED_CAST")
@@ -84,6 +90,51 @@ internal class TransactionFieldsLimitsTest {
         TransactionFieldsLimits.check("transaction", mapOf("f" to "a".repeat(1025)))
       }
     assertEquals("transaction value for [f] exceeds 1024 characters", ex.message)
+  }
+
+  @Test
+  fun `entries are checked in order and the first limit crossed is the one reported`() {
+    // 8 x 1024 = 8192, then a key of 1 character crosses the total before its 1025-character value
+    // could be reported as too long.
+    val fields = LinkedHashMap<String, String>()
+    (0 until 8).forEach { fields["k%03d".format(it)] = "a".repeat(1020) }
+    fields["x"] = "a".repeat(1025)
+    val ex = assertThrows<BadRequestException> { check(fields) }
+    assertEquals("fields.transaction value for [x] exceeds 1024 characters", ex.message)
+
+    val crossing = LinkedHashMap<String, String>()
+    (0 until 8).forEach { crossing["k%03d".format(it)] = "a".repeat(1020) }
+    crossing["y"] = "a"
+    crossing["z"] = "a".repeat(1025)
+    val ex2 = assertThrows<BadRequestException> { check(crossing) }
+    assertEquals("fields.transaction exceeds 8192 characters in total", ex2.message)
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `the refusal log names the cut key and the lengths, never the value`() {
+    val logged = mutableListOf<List<Any?>>()
+    every { Log.infoF(any(), *anyVararg()) } answers
+      {
+        @Suppress("UNCHECKED_CAST") logged.add((args[1] as Array<Any?>).toList())
+      }
+    val longKey = "k".repeat(64) + "TAIL"
+    val cutKey = "k".repeat(64) + "..."
+
+    val value = "SECRETVALUE" + "a".repeat(1014) // 1025 characters
+    assertThrows<BadRequestException> { check(mapOf(longKey to value)) }
+    assertEquals(listOf("fields.transaction", cutKey, 1025, 1024, 68L + 1025L), logged.single())
+
+    logged.clear()
+    val total = LinkedHashMap<String, String>()
+    (0 until 8).forEach { total["k%03d".format(it)] = "SECRETVALUE" + "a".repeat(1009) }
+    total[longKey] = "SECRETVALUE"
+    assertThrows<BadRequestException> { check(total) }
+    assertEquals(
+      listOf("fields.transaction", 8192L + 68L + 11L, cutKey, 11, 8192),
+      logged.single(),
+    )
+    assertFalse(logged.flatten().any { it.toString().contains("SECRETVALUE") })
   }
 
   @Test
