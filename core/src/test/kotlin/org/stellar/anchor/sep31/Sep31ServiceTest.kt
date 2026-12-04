@@ -451,6 +451,7 @@ class Sep31ServiceTest {
   fun `test updateFee does not log client IP or bank fields`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     Context.reset()
@@ -2470,6 +2471,7 @@ class Sep31ServiceTest {
   fun `test validate required fields`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     Context.reset()
