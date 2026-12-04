@@ -719,6 +719,46 @@ class Sep31ServiceTest {
   }
 
   @Test
+  fun `test PATCH transaction refuses a fields value of 1025 characters and leaves the row as it was`() {
+    val token = TestHelper.createWebAuthJwt()
+    txn.status = "pending_transaction_info_update"
+    val fieldsBefore = HashMap(txn.fields)
+    every { txnStore.findByTransactionId("a2392add-87c9-42f0-a5c1-5f1728030b68") } returns txn
+
+    val request =
+      Sep31PatchTransactionRequest.builder()
+        .id(patchRequest.id)
+        .fields(Sep31TxnFields(hashMapOf("type" to "S".repeat(1025))))
+        .build()
+    val ex = assertThrows<BadRequestException> { sep31Service.patchTransaction(token, request) }
+
+    assertEquals("fields.transaction value for [type] exceeds 1024 characters", ex.message)
+    assertEquals(fieldsBefore, txn.fields)
+    assertEquals("pending_transaction_info_update", txn.status)
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { eventSession.publish(any()) }
+  }
+
+  @Test
+  fun `test PATCH transaction stores a fields value of exactly 1024 characters`() {
+    val token = TestHelper.createWebAuthJwt()
+    txn.status = "pending_transaction_info_update"
+    every { txnStore.findByTransactionId("a2392add-87c9-42f0-a5c1-5f1728030b68") } returns txn
+    every { txnStore.save(any()) } answers { firstArg() }
+
+    val value = "S".repeat(1024)
+    val request =
+      Sep31PatchTransactionRequest.builder()
+        .id(patchRequest.id)
+        .fields(Sep31TxnFields(hashMapOf("type" to value)))
+        .build()
+    sep31Service.patchTransaction(token, request)
+
+    assertEquals(value, txn.fields["type"])
+    assertEquals("pending_receiver", txn.status)
+  }
+
+  @Test
   fun `test PATCH transaction failure`() {
     val token = TestHelper.createWebAuthJwt()
 

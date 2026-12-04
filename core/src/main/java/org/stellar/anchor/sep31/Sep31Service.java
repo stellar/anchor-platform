@@ -688,6 +688,7 @@ public class Sep31Service {
         throw new BadRequestException(String.format("[%s] must not be null", fieldName));
       }
     }
+    TransactionFieldsLimits.check("fields.transaction", requestFields);
 
     // SEP-31 only defines a 200 response for "all fields required for the transaction are
     // patched" -- a request missing any currently-required field is rejected outright rather than
