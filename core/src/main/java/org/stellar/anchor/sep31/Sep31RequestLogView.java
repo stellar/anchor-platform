@@ -15,7 +15,7 @@ import org.stellar.anchor.api.sep.sep31.Sep31PostTransactionRequest;
  * {@link #MAX_VALUE_LENGTH} characters, so what reaches the log is bounded whatever the request
  * holds, and a field added to the request later is not logged until it is added here.
  */
-final class Sep31RequestLogView {
+public final class Sep31RequestLogView {
   static final int MAX_VALUE_LENGTH = 200;
 
   /** The request fields the view carries. */
@@ -50,7 +50,7 @@ final class Sep31RequestLogView {
     put("refund_memo_type", request.getRefundMemoType());
   }
 
-  static Sep31RequestLogView from(Sep31PostTransactionRequest request) {
+  public static Sep31RequestLogView from(Sep31PostTransactionRequest request) {
     return new Sep31RequestLogView(request);
   }
 
