@@ -34,6 +34,13 @@ import org.stellar.anchor.util.MemoHelper;
 import org.stellar.sdk.xdr.MemoType;
 
 public class Sep12Service {
+  // Ceilings applied before a caller's value reaches MemoHelper or the callback customer lookup.
+  // The longest valid memo is 44 characters (base64 of a 32-byte hash), memo_type names are at
+  // most 6, and the known customer types at most 15.
+  static final int MAX_MEMO_LENGTH = 64;
+  static final int MAX_MEMO_TYPE_LENGTH = 16;
+  static final int MAX_TYPE_LENGTH = 64;
+
   private final CustomerIntegration customerIntegration;
   private final Counter sep12GetCustomerCounter =
       Metrics.counter(SEP12_CUSTOMER, TYPE, TV_SEP12_GET_CUSTOMER);
@@ -243,7 +250,8 @@ public class Sep12Service {
     if (!isAccountAuthenticated || isMemoMissingAuthentication) {
       infoF("Requester ({}) not authorized to delete account ({})", token.getAccount(), account);
       throw new SepNotAuthorizedException(
-          String.format("Not authorized to delete account [%s] with memo [%s]", account, memo));
+          String.format(
+              "Not authorized to delete account [%s] with memo [%s]", account, abbreviate(memo)));
     }
 
     // PUT stores a muxed caller's customer as (base account, muxed id, "id"); look it up the same
@@ -255,9 +263,16 @@ public class Sep12Service {
       lookupAccount = token.getAccount();
       lookupMemo = muxedAccountId;
       lookupMemoType = MemoHelper.memoTypeAsString(MemoType.MEMO_ID);
-    } else if (memo != null && (memoType == null || token.getOwnerMemo() != null)) {
-      // SEP-12: when the token carries a memo, the memo type can be ignored, as on GET and PUT.
-      lookupMemoType = MemoHelper.memoTypeAsString(MemoType.MEMO_ID);
+    } else if (StringUtils.isEmpty(memo)) {
+      // As on GET and PUT, a memo type means nothing without a memo.
+      lookupMemo = null;
+      lookupMemoType = null;
+    } else {
+      if (memoType == null || token.getOwnerMemo() != null) {
+        // SEP-12: when the token carries a memo, the memo type can be ignored, as on GET and PUT.
+        lookupMemoType = MemoHelper.memoTypeAsString(MemoType.MEMO_ID);
+      }
+      checkMemo(lookupMemo, lookupMemoType);
     }
 
     boolean existingCustomerMatch = false;
@@ -308,6 +323,9 @@ public class Sep12Service {
 
   void validateGetOrPutRequest(Sep12CustomerRequestBase requestBase, WebAuthJwt token)
       throws SepException {
+    if (requestBase.getType() != null && requestBase.getType().length() > MAX_TYPE_LENGTH) {
+      throw new SepValidationException("Invalid 'type'");
+    }
     boolean isIdPath = false;
     boolean isSep31TransactionLookup =
         requestBase.getTransactionId() != null
@@ -479,6 +497,22 @@ public class Sep12Service {
       memoType = MemoHelper.memoTypeAsString(MemoType.MEMO_ID);
     }
 
+    checkMemo(memo, memoType);
+
+    requestBase.setMemo(memo);
+    requestBase.setMemoType(memoType);
+  }
+
+  /** Refuses a memo or memo type that cannot be valid. The messages never repeat the value. */
+  private static void checkMemo(String memo, String memoType) throws SepValidationException {
+    if (memoType != null && memoType.length() > MAX_MEMO_TYPE_LENGTH) {
+      infoF("Invalid memo_type (length {})", memoType.length());
+      throw new SepValidationException("Invalid 'memo_type'");
+    }
+    if (memo.length() > MAX_MEMO_LENGTH) {
+      infoF("Invalid memo (length {}) for memo_type ({})", memo.length(), memoType);
+      throw new SepValidationException("Invalid 'memo' for 'memo_type'");
+    }
     try {
       MemoHelper.makeMemo(memo, memoType);
     } catch (Exception e) {
@@ -486,9 +520,13 @@ public class Sep12Service {
       Log.warnEx(e);
       throw new SepValidationException("Invalid 'memo' for 'memo_type'");
     }
+  }
 
-    requestBase.setMemo(memo);
-    requestBase.setMemoType(memoType);
+  private static String abbreviate(String value) {
+    if (value == null || value.length() <= MAX_MEMO_LENGTH) {
+      return value;
+    }
+    return value.substring(0, MAX_MEMO_LENGTH) + "...";
   }
 
   private boolean isValidISO8601Date(String dateStr) {
