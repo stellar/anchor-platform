@@ -9,6 +9,8 @@ import java.nio.charset.Charset
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
+import java.util.stream.Stream
 import org.apache.hc.core5.net.URLEncodedUtils
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
@@ -16,7 +18,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
@@ -65,6 +69,37 @@ import org.stellar.sdk.MemoText
 @ExtendWith(LockAndMockTest::class)
 internal class Sep24ServiceTest {
   companion object {
+    /**
+     * The `claimable_balance_supported` values of the deposit tests and the flag each must give.
+     */
+    @JvmStatic
+    fun claimableBalanceSupportedValues(): Stream<Arguments> =
+      Stream.of(
+        Arguments.of("true", true),
+        Arguments.of("TRUE", true),
+        Arguments.of("True", true),
+        Arguments.of("tRuE", true),
+        Arguments.of("false", false),
+        Arguments.of("FALSE", false),
+        Arguments.of("", false),
+        Arguments.of("yes", false),
+        Arguments.of("1", false),
+        Arguments.of("0", false),
+        Arguments.of(" true", false),
+        Arguments.of("true ", false),
+        Arguments.of("truee", false),
+        Arguments.of("tru", false),
+        Arguments.of("\u0130", false),
+        Arguments.of("\u0131", false),
+        Arguments.of("\u212A", false),
+        Arguments.of("\u03A3", false),
+        Arguments.of("\u00DF", false),
+        Arguments.of("\u017F", false),
+        Arguments.of("true\u0130", false),
+        Arguments.of("TRUE\u0307", false),
+        Arguments.of("\uFF34\uFF32\uFF35\uFF25", false),
+      )
+
     const val TEST_SEP24_INTERACTIVE_URL = "https://test-anchor.stellar.org"
     const val TEST_SEP24_MORE_INFO_URL = "https://test-anchor.stellar.org/more_info_url"
     val TEST_STARTED_AT: Instant = Instant.now()
@@ -828,6 +863,41 @@ internal class Sep24ServiceTest {
     assertEquals(TEST_AMOUNT, slotTxn.captured.amountExpected)
     assertEquals(TEST_OFFCHAIN_ASSET, slotTxn.captured.amountInAsset)
     assertNull(slotTxn.captured.amountOutAsset)
+  }
+
+  @ParameterizedTest
+  @MethodSource("claimableBalanceSupportedValues")
+  fun `test deposit reads claimable_balance_supported`(value: String, expected: Boolean) {
+    // The reference is the expression the service used before the case conversion was removed.
+    assertEquals(expected, java.lang.Boolean.parseBoolean(value.lowercase(Locale.ROOT)))
+
+    val slotTxn = slot<Sep24Transaction>()
+    every { txnStore.save(capture(slotTxn)) } returns null
+
+    val request = createTestTransactionRequest()
+    request["claimable_balance_supported"] = value
+    sep24Service.deposit(createTestWebAuthJwt(), request)
+
+    verify(exactly = 1) { txnStore.save(any()) }
+    assertEquals(expected, slotTxn.captured.claimableBalanceSupported)
+  }
+
+  @Test
+  fun `test deposit claimable_balance_supported table is not empty`() {
+    assertTrue(claimableBalanceSupportedValues().count() >= 20)
+  }
+
+  @Test
+  fun `test deposit without claimable_balance_supported saves the flag as false`() {
+    val slotTxn = slot<Sep24Transaction>()
+    every { txnStore.save(capture(slotTxn)) } returns null
+
+    val request = createTestTransactionRequest()
+    request.remove("claimable_balance_supported")
+    sep24Service.deposit(createTestWebAuthJwt(), request)
+
+    verify(exactly = 1) { txnStore.save(any()) }
+    assertEquals(false, slotTxn.captured.claimableBalanceSupported)
   }
 
   @Test
