@@ -7,9 +7,12 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.slf4j.Logger
+import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.sep.sep38.GetPriceResponse
 import org.stellar.anchor.api.sep.sep38.Sep38Context
@@ -17,10 +20,12 @@ import org.stellar.anchor.api.sep.sep38.Sep38GetPriceRequest
 import org.stellar.anchor.auth.WebAuthJwt
 import org.stellar.anchor.filter.AbstractJwtFilter.JWT_TOKEN
 import org.stellar.anchor.sep38.Sep38Service
+import org.stellar.anchor.util.Log
 
 @ExtendWith(LockAndMockTest::class)
 class Sep38ControllerTest {
   @MockK(relaxed = true) private lateinit var sep38Service: Sep38Service
+  @MockK(relaxed = true) private lateinit var logger: Logger
 
   private lateinit var controller: Sep38Controller
 
@@ -171,5 +176,32 @@ class Sep38ControllerTest {
     for (field in requestFields()) {
       assertNull(field.get(result), serializedName(field))
     }
+  }
+
+  // SEP38P-01 (HackerOne #4268596): a multipart text part of any name lands in the parameter map.
+  // A 1 MiB control-character value used to cost 24.0 MiB because the map was written out as one
+  // JSON string and parsed back (each char below 0x20 is written as six). Allocation on the
+  // calling thread is the only observable: the request arrives equal either way.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test getPrice does not amplify a 1 MiB parameter of control characters`() {
+    val threadMXBean =
+      java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+    assumeTrue(threadMXBean != null && threadMXBean.isThreadAllocatedMemorySupported)
+    // The test logger runs at DEBUG and would format the whole map in `debugF`; that line is not
+    // the reported sink, so it is kept out of the measurement.
+    every { Log.getLogger() } returns logger
+    val params = mapOf("sell_asset" to "iso4217:USD", "x" to "\u0001".repeat(1_046_000))
+    val request = requestWithToken(mockk(relaxed = true))
+    every { sep38Service.getPrice(any(), any()) } returns mockk<GetPriceResponse>(relaxed = true)
+    // Warm up so class loading is not counted.
+    repeat(3) { controller.getPrice(request, params) }
+
+    val threadId = Thread.currentThread().id
+    val before = threadMXBean!!.getThreadAllocatedBytes(threadId)
+    controller.getPrice(request, params)
+    val allocated = threadMXBean.getThreadAllocatedBytes(threadId) - before
+
+    assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes for a 1 MiB parameter")
   }
 }
