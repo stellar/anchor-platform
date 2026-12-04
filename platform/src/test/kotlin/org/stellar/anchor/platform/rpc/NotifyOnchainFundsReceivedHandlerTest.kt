@@ -262,7 +262,9 @@ class NotifyOnchainFundsReceivedHandlerTest {
         assetService,
         eventService,
         metricsService,
-        mockk<SacToAssetMapper>()
+        mockk<SacToAssetMapper>(),
+        sep38QuoteStore,
+        rpcConfig
       )
 
     every { txn6Store.findByTransactionId(any()) } returns null
