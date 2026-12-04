@@ -1,5 +1,6 @@
 package org.stellar.anchor.platform.component
 
+import com.google.gson.Gson
 import io.mockk.every
 import io.mockk.mockk
 import java.time.Clock
@@ -37,6 +38,7 @@ import org.stellar.anchor.sep31.Sep31TransactionStore
 import org.stellar.anchor.sep38.Sep38QuoteStore
 import org.stellar.anchor.sep6.Sep6TransactionStore
 import org.stellar.anchor.util.ExchangeAmountsCalculator
+import org.stellar.anchor.util.GsonUtils
 import org.stellar.anchor.util.SepRequestValidator
 
 class SepBeansConditionalRegistrationTest {
@@ -125,8 +127,15 @@ class SepBeansConditionalRegistrationTest {
       .withBean(Clock::class.java, Supplier { Clock.systemUTC() })
       .withBean(
         SepServerConfig::class.java,
-        Supplier { SepServerConfig().apply { maxRequestBodySize = 1048576 } },
+        Supplier {
+          SepServerConfig().apply {
+            maxRequestBodySize = 1048576
+            maxJsonNodes = 5000
+            maxJsonDepth = 32
+          }
+        },
       )
+      .withBean(Gson::class.java, Supplier { GsonUtils.getInstance() })
       .withPropertyValues(
         "sep10.enabled=false",
         "sep10.home_domains=example.com",
