@@ -275,7 +275,15 @@ class SimpleInteractiveUrlConstructorTest {
         webAuthJwt,
       )
 
-    assertEquals("John", forwarder.captured.captured.firstName)
+    val expected =
+      PutCustomerRequest.builder()
+        .type(FORWARD_KYC_CUSTOMER_TYPE)
+        .account("test_account")
+        .memo("123")
+        .memoType("id")
+        .firstName("John")
+        .build()
+    assertEquals(expected, forwarder.captured.captured)
     verify(exactly = 1) { customerIntegration.putCustomer(any()) }
   }
 
@@ -324,6 +332,29 @@ class SimpleInteractiveUrlConstructorTest {
   }
 
   @Test
+  fun `the forwarded request of a caller without an owner memo carries no memo`() {
+    val forwarder = forwardingEnabled()
+    every { webAuthJwt.ownerMemo } returns null
+
+    newConstructor()
+      .construct(
+        txn,
+        depositRequest("first_name" to "John", "email_address" to "j@example.com"),
+        testAsset,
+        webAuthJwt,
+      )
+
+    val expected =
+      PutCustomerRequest.builder()
+        .type(FORWARD_KYC_CUSTOMER_TYPE)
+        .account("test_account")
+        .firstName("John")
+        .emailAddress("j@example.com")
+        .build()
+    assertEquals(expected, forwarder.captured.captured)
+  }
+
+  @Test
   fun `a 100 KiB base64 photo is forwarded unchanged and is not refused`() {
     val forwarder = forwardingEnabled()
     val photo = ByteArray(100 * 1024) { (it % 251).toByte() }
@@ -343,18 +374,29 @@ class SimpleInteractiveUrlConstructorTest {
   }
 
   @Test
-  fun `an oversized value under a SEP-9 key that is not forwarded is not refused`() {
+  fun `an oversized value under a SEP-9 key that is not forwarded is not refused and is not copied through a JSON string`() {
     val forwarder = forwardingEnabled()
-
-    newConstructor()
-      .construct(
-        txn,
-        depositRequest("organization.name" to "a".repeat(1_048_576), "first_name" to "John"),
-        testAsset,
-        webAuthJwt,
+    val bean = java.lang.management.ManagementFactory.getThreadMXBean()
+    val sun = bean as? com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+      sun != null && sun.isThreadAllocatedMemorySupported
+    )
+    // These keys are not bounded (PutCustomerRequest has no field for them), so only the copy keeps
+    // them cheap: through a JSON string, 1 MiB of 0x01 costs about 25 MiB.
+    val request =
+      depositRequest(
+        "organization.name" to "\u0001".repeat(1_048_576),
+        "first_name" to "John",
       )
+    // warm up so class loading and lazy initialisation do not count
+    newConstructor().construct(txn, request, testAsset, webAuthJwt)
+
+    val before = sun!!.getThreadAllocatedBytes(Thread.currentThread().id)
+    newConstructor().construct(txn, request, testAsset, webAuthJwt)
+    val after = sun.getThreadAllocatedBytes(Thread.currentThread().id)
 
     assertEquals("John", forwarder.captured.captured.firstName)
+    assertTrue(after - before < 1_048_576, "allocated ${after - before} bytes")
   }
 
   // ANCHOR-1540 (HackerOne #4207658 follow-up): the token data is built from the SEP-24 request
