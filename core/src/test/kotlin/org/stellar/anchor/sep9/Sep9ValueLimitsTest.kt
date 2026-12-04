@@ -34,7 +34,25 @@ internal class Sep9ValueLimitsTest {
               ?: it.name)
         }
 
-    @JvmStatic fun sep9Keys(): List<String> = Sep9Fields.SEP_9_FIELDS
+    /** SEP-9 keys that are base64 strings in a request and byte[] on PutCustomerRequest. */
+    private val binaryKeys =
+      listOf(
+        "photo_id_front",
+        "photo_id_back",
+        "notary_approval_of_photo_id",
+        "photo_proof_residence"
+      )
+
+    /** SEP-9 keys PutCustomerRequest has no field for: the forwarding drops them. */
+    private val unforwardedKeys =
+      listOf("family_name", "given_name") +
+        Sep9Fields.SEP_9_FIELDS.filter { it.startsWith("organization.") }
+
+    @JvmStatic
+    fun sep9StringKeys(): List<String> =
+      Sep9Fields.SEP_9_FIELDS.filter { it !in binaryKeys && it !in unforwardedKeys }
+
+    @JvmStatic fun sep9ExemptKeys(): List<String> = binaryKeys + unforwardedKeys
   }
 
   private fun requestWith(field: Field, value: String): Sep12PutCustomerRequest {
@@ -59,12 +77,27 @@ internal class Sep9ValueLimitsTest {
   }
 
   @ParameterizedTest
-  @MethodSource("sep9Keys")
-  fun `every SEP-9 key is checked at 1024 and 1025 characters`(key: String) {
+  @MethodSource("sep9StringKeys")
+  fun `every SEP-9 key forwarded as a String is checked at 1024 and 1025 characters`(key: String) {
     assertDoesNotThrow { Sep9ValueLimits.check(mapOf(key to "a".repeat(1024))) }
     val ex =
       assertThrows<SepValidationException> { Sep9ValueLimits.check(mapOf(key to "a".repeat(1025))) }
     assertEquals("$key exceeds 1024 characters", ex.message)
+  }
+
+  @ParameterizedTest
+  @MethodSource("sep9ExemptKeys")
+  fun `a SEP-9 key that is binary or not forwarded is not checked`(key: String) {
+    assertDoesNotThrow { Sep9ValueLimits.check(mapOf(key to "a".repeat(1_048_576))) }
+  }
+
+  @Test
+  fun `the String keys, the binary keys and the unforwarded keys are all of the SEP-9 list`() {
+    assertEquals(
+      Sep9Fields.SEP_9_FIELDS.sorted(),
+      (sep9StringKeys() + sep9ExemptKeys()).sorted(),
+    )
+    assertTrue(sep9StringKeys().containsAll(listOf("first_name", "bank_account_number", "city")))
   }
 
   @Test

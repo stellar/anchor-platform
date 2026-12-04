@@ -5,7 +5,10 @@ import static org.stellar.anchor.util.Log.infoF;
 import com.google.gson.annotations.SerializedName;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import org.stellar.anchor.api.callback.PutCustomerRequest;
 import org.stellar.anchor.api.exception.SepValidationException;
 import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerRequest;
 
@@ -21,10 +24,18 @@ import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerRequest;
 public final class Sep9ValueLimits {
   public static final int MAX_VALUE_LENGTH = 1024;
 
+  /**
+   * The SEP-9 keys that are forwarded as a String: the String fields of {@link PutCustomerRequest}
+   * by wire name. The binary ones ({@code photo_id_front} and the others, a base64 string in the
+   * request) go as multipart without JSON escaping, and the keys it has no field for are not
+   * forwarded at all; both stay as they are.
+   */
+  private static final Set<String> BOUNDED_KEYS = stringFieldNames(PutCustomerRequest.class);
+
   private Sep9ValueLimits() {}
 
   /**
-   * Checks the SEP-9 values taken from a SEP-24 request.
+   * Checks the SEP-9 values taken from a SEP-24 request that are forwarded as Strings.
    *
    * @param sep9Values the SEP-9 values by key
    * @throws SepValidationException if a value is longer than {@link #MAX_VALUE_LENGTH}
@@ -34,7 +45,9 @@ public final class Sep9ValueLimits {
       return;
     }
     for (Map.Entry<String, String> entry : sep9Values.entrySet()) {
-      reject(entry.getKey(), entry.getValue());
+      if (BOUNDED_KEYS.contains(entry.getKey())) {
+        reject(entry.getKey(), entry.getValue());
+      }
     }
   }
 
@@ -61,10 +74,24 @@ public final class Sep9ValueLimits {
         } catch (IllegalAccessException e) {
           throw new SepValidationException("invalid request body");
         }
-        SerializedName serializedName = field.getAnnotation(SerializedName.class);
-        reject(serializedName != null ? serializedName.value() : field.getName(), value);
+        reject(wireName(field), value);
       }
     }
+  }
+
+  private static Set<String> stringFieldNames(Class<?> type) {
+    Set<String> names = new HashSet<>();
+    for (Field field : type.getDeclaredFields()) {
+      if (field.getType() == String.class && !Modifier.isStatic(field.getModifiers())) {
+        names.add(wireName(field));
+      }
+    }
+    return Set.copyOf(names);
+  }
+
+  private static String wireName(Field field) {
+    SerializedName serializedName = field.getAnnotation(SerializedName.class);
+    return serializedName != null ? serializedName.value() : field.getName();
   }
 
   private static void reject(String name, String value) throws SepValidationException {
