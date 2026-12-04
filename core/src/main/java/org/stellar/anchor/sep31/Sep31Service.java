@@ -60,6 +60,7 @@ import org.stellar.anchor.event.EventService;
 import org.stellar.anchor.sep38.Sep38Quote;
 import org.stellar.anchor.sep38.Sep38QuoteOwnership;
 import org.stellar.anchor.sep38.Sep38QuoteStore;
+import org.stellar.anchor.util.AssetHelper;
 import org.stellar.anchor.util.ExchangeAmountsCalculator;
 import org.stellar.anchor.util.Log;
 import org.stellar.anchor.util.SepRequestValidator;
@@ -123,6 +124,17 @@ public class Sep31Service {
     Context.reset();
     Context.get().setRequest(request);
     Context.get().setWebAuthJwt(webAuthJwt);
+
+    // The asset is attacker-controlled: refuse an over-long value before the lookup copies it into
+    // a log line and the error message.
+    if (AssetHelper.exceedsMaxLength(request.getAssetCode())
+        || AssetHelper.exceedsMaxLength(request.getAssetIssuer())) {
+      infoF(
+          "Asset: [length {}:{}]",
+          (request.getAssetCode() == null) ? 0 : request.getAssetCode().length(),
+          (request.getAssetIssuer() == null) ? 0 : request.getAssetIssuer().length());
+      throw new BadRequestException("asset is not supported.");
+    }
 
     StellarAssetInfo assetInfo =
         (StellarAssetInfo) assetService.getAsset(request.getAssetCode(), request.getAssetIssuer());

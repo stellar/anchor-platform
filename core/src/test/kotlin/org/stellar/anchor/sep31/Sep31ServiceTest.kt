@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.slf4j.Logger
 import org.stellar.anchor.LockAndMockStatic
@@ -769,6 +771,120 @@ class Sep31ServiceTest {
     val ex6 =
       assertThrows<BadRequestException> { sep31Service.patchTransaction(token, patchRequest) }
     assertEquals("transaction (id=${txn.id}) does not need update", ex6.message)
+  }
+
+  // ANCHOR-1612 (HackerOne #4261200): an over-long asset_code or asset_issuer was copied into a log
+  // line and the error message of the unknown-asset path.
+  private fun sep31ServiceWithSpiedAssets(): Pair<Sep31Service, AssetService> {
+    val spiedAssets = spyk(assetService)
+    val service =
+      Sep31Service(
+        languageConfig,
+        sep31Config,
+        txnStore,
+        quoteStore,
+        spiedAssets,
+        rateIntegration,
+        eventService,
+        Clock.systemUTC(),
+        exchangeAmountsCalculator,
+        customerIdOwnerStore,
+        customerIntegration,
+        clientService,
+      )
+    return Pair(service, spiedAssets)
+  }
+
+  private fun overLongAssetPostRequest(input: String): Sep31PostTransactionRequest {
+    val reporterValue = "stellar:" + "a:".repeat(470_000)
+    assertEquals(940_008, reporterValue.length)
+    val postTxRequest = Sep31PostTransactionRequest()
+    postTxRequest.assetCode = "USDC"
+    when (input) {
+      "code-201" -> postTxRequest.assetCode = "a".repeat(201)
+      "code-reporter" -> postTxRequest.assetCode = reporterValue
+      "issuer-201" -> postTxRequest.assetIssuer = "a".repeat(201)
+      else -> throw IllegalArgumentException(input)
+    }
+    return postTxRequest
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["code-201", "code-reporter", "issuer-201"])
+  fun `test POST transaction refuses an over-long asset before the lookup`(input: String) {
+    val (service, spiedAssets) = sep31ServiceWithSpiedAssets()
+
+    val ex =
+      assertThrows<BadRequestException> {
+        service.postTransaction(TestHelper.createWebAuthJwt(), overLongAssetPostRequest(input))
+      }
+
+    assertEquals("asset is not supported.", ex.message)
+    verify(exactly = 0) { spiedAssets.getAsset(any(), any()) }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["code-201", "code-reporter", "issuer-201"])
+  @LockAndMockStatic([Log::class])
+  fun `test POST transaction copies no part of an over-long asset into a log line`(input: String) {
+    val logged = mutableListOf<Any?>()
+    fun record(args: List<Any?>) {
+      logged.addAll(args.flatMap { if (it is Array<*>) it.toList() else listOf(it) })
+    }
+    every { Log.info(any<String>()) } answers
+      {
+        record(args)
+        Unit
+      }
+    every { Log.infoF(any(), *anyVararg()) } answers
+      {
+        record(args)
+        Unit
+      }
+    every { Log.debugF(any(), *anyVararg()) } answers
+      {
+        record(args)
+        Unit
+      }
+
+    val postTxRequest = overLongAssetPostRequest(input)
+    val overLong =
+      if (input.startsWith("code")) postTxRequest.assetCode else postTxRequest.assetIssuer
+    val ex =
+      assertThrows<BadRequestException> {
+        sep31Service.postTransaction(TestHelper.createWebAuthJwt(), postTxRequest)
+      }
+
+    assertTrue(logged.isNotEmpty())
+    assertTrue(logged.none { it is String && it.length > 200 }, "a logged value is over 200 chars")
+    assertTrue(
+      logged.none { it is String && it.contains(overLong.take(20)) },
+      "a logged value carries a part of the asset",
+    )
+    assertTrue(ex.message!!.length < 200)
+    assertFalse(ex.message!!.contains(overLong.take(20)))
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["code-200", "issuer-200"])
+  fun `test POST transaction looks up an asset parameter of exactly 200 characters`(input: String) {
+    val (service, spiedAssets) = sep31ServiceWithSpiedAssets()
+    val bound = "a".repeat(200)
+    assertEquals(200, bound.length)
+    val postTxRequest = Sep31PostTransactionRequest()
+    postTxRequest.assetCode = if (input == "code-200") bound else "USDC"
+    if (input == "issuer-200") postTxRequest.assetIssuer = bound
+    val expectedMessage =
+      if (input == "code-200") "asset $bound:null is not supported."
+      else "asset USDC:$bound is not supported."
+
+    val ex =
+      assertThrows<BadRequestException> {
+        service.postTransaction(TestHelper.createWebAuthJwt(), postTxRequest)
+      }
+
+    assertEquals(expectedMessage, ex.message)
+    verify(exactly = 1) { spiedAssets.getAsset(any(), any()) }
   }
 
   @Test
