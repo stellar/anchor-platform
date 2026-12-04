@@ -1,7 +1,9 @@
 package org.stellar.anchor.sep45
 
 import io.mockk.*
+import java.lang.management.ManagementFactory
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -483,6 +485,147 @@ class Sep45ServiceTest {
     verify(exactly = 0) { nonceManager.create(any()) }
     verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
     verify(exactly = 0) { jwtService.encode<Sep45Jwt>(any()) }
+  }
+
+  private val threadMx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+
+  /** A `validate` request with one entry only, so the whole 50,000-character cap is the value. */
+  private fun singleEntryRequestWithHomeDomain(homeDomain: String): ValidationRequest {
+    val entries =
+      SorobanAuthorizationEntries.fromXdrBase64(
+          authEntriesWithHomeDomain(homeDomain).authorizationEntries
+        )
+        .sorobanAuthorizationEntries
+    return ValidationRequest.builder()
+      .authorizationEntries(SorobanAuthorizationEntries(arrayOf(entries[0])).toXdrBase64())
+      .build()
+  }
+
+  @Test
+  fun `test getChallenge refuses a long home_domain of sigmas without spending CPU`() {
+    assumeTrue(threadMx.isCurrentThreadCpuTimeSupported)
+    val value = "\u03A3".repeat(40_000)
+    assertEquals(40_000, value.length)
+    // warm-up: class loading and the first call of every path
+    assertThrows(BadRequestException::class.java) {
+      sep45Service.getChallenge(challengeRequestFor("evil.example"))
+    }
+
+    val before = threadMx.currentThreadCpuTime
+    val ex =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.getChallenge(challengeRequestFor(value))
+      }
+    val cpuMs = (threadMx.currentThreadCpuTime - before) / 1_000_000
+
+    assertEquals("Invalid home domain", ex.message)
+    assertTrue(cpuMs < 1_000, "40,000 sigmas cost $cpuMs ms of CPU (12,000 ms before the fix)")
+    verify(exactly = 0) { nonceManager.create(any()) }
+  }
+
+  @Test
+  fun `test getChallenge does not allocate for a long home_domain of dotted capital i`() {
+    assumeTrue(threadMx.isThreadAllocatedMemorySupported && threadMx.isThreadAllocatedMemoryEnabled)
+    val value = "\u0130".repeat(100_000)
+    assertEquals(100_000, value.length)
+    assertThrows(BadRequestException::class.java) {
+      sep45Service.getChallenge(challengeRequestFor("evil.example"))
+    }
+
+    val threadId = Thread.currentThread().id
+    val before = threadMx.getThreadAllocatedBytes(threadId)
+    val ex =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.getChallenge(challengeRequestFor(value))
+      }
+    val allocated = threadMx.getThreadAllocatedBytes(threadId) - before
+
+    assertEquals("Invalid home domain", ex.message)
+    assertTrue(
+      allocated < 1024 * 1024,
+      "100,000 dotted capital I allocated ${allocated / (1024 * 1024)} MiB (28,616 MiB before the fix)",
+    )
+  }
+
+  @Test
+  fun `test validate refuses a home_domain of sigmas at the authorization_entries cap without spending CPU`() {
+    assumeTrue(threadMx.isCurrentThreadCpuTimeSupported)
+    val request = singleEntryRequestWithHomeDomain("\u03A3".repeat(18_300))
+    val size = request.authorizationEntries.length
+    assertTrue(size in 49_000..50_000, "request size $size is not just below the 50,000 cap")
+    // warm-up: class loading and the first call of every path
+    assertThrows(BadRequestException::class.java) {
+      sep45Service.validate(singleEntryRequestWithHomeDomain("evil.example"))
+    }
+
+    val before = threadMx.currentThreadCpuTime
+    val ex = assertThrows(BadRequestException::class.java) { sep45Service.validate(request) }
+    val cpuMs = (threadMx.currentThreadCpuTime - before) / 1_000_000
+
+    assertEquals("Invalid home domain", ex.message)
+    assertTrue(
+      cpuMs < 500,
+      "18,300 sigmas in validate cost $cpuMs ms of CPU (about 2,800 ms before the fix)"
+    )
+    verify(exactly = 0) { jwtService.encode<Sep45Jwt>(any()) }
+  }
+
+  @Test
+  fun `test getChallenge and validate refuse a wildcard match of 301 characters and accept 300`() {
+    // The old code accepted both values: the matcher measures only the host before the last colon.
+    every { sep45Config.homeDomains } returns listOf("*:*")
+    val host = listOf(60, 60, 60, 60).joinToString(".") { "a".repeat(it) }
+    val atLimit = "$host:" + "9".repeat(56)
+    val overLimit = "$host:" + "9".repeat(57)
+    assertEquals(300, atLimit.length)
+    assertEquals(301, overLimit.length)
+    val jwt = captureEncodedJwt()
+
+    assertNotNull(sep45Service.getChallenge(challengeRequestFor(atLimit)).authorizationEntries)
+    sep45Service.validate(authEntriesWithHomeDomain(atLimit))
+    assertEquals(atLimit, jwt.captured.homeDomain)
+
+    clearMocks(nonceManager, stellarRpc, jwtService, answers = false, recordedCalls = true)
+    val challengeEx =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.getChallenge(challengeRequestFor(overLimit))
+      }
+    assertEquals("Invalid home domain", challengeEx.message)
+    val validateEx =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.validate(authEntriesWithHomeDomain(overLimit))
+      }
+    assertEquals("Invalid home domain", validateEx.message)
+
+    verify(exactly = 0) { nonceManager.create(any()) }
+    verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
+    verify(exactly = 0) { jwtService.encode<Sep45Jwt>(any()) }
+  }
+
+  @Test
+  fun `test a configured home domain of exactly 300 characters is matched and one of 301 is not`() {
+    val atLimit = "a".repeat(300)
+    val overLimit = "a".repeat(301)
+    assertEquals(300, atLimit.length)
+    assertEquals(301, overLimit.length)
+    val jwt = captureEncodedJwt()
+
+    every { sep45Config.homeDomains } returns listOf(atLimit)
+    assertNotNull(sep45Service.getChallenge(challengeRequestFor(atLimit)).authorizationEntries)
+    sep45Service.validate(authEntriesWithHomeDomain(atLimit))
+    assertEquals(atLimit, jwt.captured.homeDomain)
+
+    every { sep45Config.homeDomains } returns listOf(overLimit)
+    val challengeEx =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.getChallenge(challengeRequestFor(overLimit))
+      }
+    assertEquals("Invalid home domain", challengeEx.message)
+    val validateEx =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.validate(authEntriesWithHomeDomain(overLimit))
+      }
+    assertEquals("Invalid home domain", validateEx.message)
   }
 
   private val rejectedHomeDomains =
