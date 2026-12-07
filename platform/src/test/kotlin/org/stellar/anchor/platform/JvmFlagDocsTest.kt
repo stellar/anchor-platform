@@ -59,6 +59,9 @@ class JvmFlagDocsTest {
       )
 
     assertEquals(0, exit, output)
-    assertEquals("$FLAG -jar /app/anchor-platform-runner.jar --sep-server", output.trim())
+    assertEquals(
+      "-XX:+ExitOnOutOfMemoryError $FLAG -jar /app/anchor-platform-runner.jar --sep-server",
+      output.trim()
+    )
   }
 }
