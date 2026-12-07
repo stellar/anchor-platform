@@ -1,13 +1,16 @@
 package org.stellar.anchor.platform.component.sep;
 
 import jakarta.servlet.Filter;
+import jakarta.servlet.MultipartConfigElement;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.web.servlet.MultipartConfigFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
+import org.springframework.util.unit.DataSize;
 import org.stellar.anchor.MoreInfoUrlConstructor;
 import org.stellar.anchor.api.callback.CustomerIntegration;
 import org.stellar.anchor.api.callback.RateIntegration;
@@ -29,6 +32,7 @@ import org.stellar.anchor.platform.condition.OnAnySepsEnabled;
 import org.stellar.anchor.platform.config.*;
 import org.stellar.anchor.platform.service.SimpleInteractiveUrlConstructor;
 import org.stellar.anchor.platform.utils.FormBodySizeLimitFilter;
+import org.stellar.anchor.platform.utils.RequestBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.TransactionCreationRateLimiter;
 import org.stellar.anchor.sep1.Sep1Service;
 import org.stellar.anchor.sep10.Sep10Service;
@@ -99,6 +103,31 @@ public class SepBeans {
       SecretConfig secretConfig,
       ClientService clientService) {
     return new PropertySep45Config(stellarNetworkConfig, secretConfig, clientService);
+  }
+
+  @Bean
+  public FilterRegistrationBean<RequestBodySizeLimitFilter> sepRequestBodySizeLimitFilter(
+      SepServerConfig sepServerConfig) throws InvalidConfigException {
+    long maxRequestBodySize = sepServerConfig.getMaxRequestBodySize();
+    if (maxRequestBodySize <= 0) {
+      throw new InvalidConfigException(
+          "sep_server.max_request_body_size must be a positive number of bytes");
+    }
+    return RequestBodySizeLimitFilter.registration(maxRequestBodySize);
+  }
+
+  @Bean
+  public MultipartConfigElement sepMultipartConfigElement(SepServerConfig sepServerConfig)
+      throws InvalidConfigException {
+    long maxRequestBodySize = sepServerConfig.getMaxRequestBodySize();
+    if (maxRequestBodySize <= 0) {
+      throw new InvalidConfigException(
+          "sep_server.max_request_body_size must be a positive number of bytes");
+    }
+    MultipartConfigFactory factory = new MultipartConfigFactory();
+    factory.setMaxFileSize(DataSize.ofBytes(maxRequestBodySize));
+    factory.setMaxRequestSize(DataSize.ofBytes(maxRequestBodySize));
+    return factory.createMultipartConfig();
   }
 
   @Bean
