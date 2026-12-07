@@ -551,6 +551,12 @@ events:
   # Whether to enable event delivery. If false, the events will not be sent to the event publisher.
   enabled: false
 
+  # Event delivery is at-least-once. If the consumer loses its place in the queue (for example the
+  # Kafka commit of the event being handled fails), that one event is read and delivered again.
+  # A receiver tells a repeat by the event `id` and must not act on the same `id` twice.
+  # The Kafka consumer reads at most 50 records per poll, commits after each handled event, and
+  # allows 15 minutes between two polls.
+
   # The configuration of the event queue.
   queue:
     # The type of the queue.
@@ -778,3 +784,10 @@ rpc:
     outgoing_payment_sent: "Outgoing payment sent"
   ## Batch size limit
   batch_size_limit: 40
+  ## What to do with a payment that reaches the ledger at or after its firm quote's expiry
+  ## (SEP-6/24 withdrawals and SEP-31 transactions bound to a quote).
+  ## false: record the payment and put the transaction in the `error` status with a message that
+  ##        names the quote's expiry and the payment's ledger time. The business server continues
+  ##        it with `notify_transaction_recovery`.
+  ## true:  honor the payment at the quoted amounts, as before, and log a warning.
+  honor_late_quote_payments: false
