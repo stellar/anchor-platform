@@ -820,7 +820,7 @@ public class Sep31Service {
     String assetName = Context.get().getAsset().getId();
     String destAsset =
         (request.getDestinationAsset() == null) ? assetName : request.getDestinationAsset();
-    info("Requesting fee for request:", request);
+    info("Requesting fee for request:", Sep31RequestLogView.from(request));
     // request.getAmount() is always denominated in asset_code (the sell asset) per SEP-31,
     // regardless of paymentType -- so sell_amount is always what's fixed here. paymentType only
     // affects how the fee combines with it afterward, in updateTxAmountsWhenNoQuoteWasUsed.
@@ -839,7 +839,7 @@ public class Sep31Service {
     if (fee == null) {
       throw new SepValidationException("Fee is not present in /rate response");
     }
-    info("Fee for request:", Map.of("request", request, "fee", fee));
+    info("Fee for request:", Map.of("request", Sep31RequestLogView.from(request), "fee", fee));
     Context.get().setFee(fee);
   }
 
@@ -873,13 +873,17 @@ public class Sep31Service {
   void validateRequiredFields() throws BadRequestException, Sep31MissingFieldException {
     AssetInfo assetInfo = Context.get().getAsset();
     if (assetInfo == null) {
-      info("Missing asset information for request:", Context.get().getRequest());
+      info(
+          "Missing asset information for request:",
+          Sep31RequestLogView.from(Context.get().getRequest()));
       throw new BadRequestException("Missing asset information.");
     }
 
     AssetResponse fieldSpecs = this.infoResponse.getReceive().get(assetInfo.getCode());
     if (fieldSpecs == null) {
-      info("Asset has no fields definition for request:", Context.get().getRequest());
+      info(
+          "Asset has no fields definition for request:",
+          Sep31RequestLogView.from(Context.get().getRequest()));
       throw new BadRequestException(
           String.format("Asset [%s] has no fields definition", assetInfo.getCode()));
     }
@@ -888,7 +892,7 @@ public class Sep31Service {
     if (requestFields == null) {
       info(
           "'fields' field must have one 'transaction' field for request:",
-          Context.get().getRequest());
+          Sep31RequestLogView.from(Context.get().getRequest()));
       throw new BadRequestException("'fields' field must have one 'transaction' field");
     }
 
@@ -911,11 +915,11 @@ public class Sep31Service {
         }
       }
       if (!missingFields.isEmpty()) {
-        // Context.get().getRequest() may be null here (e.g. the PATCH flow never sets it), so a
-        // null-tolerant map is used instead of Map.of, which throws on a null value.
+        // Context.get().getRequest() may be null here (e.g. the PATCH flow never sets it): the view
+        // of a null request is empty.
         Map<String, Object> logDetail = new LinkedHashMap<>();
         logDetail.put("missingFields", missingFields.keySet());
-        logDetail.put("request", Context.get().getRequest());
+        logDetail.put("request", Sep31RequestLogView.from(Context.get().getRequest()));
         info("Missing required transaction fields for request:", logDetail);
         Sep31Info.Fields fields = new Sep31Info.Fields();
         fields.setTransaction(missingFields);
