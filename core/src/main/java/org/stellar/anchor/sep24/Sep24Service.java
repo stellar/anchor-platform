@@ -292,12 +292,11 @@ public class Sep24Service {
     String destinationAccount = depositRequest.get("account");
     String strAmount = depositRequest.get("amount");
 
-    String strClaimableSupported = depositRequest.get("claimable_balance_supported");
-    boolean claimableSupported = false;
-    if (strClaimableSupported != null) {
-      claimableSupported = Boolean.parseBoolean(strClaimableSupported.toLowerCase(Locale.ROOT));
-      debugF("claimable balance supported: {}", claimableSupported);
-    }
+    // No case conversion: it is quadratic for some client-supplied strings, and equalsIgnoreCase
+    // returns at once when the length is not 4.
+    boolean claimableSupported =
+        "true".equalsIgnoreCase(depositRequest.get("claimable_balance_supported"));
+    debugF("claimable balance supported: {}", claimableSupported);
 
     String lang = validateLanguage(languageConfig, depositRequest.get("lang"));
     debugF("language: {}", lang);

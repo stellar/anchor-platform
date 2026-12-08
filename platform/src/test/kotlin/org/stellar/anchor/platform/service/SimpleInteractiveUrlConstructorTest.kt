@@ -7,16 +7,21 @@ import java.util.stream.Stream
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.web.util.UriComponentsBuilder
+import org.stellar.anchor.LockAndMockStatic
+import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.asset.AssetInfo
 import org.stellar.anchor.api.callback.CustomerIntegration
 import org.stellar.anchor.api.callback.GetCustomerResponse
 import org.stellar.anchor.api.callback.PutCustomerRequest
 import org.stellar.anchor.api.callback.PutCustomerResponse
 import org.stellar.anchor.api.exception.SepNotAuthorizedException
+import org.stellar.anchor.api.exception.SepValidationException
 import org.stellar.anchor.api.exception.ServerErrorException
 import org.stellar.anchor.asset.AssetService
 import org.stellar.anchor.auth.JwtService
@@ -29,16 +34,33 @@ import org.stellar.anchor.client.DefaultClientService
 import org.stellar.anchor.config.SecretConfig
 import org.stellar.anchor.platform.callback.PlatformIntegrationHelperTest.Companion.TEST_HOME_DOMAIN
 import org.stellar.anchor.platform.config.PropertySep24Config
+import org.stellar.anchor.platform.controller.sep.CapturingLogger
 import org.stellar.anchor.platform.data.JdbcSep24Transaction
 import org.stellar.anchor.platform.service.SimpleInteractiveUrlConstructor.FORWARD_KYC_CUSTOMER_TYPE
 import org.stellar.anchor.platform.utils.setupMock
 import org.stellar.anchor.sep31.Sep31CustomerIdOwnerStore
 import org.stellar.anchor.util.GsonUtils
+import org.stellar.anchor.util.Log
 
 @Suppress("UNCHECKED_CAST")
+@ExtendWith(LockAndMockTest::class)
 class SimpleInteractiveUrlConstructorTest {
   companion object {
     private val gson = GsonUtils.getInstance()
+
+    @JvmStatic
+    fun sep9Keys(): List<String> =
+      org.stellar.anchor.sep9.Sep9Fields.SEP_9_FIELDS.filter {
+        it !in
+          listOf(
+            "photo_id_front",
+            "photo_id_back",
+            "notary_approval_of_photo_id",
+            "photo_proof_residence",
+            "family_name",
+            "given_name",
+          ) && !it.startsWith("organization.")
+      }
 
     @JvmStatic
     private fun constructorTestValues() =
@@ -139,6 +161,266 @@ class SimpleInteractiveUrlConstructorTest {
       jwtService,
       customerIdOwnerStore,
     )
+
+  // HackerOne #4268606 (ANCHOR-1635): the SEP-9 values are written again as the PUT /customer
+  // body, and Gson escapes each control character as six characters.
+  private fun forwardingEnabled(): CapturingForwarder {
+    sep24Config.kycFieldsForwarding.isEnabled = true
+    every { webAuthJwt.account } returns "test_account"
+    every { webAuthJwt.ownerMemo } returns "123"
+    every { webAuthJwt.ownerKey } returns "test_account"
+    val captured = slot<PutCustomerRequest>()
+    every { customerIntegration.putCustomer(capture(captured)) } returns
+      PutCustomerResponse.builder().id("forwarded-customer-id").build()
+    every { customerIntegration.getCustomer(any()) } returns null
+    every { customerIdOwnerStore.isClaimed(any()) } returns true
+    every { customerIdOwnerStore.verifyOrClaim(any(), any(), any()) } returns true
+    return CapturingForwarder(captured)
+  }
+
+  private class CapturingForwarder(val captured: CapturingSlot<PutCustomerRequest>)
+
+  private fun assertNoCallback() {
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIntegration.putCustomer(any()) }
+  }
+
+  private fun depositRequest(vararg extra: Pair<String, String>) =
+    HashMap<String, String>().apply {
+      put("asset_code", "USDC")
+      put("account", "test_account")
+      put("amount", "100")
+      putAll(extra)
+    }
+
+  private fun withdrawRequest(vararg extra: Pair<String, String>) =
+    HashMap<String, String>().apply {
+      put("asset_code", "USDC")
+      put("account", "test_account")
+      putAll(extra)
+    }
+
+  @Test
+  fun `a 1 MiB SEP-9 value is refused before any callback, on the deposit and the withdraw shape`() {
+    forwardingEnabled()
+    val bean = java.lang.management.ManagementFactory.getThreadMXBean()
+    val sun = bean as? com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+      sun != null && sun.isThreadAllocatedMemorySupported
+    )
+    val value = "\u0001".repeat(1_048_576)
+
+    for (shape in
+      listOf(depositRequest("first_name" to value), withdrawRequest("first_name" to value))) {
+      val before = sun!!.getThreadAllocatedBytes(Thread.currentThread().id)
+      val ex =
+        assertThrows<SepValidationException> {
+          newConstructor().construct(txn, shape, testAsset, webAuthJwt)
+        }
+      val after = sun.getThreadAllocatedBytes(Thread.currentThread().id)
+      assertEquals("first_name exceeds 1024 characters", ex.message)
+      assertTrue(after - before < 1_048_576, "allocated ${after - before} bytes")
+    }
+    assertNoCallback()
+  }
+
+  @Test
+  fun `a SEP-9 value of exactly 1024 characters is forwarded unchanged`() {
+    val forwarder = forwardingEnabled()
+    val value = "a".repeat(1024)
+
+    newConstructor().construct(txn, depositRequest("first_name" to value), testAsset, webAuthJwt)
+
+    assertEquals(value, forwarder.captured.captured.firstName)
+  }
+
+  @Test
+  fun `a SEP-9 value of 1025 characters is refused and never forwarded`() {
+    forwardingEnabled()
+
+    assertThrows<SepValidationException> {
+      newConstructor()
+        .construct(txn, depositRequest("first_name" to "a".repeat(1025)), testAsset, webAuthJwt)
+    }
+
+    assertNoCallback()
+  }
+
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.MethodSource("sep9Keys")
+  fun `every SEP-9 key forwarded as a String is refused at 1025 characters and named in the message`(
+    key: String
+  ) {
+    forwardingEnabled()
+
+    val ex =
+      assertThrows<SepValidationException> {
+        newConstructor()
+          .construct(txn, depositRequest(key to "a".repeat(1025)), testAsset, webAuthJwt)
+      }
+
+    assertEquals("$key exceeds 1024 characters", ex.message)
+    assertNoCallback()
+  }
+
+  @Test
+  fun `an oversized value under a key that is not SEP-9 is neither refused nor forwarded`() {
+    val forwarder = forwardingEnabled()
+
+    newConstructor()
+      .construct(
+        txn,
+        depositRequest("zz_note" to "\u0001".repeat(1_048_576), "first_name" to "John"),
+        testAsset,
+        webAuthJwt,
+      )
+
+    val expected =
+      PutCustomerRequest.builder()
+        .type(FORWARD_KYC_CUSTOMER_TYPE)
+        .account("test_account")
+        .memo("123")
+        .memoType("id")
+        .firstName("John")
+        .build()
+    assertEquals(expected, forwarder.captured.captured)
+    verify(exactly = 1) { customerIntegration.putCustomer(any()) }
+  }
+
+  @Test
+  fun `with forwarding disabled an oversized SEP-9 value is neither refused nor sent`() {
+    sep24Config.kycFieldsForwarding.isEnabled = false
+
+    newConstructor()
+      .construct(
+        txn,
+        depositRequest("first_name" to "\u0001".repeat(1_048_576)),
+        testAsset,
+        webAuthJwt,
+      )
+
+    assertNoCallback()
+  }
+
+  @Test
+  fun `the forwarded request equals the one built through a JSON string for every String SEP-9 key`() {
+    val forwarder = forwardingEnabled()
+    // the SEP-9 keys that are byte[] on PutCustomerRequest are not Strings in a SEP-24 request
+    val binary =
+      setOf(
+        "photo_id_front",
+        "photo_id_back",
+        "notary_approval_of_photo_id",
+        "photo_proof_residence",
+      )
+    val values = linkedMapOf<String, String>()
+    org.stellar.anchor.sep9.Sep9Fields.SEP_9_FIELDS.filter { it !in binary }
+      .forEachIndexed { i, key -> values[key] = "v$i-" + "x".repeat(i) + "é\"<&" }
+
+    newConstructor()
+      .construct(txn, depositRequest(*values.toList().toTypedArray()), testAsset, webAuthJwt)
+
+    val expected = gson.fromJson(gson.toJson(values), PutCustomerRequest::class.java)
+    expected.type = FORWARD_KYC_CUSTOMER_TYPE
+    expected.account = "test_account"
+    expected.memo = "123"
+    expected.memoType = "id"
+    assertEquals(expected, forwarder.captured.captured)
+    // spot checks that the comparison is not vacuous
+    assertEquals(values["first_name"], forwarder.captured.captured.firstName)
+    assertEquals(values["bank_account_number"], forwarder.captured.captured.bankAccountNumber)
+  }
+
+  @Test
+  fun `the forwarded request of a caller without an owner memo carries no memo`() {
+    val forwarder = forwardingEnabled()
+    every { webAuthJwt.ownerMemo } returns null
+
+    newConstructor()
+      .construct(
+        txn,
+        depositRequest("first_name" to "John", "email_address" to "j@example.com"),
+        testAsset,
+        webAuthJwt,
+      )
+
+    val expected =
+      PutCustomerRequest.builder()
+        .type(FORWARD_KYC_CUSTOMER_TYPE)
+        .account("test_account")
+        .firstName("John")
+        .emailAddress("j@example.com")
+        .build()
+    assertEquals(expected, forwarder.captured.captured)
+  }
+
+  @Test
+  fun `a 100 KiB base64 photo is forwarded unchanged and is not refused`() {
+    val forwarder = forwardingEnabled()
+    val photo = ByteArray(100 * 1024) { (it % 251).toByte() }
+    val base64 = java.util.Base64.getEncoder().encodeToString(photo)
+    assertTrue(base64.length > 1024)
+
+    newConstructor()
+      .construct(
+        txn,
+        depositRequest("first_name" to "John", "photo_id_front" to base64),
+        testAsset,
+        webAuthJwt,
+      )
+
+    assertTrue(photo.contentEquals(forwarder.captured.captured.photoIdFront))
+    assertEquals("John", forwarder.captured.captured.firstName)
+  }
+
+  @Test
+  fun `an oversized value under a SEP-9 key that is not forwarded is not refused and is not copied through a JSON string`() {
+    val forwarder = forwardingEnabled()
+    val bean = java.lang.management.ManagementFactory.getThreadMXBean()
+    val sun = bean as? com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+      sun != null && sun.isThreadAllocatedMemorySupported
+    )
+    // These keys are not bounded (PutCustomerRequest has no field for them), so only the copy keeps
+    // them cheap: through a JSON string, 1 MiB of 0x01 costs about 25 MiB.
+    val request =
+      depositRequest(
+        "organization.name" to "\u0001".repeat(1_048_576),
+        "first_name" to "John",
+      )
+    // warm up so class loading and lazy initialisation do not count
+    newConstructor().construct(txn, request, testAsset, webAuthJwt)
+
+    val before = sun!!.getThreadAllocatedBytes(Thread.currentThread().id)
+    newConstructor().construct(txn, request, testAsset, webAuthJwt)
+    val after = sun.getThreadAllocatedBytes(Thread.currentThread().id)
+
+    assertEquals("John", forwarder.captured.captured.firstName)
+    assertTrue(after - before < 1_048_576, "allocated ${after - before} bytes")
+  }
+
+  // ANCHOR-1540 (HackerOne #4207658 follow-up): the token data is built from the SEP-24 request
+  // body, which Sep24Controller no longer logs; this line must not write its values either.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test the token data DEBUG line omits request values and keeps the key names`() {
+    val logger = CapturingLogger()
+    every { Log.getLogger() } returns logger
+    request["customer_id"] = "cust-4207658"
+    request["amount"] = "100.4207"
+
+    newConstructor().construct(txn, request, testAsset, webAuthJwt)
+
+    val attaching = logger.debugLines.filter { it.startsWith("Attaching data to the token") }
+    assertEquals(1, attaching.size)
+    val allLogged = logger.debugLines.joinToString("\n")
+    assertFalse(allLogged.contains("cust-4207658"))
+    assertFalse(allLogged.contains("100.4207"))
+    assertFalse(allLogged.contains("john_doe@stellar.org"))
+    // the names of the attached fields stay visible
+    assertTrue(attaching.single().contains("customer_id"))
+    assertTrue(attaching.single().contains("amount"))
+  }
 
   @Test
   fun `data client_domain is absent when the transaction has no verified client_domain even if the request carries one`() {
