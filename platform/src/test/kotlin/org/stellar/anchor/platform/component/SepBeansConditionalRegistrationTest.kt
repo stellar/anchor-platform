@@ -132,6 +132,7 @@ class SepBeansConditionalRegistrationTest {
             maxRequestBodySize = 1048576
             maxJsonNodes = 5000
             maxJsonDepth = 32
+            maxFormBodySize = 16384
           }
         },
       )

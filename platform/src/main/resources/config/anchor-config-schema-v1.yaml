@@ -69,6 +69,7 @@ platform_api.auth.type:
 platform_api.base_url:
 platform_server.context_path:
 platform_server.management_server_port:
+platform_server.max_form_body_size:
 platform_server.max_json_depth:
 platform_server.max_json_nodes:
 platform_server.max_patch_records:
@@ -80,6 +81,7 @@ rate_limit.window_seconds:
 rpc.batch_size_limit:
 rpc.custom_messages.incoming_payment_received:
 rpc.custom_messages.outgoing_payment_sent:
+rpc.honor_late_quote_payments:
 rpc.max_json_nodes:
 sentry.debug:
 sentry.dsn:
@@ -132,6 +134,7 @@ sep6.more_info_url.jwt_expiration:
 sep6.more_info_url.txn_fields:
 sep_server.context_path:
 sep_server.management_server_port:
+sep_server.max_form_body_size:
 sep_server.max_json_depth:
 sep_server.max_json_nodes:
 sep_server.max_request_body_size:
