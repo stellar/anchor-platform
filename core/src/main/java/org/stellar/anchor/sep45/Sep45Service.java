@@ -34,6 +34,14 @@ public class Sep45Service {
   private static final String WEB_AUTH_VERIFY_FN = "web_auth_verify";
   private static final String KEY_ACCOUNT = "account";
   private static final String KEY_HOME_DOMAIN = "home_domain";
+
+  /**
+   * The longest client-supplied home domain that is looked at: a 253-character host (the longest
+   * the matcher accepts), "https://" and ":port" come to 267. Case conversion is quadratic for some
+   * strings, so a longer value is refused before it is converted.
+   */
+  private static final int MAX_HOME_DOMAIN_LENGTH = 300;
+
   private static final String KEY_CLIENT_DOMAIN = "client_domain";
   private static final String KEY_CLIENT_DOMAIN_ACCOUNT = "client_domain_account";
   private static final String KEY_WEB_AUTH_DOMAIN = "web_auth_domain";
@@ -440,7 +448,7 @@ public class Sep45Service {
    *     configured wildcard
    */
   private boolean isHomeDomainAllowed(String homeDomain) {
-    if (homeDomain == null) {
+    if (homeDomain == null || homeDomain.length() > MAX_HOME_DOMAIN_LENGTH) {
       return false;
     }
     String normalized = normalizeHomeDomain(homeDomain);
