@@ -1276,6 +1276,19 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
     assertEquals("missing 'asset_code'", errorMessage(ex))
   }
 
+  // HackerOne #4268606 (ANCHOR-1635): the SEP-9 values are forwarded to PUT /customer, and a long
+  // one costs far more heap there than it does in the request.
+  @Test
+  fun `test sep24 deposit and withdraw refuse a SEP-9 value of 1025 characters`() {
+    val request = validInteractiveRequest + ("first_name" to "a".repeat(1025))
+
+    val deposit = assertThrows<SepValidationException> { sep24Client.deposit(request) }
+    val withdraw = assertThrows<SepValidationException> { sep24Client.withdraw(request) }
+
+    assertEquals("first_name exceeds 1024 characters", errorMessage(deposit))
+    assertEquals("first_name exceeds 1024 characters", errorMessage(withdraw))
+  }
+
   @Test
   fun `test sep24 deposit rejects an invalid account`() {
     val ex =
