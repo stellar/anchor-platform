@@ -451,6 +451,7 @@ class Sep31ServiceTest {
   fun `test updateFee does not log client IP or bank fields`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     Context.reset()
@@ -490,6 +491,7 @@ class Sep31ServiceTest {
   private fun updateFeeLines(): List<String> {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
     Context.reset()
     Context.get().request = request
@@ -2824,6 +2826,7 @@ class Sep31ServiceTest {
   fun `test validate required fields`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     Context.reset()
@@ -2898,6 +2901,7 @@ class Sep31ServiceTest {
   fun `test validate required fields logs a bounded view of the request on each failure`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
     val reporterValue = controlChars(1_047_000)
     assertEquals(1_047_000, reporterValue.length)
@@ -2945,6 +2949,7 @@ class Sep31ServiceTest {
   fun `test validate required fields logs an empty view when the context has no request`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     Context.reset()
