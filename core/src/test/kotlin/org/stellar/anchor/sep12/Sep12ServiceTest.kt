@@ -63,6 +63,22 @@ class Sep12ServiceTest {
     private const val CLIENT_DOMAIN = "demo-wallet.stellar.org"
     private const val TEST_HOST_URL = "http://localhost:8080"
     private const val TEST_TRANSACTION_ID = "9a0a0f9c-3b1c-4f1e-8d3a-2b6f4f0e7c11"
+    /** Every String field of the SEP-12 PUT request and its superclass, with its wire name. */
+    @JvmStatic
+    fun stringFieldNames(): List<org.junit.jupiter.params.provider.Arguments> =
+      listOf(Sep12PutCustomerRequest::class.java, Sep12CustomerRequestBase::class.java)
+        .flatMap { it.declaredFields.toList() }
+        .filter {
+          it.type == String::class.java && !java.lang.reflect.Modifier.isStatic(it.modifiers)
+        }
+        .map {
+          org.junit.jupiter.params.provider.Arguments.of(
+            it,
+            it.getAnnotation(com.google.gson.annotations.SerializedName::class.java)?.value
+              ?: it.name,
+          )
+        }
+
     private const val wantedSep12GetCustomerResponse =
       """
 {
@@ -2685,6 +2701,94 @@ class Sep12ServiceTest {
     verify(exactly = 1) { customerIntegration.deleteCustomer(any()) }
     val wantDeleteCustomerId = "customer-id"
     assertEquals(wantDeleteCustomerId, deleteCustomerIdSlot.captured)
+  }
+
+  // HackerOne #4268606 (ANCHOR-1635): a String value is written again as the PUT /customer body,
+  // and Gson escapes each control character as six characters.
+  private fun putWithoutCallbackSideEffectsPossible(request: Sep12PutCustomerRequest) {
+    every { customerIdOwnerStore.isClaimed(any()) } returns true
+    sep12Service.putCustomer(createJwtToken(TEST_ACCOUNT), request)
+  }
+
+  private fun assertNothingWasCalled() {
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIntegration.putCustomer(any()) }
+    verify(exactly = 0) { eventSession.publish(any()) }
+    verify(exactly = 0) { customerIdOwnerStore.isClaimed(any()) }
+    verify(exactly = 0) { customerIdOwnerStore.verifyOrClaim(any(), any(), any()) }
+  }
+
+  @Test
+  fun `test put refuses a 1 MiB first_name of control characters before any callback, store or event`() {
+    val bean = java.lang.management.ManagementFactory.getThreadMXBean()
+    val sun = bean as? com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+      sun != null && sun.isThreadAllocatedMemorySupported
+    )
+    val request = Sep12PutCustomerRequest.builder().firstName("\u0001".repeat(1_048_576)).build()
+
+    val before = sun!!.getThreadAllocatedBytes(Thread.currentThread().id)
+    val ex = assertThrows<SepValidationException> { putWithoutCallbackSideEffectsPossible(request) }
+    val after = sun.getThreadAllocatedBytes(Thread.currentThread().id)
+
+    assertEquals("first_name exceeds 1024 characters", ex.message)
+    assertTrue(after - before < 1_048_576, "allocated ${after - before} bytes")
+    assertNothingWasCalled()
+  }
+
+  @Test
+  fun `test put forwards a first_name of exactly 1024 characters unchanged`() {
+    val forwarded = slot<PutCustomerRequest>()
+    every { customerIntegration.putCustomer(capture(forwarded)) } returns
+      PutCustomerResponse.builder().id("customer-id").build()
+    val value = "a".repeat(1024)
+
+    putWithoutCallbackSideEffectsPossible(
+      Sep12PutCustomerRequest.builder().firstName(value).build()
+    )
+
+    assertEquals(value, forwarded.captured.firstName)
+  }
+
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.MethodSource("stringFieldNames")
+  fun `test put refuses a 1025-character value in every String field and accepts 1024`(
+    field: java.lang.reflect.Field,
+    name: String,
+  ) {
+    field.isAccessible = true
+    val accepted =
+      Sep12PutCustomerRequest.builder().build().also { field.set(it, "a".repeat(1024)) }
+    every { customerIntegration.putCustomer(any()) } returns
+      PutCustomerResponse.builder().id("customer-id").build()
+    // 1024 characters is within the limit. Other validation may still refuse the value (an `id`
+    // or a date of that length is not valid), but never with the limit message.
+    try {
+      putWithoutCallbackSideEffectsPossible(accepted)
+    } catch (e: SepException) {
+      assertFalse(e.message!!.contains("exceeds 1024 characters"), e.message)
+    }
+    clearMocks(customerIntegration, eventSession, customerIdOwnerStore, answers = false)
+
+    val refused = Sep12PutCustomerRequest.builder().build().also { field.set(it, "a".repeat(1025)) }
+    val ex = assertThrows<SepValidationException> { putWithoutCallbackSideEffectsPossible(refused) }
+    assertEquals("$name exceeds 1024 characters", ex.message)
+    verify(exactly = 0) { customerIntegration.putCustomer(any()) }
+  }
+
+  @Test
+  fun `test put forwards a 100 KiB photo unchanged`() {
+    val forwarded = slot<PutCustomerRequest>()
+    every { customerIntegration.putCustomer(capture(forwarded)) } returns
+      PutCustomerResponse.builder().id("customer-id").build()
+    val photo = ByteArray(100 * 1024) { (it % 251).toByte() }
+    val request = Sep12PutCustomerRequest.builder().firstName("John").build()
+    request.photoIdFront = photo
+
+    putWithoutCallbackSideEffectsPossible(request)
+
+    assertTrue(photo.contentEquals(forwarded.captured.photoIdFront))
+    assertEquals("John", forwarded.captured.firstName)
   }
 
   private fun createJwtToken(subject: String, clientName: String? = null): WebAuthJwt {
