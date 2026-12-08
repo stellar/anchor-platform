@@ -2135,27 +2135,34 @@ class Sep12ServiceTest {
   fun `test a 10 MB hash memo is refused without being decoded`() {
     val memo = "A".repeat(10_000_000)
     val jwtToken = createJwtToken(TEST_ACCOUNT)
+    // PUT is refused earlier, by Sep9ValueLimits (1,024 characters for any string field), with its
+    // own message; DELETE and GET reach the memo checks of this service.
     val refusals =
-      listOf<() -> Unit>(
-        { sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, memo, "hash") },
-        {
-          sep12Service.getCustomer(
-            jwtToken,
-            Sep12GetCustomerRequest.builder().memo(memo).memoType("hash").build(),
-          )
-        },
-        {
-          sep12Service.putCustomer(
-            jwtToken,
-            Sep12PutCustomerRequest.builder().memo(memo).memoType("hash").build(),
-          )
-        },
+      listOf<Pair<String, () -> Unit>>(
+        "Invalid 'memo' for 'memo_type'" to
+          {
+            sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, memo, "hash")
+          },
+        "Invalid 'memo' for 'memo_type'" to
+          {
+            sep12Service.getCustomer(
+              jwtToken,
+              Sep12GetCustomerRequest.builder().memo(memo).memoType("hash").build(),
+            )
+          },
+        "memo exceeds 1024 characters" to
+          {
+            sep12Service.putCustomer(
+              jwtToken,
+              Sep12PutCustomerRequest.builder().memo(memo).memoType("hash").build(),
+            )
+          },
       )
 
-    refusals.forEach { refuse ->
+    refusals.forEach { (message, refuse) ->
       val refused = {
         val ex = assertThrows<SepValidationException> { refuse() }
-        assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+        assertEquals(message, ex.message)
       }
       refused() // warm up class loading
       val allocated = allocatedBytes { refused() }
@@ -2205,11 +2212,21 @@ class Sep12ServiceTest {
   fun `test put refuses a 1 MB type before any callback call`() {
     val request = Sep12PutCustomerRequest.builder().type("\u0001".repeat(1_000_000)).build()
 
+    // Sep9ValueLimits refuses it first (1,024 characters); either way it is a 400 and no call
+    assertThrows<SepValidationException> {
+      sep12Service.putCustomer(createJwtToken(TEST_ACCOUNT), request)
+    }
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIntegration.putCustomer(any()) }
+
+    // between 65 and 1,024 characters the ceiling of this service applies
     val ex =
       assertThrows<SepValidationException> {
-        sep12Service.putCustomer(createJwtToken(TEST_ACCOUNT), request)
+        sep12Service.putCustomer(
+          createJwtToken(TEST_ACCOUNT),
+          Sep12PutCustomerRequest.builder().type("t".repeat(65)).build(),
+        )
       }
-
     assertEquals("Invalid 'type'", ex.message)
     verify(exactly = 0) { customerIntegration.getCustomer(any()) }
     verify(exactly = 0) { customerIntegration.putCustomer(any()) }
@@ -2294,11 +2311,12 @@ class Sep12ServiceTest {
         )
       }
     assertEquals("Invalid 'memo_type'", ex.message)
+    // PUT: values over 1,024 characters are refused earlier by Sep9ValueLimits
     ex =
       assertThrows<SepValidationException> {
         sep12Service.putCustomer(
           jwtToken,
-          Sep12PutCustomerRequest.builder().memo("12345").memoType(memoType).build(),
+          Sep12PutCustomerRequest.builder().memo("12345").memoType("x".repeat(1_000)).build(),
         )
       }
     assertEquals("Invalid 'memo_type'", ex.message)
