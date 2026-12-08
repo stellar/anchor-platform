@@ -1,7 +1,10 @@
 package org.stellar.anchor.sep45
 
 import io.mockk.*
+import java.lang.management.ManagementFactory
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -9,7 +12,10 @@ import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.exception.BadRequestException
 import org.stellar.anchor.api.exception.InternalServerErrorException
+import org.stellar.anchor.api.exception.SepException
 import org.stellar.anchor.api.exception.SepNotAuthorizedException
+import org.stellar.anchor.api.exception.SepValidationException
+import org.stellar.anchor.api.exception.rpc.InvalidRequestException
 import org.stellar.anchor.api.sep.sep45.ChallengeRequest
 import org.stellar.anchor.api.sep.sep45.ValidationRequest
 import org.stellar.anchor.auth.JwtService
@@ -22,6 +28,7 @@ import org.stellar.anchor.config.Sep45Config
 import org.stellar.anchor.config.StellarNetworkConfig
 import org.stellar.anchor.ledger.StellarRpc
 import org.stellar.anchor.util.ClientDomainHelper
+import org.stellar.anchor.util.ClientDomainTomlFixtures
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.sdk.Address
 import org.stellar.sdk.Asset
@@ -29,6 +36,7 @@ import org.stellar.sdk.Auth
 import org.stellar.sdk.KeyPair
 import org.stellar.sdk.Network
 import org.stellar.sdk.SorobanServer
+import org.stellar.sdk.Transaction
 import org.stellar.sdk.operations.InvokeHostFunctionOperation
 import org.stellar.sdk.responses.sorobanrpc.GetLatestLedgerResponse
 import org.stellar.sdk.responses.sorobanrpc.GetNetworkResponse
@@ -96,7 +104,7 @@ class Sep45ServiceTest {
     every { sep45Config.jwtTimeout } returns 300
     every { sep45Config.webAuthContractId } returns TEST_CONTRACT_ID
 
-    every { nonceManager.create(300) } returns nonce
+    every { nonceManager.createWithId(any(), 300) } returns nonce
     every { nonceManager.verifyAndUse(any()) } returns true
     every { nonce.id } returns "nonce-id"
     every { stellarNetworkConfig.stellarNetworkPassphrase } returns passphrase
@@ -405,7 +413,7 @@ class Sep45ServiceTest {
       }
     }
 
-    verify(exactly = 0) { nonceManager.create(any()) }
+    verify(exactly = 0) { nonceManager.createWithId(any(), any()) }
     verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
   }
 
@@ -487,7 +495,7 @@ class Sep45ServiceTest {
       assertEquals("Invalid home domain", ex.message, "message for: $it")
     }
 
-    verify(exactly = 0) { nonceManager.create(any()) }
+    verify(exactly = 0) { nonceManager.createWithId(any(), any()) }
     verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
   }
 
@@ -529,9 +537,150 @@ class Sep45ServiceTest {
       assertEquals("Invalid home domain", validateEx.message, "validate message for: $it")
     }
 
+    verify(exactly = 0) { nonceManager.createWithId(any(), any()) }
+    verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
+    verify(exactly = 0) { jwtService.encode<Sep45Jwt>(any()) }
+  }
+
+  private val threadMx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+
+  /** A `validate` request with one entry only, so the whole 50,000-character cap is the value. */
+  private fun singleEntryRequestWithHomeDomain(homeDomain: String): ValidationRequest {
+    val entries =
+      SorobanAuthorizationEntries.fromXdrBase64(
+          authEntriesWithHomeDomain(homeDomain).authorizationEntries
+        )
+        .sorobanAuthorizationEntries
+    return ValidationRequest.builder()
+      .authorizationEntries(SorobanAuthorizationEntries(arrayOf(entries[0])).toXdrBase64())
+      .build()
+  }
+
+  @Test
+  fun `test getChallenge refuses a long home_domain of sigmas without spending CPU`() {
+    assumeTrue(threadMx.isCurrentThreadCpuTimeSupported)
+    val value = "\u03A3".repeat(40_000)
+    assertEquals(40_000, value.length)
+    // warm-up: class loading and the first call of every path
+    assertThrows(BadRequestException::class.java) {
+      sep45Service.getChallenge(challengeRequestFor("evil.example"))
+    }
+
+    val before = threadMx.currentThreadCpuTime
+    val ex =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.getChallenge(challengeRequestFor(value))
+      }
+    val cpuMs = (threadMx.currentThreadCpuTime - before) / 1_000_000
+
+    assertEquals("Invalid home domain", ex.message)
+    assertTrue(cpuMs < 1_000, "40,000 sigmas cost $cpuMs ms of CPU (12,000 ms before the fix)")
+    verify(exactly = 0) { nonceManager.create(any()) }
+  }
+
+  @Test
+  fun `test getChallenge does not allocate for a long home_domain of dotted capital i`() {
+    assumeTrue(threadMx.isThreadAllocatedMemorySupported && threadMx.isThreadAllocatedMemoryEnabled)
+    val value = "\u0130".repeat(100_000)
+    assertEquals(100_000, value.length)
+    assertThrows(BadRequestException::class.java) {
+      sep45Service.getChallenge(challengeRequestFor("evil.example"))
+    }
+
+    val threadId = Thread.currentThread().id
+    val before = threadMx.getThreadAllocatedBytes(threadId)
+    val ex =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.getChallenge(challengeRequestFor(value))
+      }
+    val allocated = threadMx.getThreadAllocatedBytes(threadId) - before
+
+    assertEquals("Invalid home domain", ex.message)
+    assertTrue(
+      allocated < 1024 * 1024,
+      "100,000 dotted capital I allocated ${allocated / (1024 * 1024)} MiB (28,616 MiB before the fix)",
+    )
+  }
+
+  @Test
+  fun `test validate refuses a home_domain of sigmas at the authorization_entries cap without spending CPU`() {
+    assumeTrue(threadMx.isCurrentThreadCpuTimeSupported)
+    val request = singleEntryRequestWithHomeDomain("\u03A3".repeat(18_300))
+    val size = request.authorizationEntries.length
+    assertTrue(size in 49_000..50_000, "request size $size is not just below the 50,000 cap")
+    // warm-up: class loading and the first call of every path
+    assertThrows(BadRequestException::class.java) {
+      sep45Service.validate(singleEntryRequestWithHomeDomain("evil.example"))
+    }
+
+    val before = threadMx.currentThreadCpuTime
+    val ex = assertThrows(BadRequestException::class.java) { sep45Service.validate(request) }
+    val cpuMs = (threadMx.currentThreadCpuTime - before) / 1_000_000
+
+    assertEquals("Invalid home domain", ex.message)
+    assertTrue(
+      cpuMs < 500,
+      "18,300 sigmas in validate cost $cpuMs ms of CPU (about 2,800 ms before the fix)"
+    )
+    verify(exactly = 0) { jwtService.encode<Sep45Jwt>(any()) }
+  }
+
+  @Test
+  fun `test getChallenge and validate refuse a wildcard match of 301 characters and accept 300`() {
+    // The old code accepted both values: the matcher measures only the host before the last colon.
+    every { sep45Config.homeDomains } returns listOf("*:*")
+    val host = listOf(60, 60, 60, 60).joinToString(".") { "a".repeat(it) }
+    val atLimit = "$host:" + "9".repeat(56)
+    val overLimit = "$host:" + "9".repeat(57)
+    assertEquals(300, atLimit.length)
+    assertEquals(301, overLimit.length)
+    val jwt = captureEncodedJwt()
+
+    assertNotNull(sep45Service.getChallenge(challengeRequestFor(atLimit)).authorizationEntries)
+    sep45Service.validate(authEntriesWithHomeDomain(atLimit))
+    assertEquals(atLimit, jwt.captured.homeDomain)
+
+    clearMocks(nonceManager, stellarRpc, jwtService, answers = false, recordedCalls = true)
+    val challengeEx =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.getChallenge(challengeRequestFor(overLimit))
+      }
+    assertEquals("Invalid home domain", challengeEx.message)
+    val validateEx =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.validate(authEntriesWithHomeDomain(overLimit))
+      }
+    assertEquals("Invalid home domain", validateEx.message)
+
     verify(exactly = 0) { nonceManager.create(any()) }
     verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
     verify(exactly = 0) { jwtService.encode<Sep45Jwt>(any()) }
+  }
+
+  @Test
+  fun `test a configured home domain of exactly 300 characters is matched and one of 301 is not`() {
+    val atLimit = "a".repeat(300)
+    val overLimit = "a".repeat(301)
+    assertEquals(300, atLimit.length)
+    assertEquals(301, overLimit.length)
+    val jwt = captureEncodedJwt()
+
+    every { sep45Config.homeDomains } returns listOf(atLimit)
+    assertNotNull(sep45Service.getChallenge(challengeRequestFor(atLimit)).authorizationEntries)
+    sep45Service.validate(authEntriesWithHomeDomain(atLimit))
+    assertEquals(atLimit, jwt.captured.homeDomain)
+
+    every { sep45Config.homeDomains } returns listOf(overLimit)
+    val challengeEx =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.getChallenge(challengeRequestFor(overLimit))
+      }
+    assertEquals("Invalid home domain", challengeEx.message)
+    val validateEx =
+      assertThrows(BadRequestException::class.java) {
+        sep45Service.validate(authEntriesWithHomeDomain(overLimit))
+      }
+    assertEquals("Invalid home domain", validateEx.message)
   }
 
   private val rejectedHomeDomains =
@@ -746,4 +895,280 @@ class Sep45ServiceTest {
       }    
         """
       .trimIndent()
+
+  private val validAuthEntries =
+    ValidationRequest.builder()
+      .authorizationEntries(
+        "AAAAAgAAAAEAAAABMXx6BpvcLPv+Ys0+pKSVYuT5yS/rba13ZMWowRmb+pxF2uWzaxsY/AAIcHUAAAAQAAAAAQAAAAEAAAARAAAAAQAAAAIAAAAPAAAACnB1YmxpY19rZXkAAAAAAA0AAAAg0rDjCmCu2tWgC4nvNxeBkA6AXR61vOlF9kmFcoEQPlUAAAAPAAAACXNpZ25hdHVyZQAAAAAAAA0AAABAo074x7qA8Iqyn/P1Ewffdh7zMeBtIHvcMhTaUyIBzPEyTx67xLr9pO2AToTSh/VHFki+g3lfEz8eZsh0w0b0BQAAAAAAAAAB9rB6Ki9HordR0vv2WusMZEtYjSf5gJC5lIzUxSZAimgAAAAPd2ViX2F1dGhfdmVyaWZ5AAAAAAEAAAARAAAAAQAAAAUAAAAPAAAAB2FjY291bnQAAAAADgAAADhDQVlYWTZRR1RQT0NaNjc2TUxHVDVKRkVTVlJPSjZPSkY3VlczTExYTVRDMlJRSVpUUDVKWU5FTAAAAA8AAAALaG9tZV9kb21haW4AAAAADgAAABVodHRwOi8vbG9jYWxob3N0OjgwODAAAAAAAAAPAAAABW5vbmNlAAAAAAAADgAAACRkOTQ2YTFiOS01MzExLTQxMDgtYmQ1MC1hM2YxZjQ4YWY4ZDYAAAAPAAAAD3dlYl9hdXRoX2RvbWFpbgAAAAAOAAAADmxvY2FsaG9zdDo4MDgwAAAAAAAPAAAAF3dlYl9hdXRoX2RvbWFpbl9hY2NvdW50AAAAAA4AAAA4R0NITEhEQk9LRzJKV01KUUJUTFNMNVhHNk5PN0VTWEkyVEFRS1pYQ1hXWEI1V0kyWDZXMjMzUFIAAAAAAAAAAQAAAAAAAAAAjrOMLlG0mzEwDNcl9ubzXfJK6NTBBWbiva4e2Rq/ra0rVNLbc72XYAAIcHUAAAAQAAAAAQAAAAEAAAARAAAAAQAAAAIAAAAPAAAACnB1YmxpY19rZXkAAAAAAA0AAAAgjrOMLlG0mzEwDNcl9ubzXfJK6NTBBWbiva4e2Rq/ra0AAAAPAAAACXNpZ25hdHVyZQAAAAAAAA0AAABAw4WS+M2bdw9HoLBOiFT9DjqU02Z8gm13Mk0/sBS2AIdC7AbxmoWtS/o1A6feb/hNixTaSBArU0SZKx/l3p5TBAAAAAAAAAAB9rB6Ki9HordR0vv2WusMZEtYjSf5gJC5lIzUxSZAimgAAAAPd2ViX2F1dGhfdmVyaWZ5AAAAAAEAAAARAAAAAQAAAAUAAAAPAAAAB2FjY291bnQAAAAADgAAADhDQVlYWTZRR1RQT0NaNjc2TUxHVDVKRkVTVlJPSjZPSkY3VlczTExYTVRDMlJRSVpUUDVKWU5FTAAAAA8AAAALaG9tZV9kb21haW4AAAAADgAAABVodHRwOi8vbG9jYWxob3N0OjgwODAAAAAAAAAPAAAABW5vbmNlAAAAAAAADgAAACRkOTQ2YTFiOS01MzExLTQxMDgtYmQ1MC1hM2YxZjQ4YWY4ZDYAAAAPAAAAD3dlYl9hdXRoX2RvbWFpbgAAAAAOAAAADmxvY2FsaG9zdDo4MDgwAAAAAAAPAAAAF3dlYl9hdXRoX2RvbWFpbl9hY2NvdW50AAAAAA4AAAA4R0NITEhEQk9LRzJKV01KUUJUTFNMNVhHNk5PN0VTWEkyVEFRS1pYQ1hXWEI1V0kyWDZXMjMzUFIAAAAA"
+      )
+      .build()
+
+  private fun nonceArg(transaction: Transaction): String =
+    (transaction.operations[0] as InvokeHostFunctionOperation)
+      .hostFunction
+      .invokeContract
+      .args[0]
+      .map
+      .scMap
+      .first { it.key.sym.scSymbol.toString() == "nonce" }
+      .`val`
+      .str
+      .scString
+      .toString()
+
+  @Test
+  fun `test getChallenge writes the nonce only after the rpc calls`() {
+    val transaction = slot<Transaction>()
+    val nonceId = slot<String>()
+    every { stellarRpc.simulateTransaction(capture(transaction)) } returns
+      GsonUtils.getInstance()
+        .fromJson(jsonSimulateTransactionResponse, SimulateTransactionResponse::class.java)
+    every { nonceManager.createWithId(capture(nonceId), 300) } returns mockk()
+
+    sep45Service.getChallenge(challengeRequestFor("http://localhost:8080"))
+
+    verifyOrder {
+      stellarRpc.simulateTransaction(any())
+      stellarRpc.sorobanServer
+      nonceManager.createWithId(any(), 300)
+    }
+    assertEquals(nonceArg(transaction.captured), nonceId.captured)
+  }
+
+  @Test
+  fun `test getChallenge writes no nonce when the simulation fails`() {
+    val badSimulateResponse = mockk<SimulateTransactionResponse>()
+    every { stellarRpc.simulateTransaction(any()) } returns badSimulateResponse
+    every { badSimulateResponse.error } returns "some error"
+
+    assertThrows(InternalServerErrorException::class.java) {
+      sep45Service.getChallenge(challengeRequestFor("http://localhost:8080"))
+    }
+    verify(exactly = 0) { nonceManager.createWithId(any(), any()) }
+  }
+
+  @Test
+  fun `test getChallenge writes no nonce when the rpc call throws`() {
+    every { stellarRpc.simulateTransaction(any()) } throws RuntimeException("rpc down")
+
+    assertThrows(RuntimeException::class.java) {
+      sep45Service.getChallenge(challengeRequestFor("http://localhost:8080"))
+    }
+    verify(exactly = 0) { nonceManager.createWithId(any(), any()) }
+  }
+
+  @Test
+  fun `test validate consumes the nonce only after the simulation`() {
+    every { jwtService.encode<Sep45Jwt>(any()) } returns "header.payload.signature"
+
+    sep45Service.validate(validAuthEntries)
+
+    verifyOrder {
+      stellarRpc.simulateTransaction(any())
+      nonceManager.verifyAndUse("d946a1b9-5311-4108-bd50-a3f1f48af8d6")
+    }
+  }
+
+  @Test
+  fun `test validate leaves the nonce unused when the simulation fails`() {
+    val badSimulateResponse = mockk<SimulateTransactionResponse>()
+    every { stellarRpc.simulateTransaction(any()) } returns badSimulateResponse
+    every { badSimulateResponse.error } returns "some error"
+
+    assertThrows(InvalidRequestException::class.java) { sep45Service.validate(validAuthEntries) }
+    verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
+    verify(exactly = 0) { jwtService.encode<Sep45Jwt>(any()) }
+  }
+
+  @Test
+  fun `test validate rejects an unknown or used nonce after the simulation`() {
+    every { nonceManager.verifyAndUse(any()) } returns false
+
+    assertThrows(SepValidationException::class.java) { sep45Service.validate(validAuthEntries) }
+    verify(exactly = 1) { stellarRpc.simulateTransaction(any()) }
+    verify(exactly = 0) { jwtService.encode<Sep45Jwt>(any()) }
+  }
+
+  // HackerOne #4209933: the real ClientDomainHelper (no static mock) against the report's document,
+  // one table header of a single 68,000-character segment followed by thousands of inline tables,
+  // with no SIGNING_KEY.
+  private val clientDomainNotPresent = "SIGNING_KEY not present in 'client_domain' TOML"
+
+  private fun authEntriesWithClientDomain(
+    clientDomain: String,
+    clientDomainAccount: String,
+  ): ValidationRequest {
+    val signingKp =
+      KeyPair.fromSecretSeed("SAX3AH622R2XT6DXWWSRIDCMMUCCMATBZ5U6XKJWDO7M2EJUBFC3AW5X")
+    val network = Network(Network.TESTNET.networkPassphrase)
+    val entries =
+      SorobanAuthorizationEntries.fromXdrBase64(VALID_AUTH_ENTRIES_XDR).sorobanAuthorizationEntries
+    val rewritten =
+      entries.map { entry ->
+        val args = entry.rootInvocation.function.contractFn.args
+        val kept = args[0].map.scMap.toMutableList()
+        kept.add(
+          SCMapEntry.builder()
+            .key(Scv.toSymbol("client_domain"))
+            .`val`(Scv.toString(clientDomain))
+            .build()
+        )
+        kept.add(
+          SCMapEntry.builder()
+            .key(Scv.toSymbol("client_domain_account"))
+            .`val`(Scv.toString(clientDomainAccount))
+            .build()
+        )
+        args[0].map = SCMap(kept.sortedBy { it.key.sym.scSymbol.toString() }.toTypedArray())
+        val isServerEntry =
+          entry.credentials.address.address.discriminant == SCAddressType.SC_ADDRESS_TYPE_ACCOUNT &&
+            KeyPair.fromXdrPublicKey(entry.credentials.address.address.accountId.accountID)
+              .accountId == signingKp.accountId
+        if (isServerEntry) Auth.authorizeEntry(entry, signingKp, 123465L, network) else entry
+      }
+    return ValidationRequest.builder()
+      .authorizationEntries(SorobanAuthorizationEntries(rewritten.toTypedArray()).toXdrBase64())
+      .build()
+  }
+
+  @Test
+  fun `test getChallenge refuses the one-long-header client_domain document as missing and creates no nonce`() {
+    every { sep45Config.clientAllowList } returns null
+    every { sep45Config.allowedClientDomains } returns emptyList()
+    ClientDomainTomlFixtures.withTomlServer(
+      ClientDomainTomlFixtures.reportDocument().toByteArray()
+    ) { host ->
+      val challengeRequest =
+        ChallengeRequest.builder()
+          .account(TEST_CONTRACT_ID)
+          .homeDomain("http://localhost:8080")
+          .clientDomain(host)
+          .build()
+
+      val tasksBefore = ClientDomainTomlFixtures.clientDomainCompletedTasks()
+      val start = System.nanoTime()
+      val ex =
+        assertThrows(SepException::class.java) { sep45Service.getChallenge(challengeRequest) }
+      val ms = (System.nanoTime() - start) / 1_000_000
+
+      assertEquals(clientDomainNotPresent, ex.message)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+      assertTrue(
+        ClientDomainTomlFixtures.awaitClientDomainTaskCompleted(tasksBefore),
+        "the fetch did not run on the bounded client_domain pool",
+      )
+      verify(exactly = 0) { nonceManager.create(any()) }
+    }
+  }
+
+  @Test
+  fun `test validate refuses the one-long-header client_domain document as missing and consumes no nonce`() {
+    every { sep45Config.clientAllowList } returns null
+    every { sep45Config.allowedClientDomains } returns emptyList()
+    ClientDomainTomlFixtures.withTomlServer(
+      ClientDomainTomlFixtures.reportDocument().toByteArray()
+    ) { host ->
+      val request =
+        authEntriesWithClientDomain(
+          host,
+          "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+        )
+
+      val tasksBefore = ClientDomainTomlFixtures.clientDomainCompletedTasks()
+      val start = System.nanoTime()
+      val ex = assertThrows(SepException::class.java) { sep45Service.validate(request) }
+      val ms = (System.nanoTime() - start) / 1_000_000
+
+      assertEquals(clientDomainNotPresent, ex.message)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+      assertTrue(
+        ClientDomainTomlFixtures.awaitClientDomainTaskCompleted(tasksBefore),
+        "the fetch did not run on the bounded client_domain pool",
+      )
+      verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
+    }
+  }
+
+  @Test
+  fun `test validate rejects client_domain outside an explicit allow list without fetching it`() {
+    every { sep45Config.clientAllowList } returns listOf("known-wallet")
+    every { sep45Config.allowedClientDomains } returns listOf("known-wallet.example.com")
+    val requests = AtomicInteger()
+    ClientDomainTomlFixtures.withTomlServer(
+      ClientDomainTomlFixtures.reportDocument().toByteArray(),
+      requests,
+    ) { host ->
+      val request =
+        authEntriesWithClientDomain(
+          host,
+          "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+        )
+
+      val ex =
+        assertThrows(SepNotAuthorizedException::class.java) { sep45Service.validate(request) }
+
+      assertEquals("client_domain is not allow-listed", ex.message)
+      assertEquals(0, requests.get())
+    }
+  }
+
+  // HackerOne #4210811: the real ClientDomainHelper against the inline-table document,
+  // `x={a.a.a...a={}}` (100,009 bytes), with no SIGNING_KEY.
+  @Test
+  fun `test getChallenge refuses the inline-table client_domain document as missing and creates no nonce`() {
+    every { sep45Config.clientAllowList } returns null
+    every { sep45Config.allowedClientDomains } returns emptyList()
+    ClientDomainTomlFixtures.withTomlServer(
+      ClientDomainTomlFixtures.inlineTableDocument().toByteArray()
+    ) { host ->
+      val challengeRequest =
+        ChallengeRequest.builder()
+          .account(TEST_CONTRACT_ID)
+          .homeDomain("http://localhost:8080")
+          .clientDomain(host)
+          .build()
+
+      val tasksBefore = ClientDomainTomlFixtures.clientDomainCompletedTasks()
+      val start = System.nanoTime()
+      val ex =
+        assertThrows(SepException::class.java) { sep45Service.getChallenge(challengeRequest) }
+      val ms = (System.nanoTime() - start) / 1_000_000
+
+      assertEquals(clientDomainNotPresent, ex.message)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+      assertTrue(
+        ClientDomainTomlFixtures.awaitClientDomainTaskCompleted(tasksBefore),
+        "the fetch did not run on the bounded client_domain pool",
+      )
+      verify(exactly = 0) { nonceManager.create(any()) }
+    }
+  }
+
+  @Test
+  fun `test validate refuses the inline-table client_domain document as missing and consumes no nonce`() {
+    every { sep45Config.clientAllowList } returns null
+    every { sep45Config.allowedClientDomains } returns emptyList()
+    ClientDomainTomlFixtures.withTomlServer(
+      ClientDomainTomlFixtures.inlineTableDocument().toByteArray()
+    ) { host ->
+      val request =
+        authEntriesWithClientDomain(
+          host,
+          "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+        )
+
+      val tasksBefore = ClientDomainTomlFixtures.clientDomainCompletedTasks()
+      val start = System.nanoTime()
+      val ex = assertThrows(SepException::class.java) { sep45Service.validate(request) }
+      val ms = (System.nanoTime() - start) / 1_000_000
+
+      assertEquals(clientDomainNotPresent, ex.message)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+      assertTrue(
+        ClientDomainTomlFixtures.awaitClientDomainTaskCompleted(tasksBefore),
+        "the fetch did not run on the bounded client_domain pool",
+      )
+      verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
+    }
+  }
 }

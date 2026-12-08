@@ -74,7 +74,7 @@ public class Sep38Controller {
       HttpServletRequest request, @RequestParam Map<String, String> params) {
     debugF("GET /price params={}", params);
     Sep38GetPriceRequest getPriceRequest =
-        gson.fromJson(gson.toJson(params), Sep38GetPriceRequest.class);
+        gson.fromJson(gson.toJsonTree(params), Sep38GetPriceRequest.class);
     WebAuthJwt webAuthJwt;
     try {
       webAuthJwt = SepRequestHelper.getToken(request);
