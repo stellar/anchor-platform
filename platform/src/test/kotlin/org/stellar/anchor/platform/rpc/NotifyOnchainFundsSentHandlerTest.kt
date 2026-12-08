@@ -43,6 +43,7 @@ import org.stellar.anchor.ledger.LedgerTransaction.LedgerPaymentOperation
 import org.stellar.anchor.metrics.MetricsService
 import org.stellar.anchor.platform.data.JdbcSep24Transaction
 import org.stellar.anchor.platform.data.JdbcSep6Transaction
+import org.stellar.anchor.platform.data.JdbcSepTransaction
 import org.stellar.anchor.platform.observer.stellar.SacToAssetMapper
 import org.stellar.anchor.platform.service.AnchorMetrics.PLATFORM_RPC_TRANSACTION
 import org.stellar.anchor.platform.validator.RequestValidator
@@ -51,10 +52,23 @@ import org.stellar.anchor.sep31.Sep31TransactionStore
 import org.stellar.anchor.sep6.Sep6TransactionStore
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.anchor.util.MemoHelper
+import org.stellar.sdk.KeyPair
 import org.stellar.sdk.Memo
+import org.stellar.sdk.Network
+import org.stellar.sdk.Server
+import org.stellar.sdk.TOID
+import org.stellar.sdk.TransactionBuilder
+import org.stellar.sdk.operations.PaymentOperation
+import org.stellar.sdk.requests.TransactionsRequestBuilder
+import org.stellar.sdk.responses.TransactionResponse
 import org.stellar.sdk.xdr.Asset
-import org.stellar.sdk.xdr.AssetType
+import org.stellar.sdk.xdr.OperationResult
+import org.stellar.sdk.xdr.OperationResultCode
 import org.stellar.sdk.xdr.OperationType
+import org.stellar.sdk.xdr.PaymentResult
+import org.stellar.sdk.xdr.PaymentResultCode
+import org.stellar.sdk.xdr.TransactionResult
+import org.stellar.sdk.xdr.TransactionResultCode
 
 class NotifyOnchainFundsSentHandlerTest {
 
@@ -62,6 +76,10 @@ class NotifyOnchainFundsSentHandlerTest {
     private const val TX_ID = "testId"
     private const val STELLAR_TX_ID = "stellarTxId"
     private const val VALIDATION_ERROR_MESSAGE = "Invalid request"
+    private const val TO_ACCOUNT = "testTo"
+    private const val USDC_CODE_ISSUER =
+      "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val STELLAR_USDC = "stellar:$USDC_CODE_ISSUER"
 
     private val gson = GsonUtils.getInstance()
     val stellarTransactions: List<StellarTransaction> =
@@ -87,7 +105,7 @@ class NotifyOnchainFundsSentHandlerTest {
                 LedgerPaymentOperation.builder()
                   .id("12345")
                   .amount(BigInteger.valueOf(150000000))
-                  .asset(Asset.builder().discriminant(AssetType.ASSET_TYPE_NATIVE).build())
+                  .asset(org.stellar.sdk.Asset.create(USDC_CODE_ISSUER).toXdr())
                   .from("testFrom")
                   .to("testTo")
                   .build()
@@ -219,6 +237,106 @@ class NotifyOnchainFundsSentHandlerTest {
   }
 
   @Test
+  fun test_handle_sep24_failedStellarTransaction_doesNotCompleteDeposit() {
+    val request =
+      NotifyOnchainFundsSentRequest.builder()
+        .transactionId(TX_ID)
+        .stellarTransactionId(STELLAR_TX_ID)
+        .build()
+    val txn24 = JdbcSep24Transaction()
+    txn24.status = PENDING_STELLAR.toString()
+    txn24.kind = DEPOSIT.kind
+    txn24.toAccount = KeyPair.random().accountId
+    txn24.amountOutAsset = "stellar:native"
+
+    val source = KeyPair.random()
+    val failedPayment =
+      TransactionBuilder(org.stellar.sdk.Account(source.accountId, 1L), Network.TESTNET)
+        .addOperation(
+          PaymentOperation.builder()
+            .destination(txn24.toAccount)
+            .asset(org.stellar.sdk.Asset.createNativeAsset())
+            .amount(java.math.BigDecimal("10"))
+            .build()
+        )
+        .setBaseFee(100)
+        .setTimeout(0L)
+        .build()
+    failedPayment.sign(source)
+    val failedResult =
+      TransactionResult.builder()
+        .result(
+          TransactionResult.TransactionResultResult.builder()
+            .discriminant(TransactionResultCode.txFAILED)
+            .results(
+              arrayOf(
+                OperationResult.builder()
+                  .discriminant(OperationResultCode.opINNER)
+                  .tr(
+                    OperationResult.OperationResultTr.builder()
+                      .discriminant(OperationType.PAYMENT)
+                      .paymentResult(
+                        PaymentResult.builder()
+                          .discriminant(PaymentResultCode.PAYMENT_UNDERFUNDED)
+                          .build()
+                      )
+                      .build()
+                  )
+                  .build()
+              )
+            )
+            .build()
+        )
+        .build()
+    val response = mockk<TransactionResponse>()
+    every { response.envelopeXdr } returns failedPayment.toEnvelopeXdrBase64()
+    every { response.pagingToken } returns TOID(100, 1, 0).toInt64().toString()
+    every { response.ledger } returns 100L
+    every { response.hash } returns STELLAR_TX_ID
+    every { response.sourceAccount } returns source.accountId
+    every { response.sourceAccountSequence } returns 2L
+    every { response.createdAt } returns "2026-09-23T00:00:00Z"
+    every { response.parseResultXdr() } returns failedResult
+    val transactionsRequestBuilder = mockk<TransactionsRequestBuilder>()
+    every { transactionsRequestBuilder.transaction(STELLAR_TX_ID) } returns response
+    val server = mockk<Server>()
+    every { server.transactions() } returns transactionsRequestBuilder
+    val realHorizon = mockk<Horizon>()
+    every { realHorizon.server } returns server
+    every { realHorizon.getTransaction(STELLAR_TX_ID) } answers { callOriginal() }
+    val handler =
+      NotifyOnchainFundsSentHandler(
+        txn6Store,
+        txn24Store,
+        txn31Store,
+        requestValidator,
+        realHorizon,
+        assetService,
+        eventService,
+        metricsService,
+        mockk<SacToAssetMapper>()
+      )
+
+    every { txn6Store.findByTransactionId(any()) } returns null
+    every { txn24Store.findByTransactionId(TX_ID) } returns txn24
+    every { txn31Store.findByTransactionId(any()) } returns null
+
+    val ex = assertThrows<InternalErrorException> { handler.handle(request) }
+    assertEquals(
+      "Failed to retrieve Stellar transaction by ID[stellarTxId]: Transaction did not succeed on ledger: stellarTxId",
+      ex.message
+    )
+
+    assertEquals(PENDING_STELLAR.toString(), txn24.status)
+    assertEquals(null, txn24.transferReceivedAt)
+    assertEquals(null, txn24.stellarTransactionId)
+    verify(exactly = 0) { txn6Store.save(any()) }
+    verify(exactly = 0) { txn24Store.save(any()) }
+    verify(exactly = 0) { txn31Store.save(any()) }
+    verify(exactly = 0) { eventSession.publish(any()) }
+  }
+
+  @Test
   fun test_handle_sep24_unsupportedStatus() {
     val request = NotifyOnchainFundsSentRequest.builder().transactionId(TX_ID).build()
     val txn24 = JdbcSep24Transaction()
@@ -298,6 +416,8 @@ class NotifyOnchainFundsSentHandlerTest {
     val txn24 = JdbcSep24Transaction()
     txn24.status = PENDING_ANCHOR.toString()
     txn24.kind = DEPOSIT.kind
+    txn24.toAccount = TO_ACCOUNT
+    txn24.amountOutAsset = STELLAR_USDC
     txn24.transferReceivedAt = transferReceivedAt
     txn24.userActionRequiredBy = Instant.now()
     val sep24TxnCapture = slot<JdbcSep24Transaction>()
@@ -322,6 +442,8 @@ class NotifyOnchainFundsSentHandlerTest {
 
     val expectedSep24Txn = JdbcSep24Transaction()
     expectedSep24Txn.kind = DEPOSIT.kind
+    expectedSep24Txn.toAccount = TO_ACCOUNT
+    expectedSep24Txn.amountOutAsset = STELLAR_USDC
     expectedSep24Txn.status = COMPLETED.toString()
     expectedSep24Txn.updatedAt = sep24TxnCapture.captured.updatedAt
     expectedSep24Txn.completedAt = sep24TxnCapture.captured.completedAt
@@ -339,6 +461,7 @@ class NotifyOnchainFundsSentHandlerTest {
     expectedResponse.sep = SEP_24
     expectedResponse.kind = DEPOSIT
     expectedResponse.status = COMPLETED
+    expectedResponse.destinationAccount = TO_ACCOUNT
     expectedResponse.updatedAt = sep24TxnCapture.captured.updatedAt
     expectedResponse.completedAt = sep24TxnCapture.captured.completedAt
     expectedResponse.amountExpected = Amount(null, "")
@@ -456,6 +579,8 @@ class NotifyOnchainFundsSentHandlerTest {
     val txn6 = JdbcSep6Transaction()
     txn6.status = PENDING_ANCHOR.toString()
     txn6.kind = kind
+    txn6.toAccount = TO_ACCOUNT
+    txn6.amountOutAsset = STELLAR_USDC
     txn6.transferReceivedAt = transferReceivedAt
     val sep6TxnCapture = slot<JdbcSep6Transaction>()
     val anchorEventCapture = slot<AnchorEvent>()
@@ -479,6 +604,8 @@ class NotifyOnchainFundsSentHandlerTest {
 
     val expectedSep6Txn = JdbcSep6Transaction()
     expectedSep6Txn.kind = kind
+    expectedSep6Txn.toAccount = TO_ACCOUNT
+    expectedSep6Txn.amountOutAsset = STELLAR_USDC
     expectedSep6Txn.status = COMPLETED.toString()
     expectedSep6Txn.updatedAt = sep6TxnCapture.captured.updatedAt
     expectedSep6Txn.completedAt = sep6TxnCapture.captured.completedAt
@@ -496,6 +623,7 @@ class NotifyOnchainFundsSentHandlerTest {
     expectedResponse.sep = SEP_6
     expectedResponse.kind = PlatformTransactionData.Kind.from(kind)
     expectedResponse.status = COMPLETED
+    expectedResponse.destinationAccount = TO_ACCOUNT
     expectedResponse.updatedAt = sep6TxnCapture.captured.updatedAt
     expectedResponse.transferReceivedAt = transferReceivedAt
     expectedResponse.completedAt = sep6TxnCapture.captured.completedAt
@@ -529,6 +657,202 @@ class NotifyOnchainFundsSentHandlerTest {
     assertTrue(sep6TxnCapture.captured.completedAt >= startDate)
     assertTrue(sep6TxnCapture.captured.completedAt <= endDate)
   }
+
+  // ---- The hash must be a payout to the recipient (spec SENT-01..07) ---------------------------
+
+  private val usdcXdr = org.stellar.sdk.Asset.create(USDC_CODE_ISSUER).toXdr()
+  private val eurcXdr =
+    org.stellar.sdk.Asset.create("EURC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN")
+      .toXdr()
+  private val receivedAt = Instant.parse("2023-05-09T09:00:00Z")
+
+  /** A deposit that received the user's funds and now waits for the payout hash. */
+  private fun stubDeposit(
+    protocol: String,
+    kind: String,
+    toAccount: String = TO_ACCOUNT
+  ): JdbcSepTransaction {
+    every { metricsService.counter(PLATFORM_RPC_TRANSACTION, any(), any()) } returns
+      sepTransactionCounter
+    every { eventSession.publish(any()) } just Runs
+    every { txn6Store.findByTransactionId(any()) } returns null
+    every { txn24Store.findByTransactionId(any()) } returns null
+    every { txn31Store.findByTransactionId(any()) } returns null
+    every { txn6Store.save(any()) } returns null
+    every { txn24Store.save(any()) } returns null
+    every { txn31Store.save(any()) } returns null
+    return if (protocol == "24") {
+      JdbcSep24Transaction().also {
+        it.id = TX_ID
+        it.status = PENDING_ANCHOR.toString()
+        it.kind = kind
+        it.transferReceivedAt = receivedAt
+        it.toAccount = toAccount
+        it.memo = "99"
+        it.memoType = "id"
+        it.amountOutAsset = STELLAR_USDC
+        every { txn24Store.findByTransactionId(TX_ID) } returns it
+      }
+    } else {
+      JdbcSep6Transaction().also {
+        it.id = TX_ID
+        it.status = PENDING_ANCHOR.toString()
+        it.kind = kind
+        it.transferReceivedAt = receivedAt
+        it.toAccount = toAccount
+        it.memo = "99"
+        it.memoType = "id"
+        it.amountOutAsset = STELLAR_USDC
+        every { txn6Store.findByTransactionId(TX_ID) } returns it
+      }
+    }
+  }
+
+  private fun payout(
+    to: String = TO_ACCOUNT,
+    asset: Asset = usdcXdr,
+    amount: Long = 150000000,
+    from: String = "testFrom"
+  ): LedgerOperation =
+    LedgerOperation.builder()
+      .type(OperationType.PAYMENT)
+      .paymentOperation(
+        LedgerPaymentOperation.builder()
+          .id("12345")
+          .amount(BigInteger.valueOf(amount))
+          .asset(asset)
+          .from(from)
+          .to(to)
+          .build()
+      )
+      .build()
+
+  private fun ledgerOf(memo: Memo?, vararg operations: LedgerOperation): LedgerTransaction =
+    LedgerTransaction.builder()
+      .hash(STELLAR_TX_ID)
+      .ledger(1L)
+      .applicationOrder(1)
+      .memo(memo?.let { MemoHelper.toXdr(it) })
+      .sourceAccount("testSourceAccount")
+      .createdAt(Instant.parse("2023-05-10T10:18:20Z"))
+      .fee(100)
+      .envelopeXdr("testEnvelopeXdr")
+      .operations(operations.toList())
+      .build()
+
+  private fun sentRequest() =
+    NotifyOnchainFundsSentRequest.builder()
+      .transactionId(TX_ID)
+      .stellarTransactionId(STELLAR_TX_ID)
+      .build()
+
+  private fun rejection(ledgerTxn: LedgerTransaction): InvalidParamsException {
+    every { horizon.getTransaction(STELLAR_TX_ID) } returns ledgerTxn
+    return assertThrows<InvalidParamsException> { handler.handle(sentRequest()) }
+  }
+
+  private fun accept(ledgerTxn: LedgerTransaction) {
+    every { horizon.getTransaction(STELLAR_TX_ID) } returns ledgerTxn
+    handler.handle(sentRequest())
+  }
+
+  @CsvSource(value = ["24,deposit", "6,deposit", "6,deposit-exchange"])
+  @ParameterizedTest
+  fun test_handle_rejects_payout_to_other_account(protocol: String, kind: String) {
+    stubDeposit(protocol, kind)
+
+    val ex = rejection(ledgerOf(null, payout(to = "someoneElse")))
+
+    assertTrue(ex.message!!.contains("destination"), ex.message)
+    assertTrue(ex.message!!.contains(STELLAR_TX_ID), ex.message)
+  }
+
+  @CsvSource(value = ["24,deposit", "6,deposit", "6,deposit-exchange"])
+  @ParameterizedTest
+  fun test_handle_rejects_payout_in_other_asset(protocol: String, kind: String) {
+    stubDeposit(protocol, kind)
+
+    val ex = rejection(ledgerOf(null, payout(asset = eurcXdr)))
+
+    assertTrue(ex.message!!.contains("asset"), ex.message)
+    assertTrue(ex.message!!.contains(STELLAR_TX_ID), ex.message)
+  }
+
+  @CsvSource(value = ["24,deposit", "6,deposit", "6,deposit-exchange"])
+  @ParameterizedTest
+  fun test_handle_rejects_payout_with_zero_amount(protocol: String, kind: String) {
+    stubDeposit(protocol, kind)
+
+    val ex = rejection(ledgerOf(null, payout(amount = 0)))
+
+    assertTrue(ex.message!!.contains("amount"), ex.message)
+    assertTrue(ex.message!!.contains(STELLAR_TX_ID), ex.message)
+  }
+
+  @CsvSource(value = ["24,deposit", "6,deposit", "6,deposit-exchange"])
+  @ParameterizedTest
+  fun test_handle_accepts_payout_with_any_memo(protocol: String, kind: String) {
+    for (memo in listOf(null, Memo.text("anything"), Memo.id(99), Memo.id(7))) {
+      val txn = stubDeposit(protocol, kind)
+
+      accept(ledgerOf(memo, payout()))
+
+      assertEquals(COMPLETED.toString(), txn.status)
+      assertEquals(receivedAt, txn.transferReceivedAt)
+      assertEquals(STELLAR_TX_ID, txn.stellarTransactionId)
+    }
+  }
+
+  @CsvSource(value = ["24,deposit", "6,deposit"])
+  @ParameterizedTest
+  fun test_handle_accepts_payout_to_muxed_form_of_to_account(protocol: String, kind: String) {
+    val account = "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
+    val muxed = org.stellar.sdk.MuxedAccount(account, BigInteger.valueOf(42)).address
+
+    val toBase = stubDeposit(protocol, kind, account)
+    accept(ledgerOf(null, payout(to = muxed)))
+    assertEquals(COMPLETED.toString(), toBase.status)
+
+    val toMuxed = stubDeposit(protocol, kind, muxed)
+    accept(ledgerOf(null, payout(to = muxed)))
+    assertEquals(COMPLETED.toString(), toMuxed.status)
+  }
+
+  private fun rejectedPayout(cause: String): LedgerTransaction =
+    when (cause) {
+      "destination" -> ledgerOf(null, payout(to = "someoneElse"))
+      "asset" -> ledgerOf(null, payout(asset = eurcXdr))
+      else -> ledgerOf(null, payout(amount = 0))
+    }
+
+  @CsvSource(
+    value =
+      [
+        "24,deposit,destination",
+        "24,deposit,asset",
+        "24,deposit,amount",
+        "6,deposit,destination",
+        "6,deposit,asset",
+        "6,deposit,amount",
+        "6,deposit-exchange,destination",
+        "6,deposit-exchange,asset",
+        "6,deposit-exchange,amount"
+      ]
+  )
+  @ParameterizedTest
+  fun test_handle_rejected_payout_changes_nothing(protocol: String, kind: String, cause: String) {
+    val txn = stubDeposit(protocol, kind)
+    val before = gson.toJson(txn)
+
+    rejection(rejectedPayout(cause))
+
+    assertEquals(before, gson.toJson(txn))
+    verify(exactly = 0) { txn6Store.save(any()) }
+    verify(exactly = 0) { txn24Store.save(any()) }
+    verify(exactly = 0) { txn31Store.save(any()) }
+    verify(exactly = 0) { sepTransactionCounter.increment() }
+    verify(exactly = 0) { eventSession.publish(any()) }
+  }
 }
 
 private const val stellarTransactionRecord =
@@ -543,9 +867,9 @@ private const val stellarTransactionRecord =
         "id": "12345",
         "amount": {
           "amount": "15.0000000",
-          "asset": "native"
+          "asset": "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
         },
-        "asset_type": "native",
+        "asset_type": "credit_alphanum4",
         "payment_type": "payment",
         "source_account": "testFrom",
         "destination_account": "testTo"

@@ -61,6 +61,7 @@ import org.stellar.anchor.platform.data.JdbcSep6Transaction;
 import org.stellar.anchor.platform.data.JdbcSepTransaction;
 import org.stellar.anchor.platform.utils.AssetValidationUtils;
 import org.stellar.anchor.platform.utils.PlatformTransactionHelper;
+import org.stellar.anchor.platform.utils.SepTransactionLogSummary;
 import org.stellar.anchor.sep24.Sep24DepositInfoGenerator;
 import org.stellar.anchor.sep24.Sep24Refunds;
 import org.stellar.anchor.sep24.Sep24TransactionStore;
@@ -285,8 +286,7 @@ public class TransactionService {
     switch (txn.getProtocol()) {
       case "6":
         JdbcSep6Transaction sep6Transaction = (JdbcSep6Transaction) txn;
-        Log.infoF(
-            "Updating SEP-6 transaction: {}", GsonUtils.getInstance().toJson(sep6Transaction));
+        Log.infoF("Updating SEP-6 transaction: {}", SepTransactionLogSummary.of(sep6Transaction));
 
         boolean shouldCreateWithdrawTxn =
             ImmutableSet.of(Kind.WITHDRAWAL, Kind.WITHDRAWAL_EXCHANGE)
@@ -405,6 +405,16 @@ public class TransactionService {
     // update amount_out
     txnUpdated = updateField(patch, "amountOut.amount", txn, "amountOut", txnUpdated);
     txnUpdated = updateField(patch, "amountOut.asset", txn, "amountOutAsset", txnUpdated);
+    if (PENDING_USR_TRANSFER_START.toString().equals(txn.getStatus())) {
+      if (patch.getAmountExpected() != null
+          && !StringHelper.isEmpty(patch.getAmountExpected().getAmount())) {
+        txn.setAmountExpected(patch.getAmountExpected().getAmount());
+        txnUpdated = true;
+      } else if (!StringHelper.isEmpty(txn.getAmountIn())) {
+        txn.setAmountExpected(txn.getAmountIn());
+        txnUpdated = true;
+      }
+    }
     // update started_at, completed_at, updated_at, transferReceivedAt
     txnUpdated = updateField(patch, txn, "startedAt", txnUpdated);
     txnUpdated = updateField(patch, txn, "updatedAt", txnUpdated);

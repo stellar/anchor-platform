@@ -5,14 +5,18 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestConstants.Companion.TEST_CLIENT_TOML
 import org.stellar.anchor.api.exception.SepException
+import org.stellar.sdk.KeyPair
 
 class ClientDomainHelperTest {
 
@@ -169,6 +173,32 @@ class ClientDomainHelperTest {
   }
 
   @Test
+  fun `test fetchSigningKeyFromClientDomain on a non-public network retries over plain http`() {
+    val signingKey = KeyPair.random().accountId
+    val requests = AtomicInteger()
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/.well-known/stellar.toml") { exchange ->
+      requests.incrementAndGet()
+      val body = "SIGNING_KEY=\"$signingKey\"".toByteArray()
+      exchange.sendResponseHeaders(200, body.size.toLong())
+      exchange.responseBody.use { it.write(body) }
+    }
+    server.start()
+    try {
+      val key =
+        ClientDomainHelper.fetchSigningKeyFromClientDomain(
+          "127.0.0.1:${server.address.port}",
+          true,
+        )
+
+      assertEquals(signingKey, key)
+      assertEquals(1, requests.get())
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  @Test
   fun `test fetchSigningKeyFromClientDomain does not leak the attempted URL on failure`() {
     val domain = "this-domain-does-not-exist-xyz123.invalid"
     val ex =
@@ -236,6 +266,64 @@ class ClientDomainHelperTest {
       }
     } finally {
       serverSocket.close()
+    }
+  }
+
+  @Test
+  fun `test hanging DNS for client_domain does not keep the bounded pool saturated`() {
+    val hanging = BoundedDnsResolver(500, StubHangingResolver())
+    val original = ClientDomainHelper.dns
+    ClientDomainHelper.dns = hanging
+    val executor = ClientDomainHelper.CLIENT_DOMAIN_EXECUTOR
+    val callers = Executors.newFixedThreadPool(executor.maximumPoolSize)
+    try {
+      val start = System.nanoTime()
+      val attacks =
+        (1..executor.maximumPoolSize).map { i ->
+          callers.submit<String?> {
+            try {
+              ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(
+                "a$i.hang.example.com",
+                false,
+              )
+            } catch (e: SepException) {
+              e.message
+            }
+          }
+        }
+      attacks.forEach {
+        assertEquals("client_domain could not be resolved", it.get(5, TimeUnit.SECONDS))
+      }
+      val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+      assertTrue(elapsedMs < 2_500, "expected bounded resolution, took ${elapsedMs}ms")
+      assertEquals(0, executor.activeCount)
+
+      val ex =
+        assertThrows(SepException::class.java) {
+          ClientDomainHelper.fetchSigningKeyFromClientDomainBounded("next.hang.example.com", false)
+        }
+      assertEquals("client_domain could not be resolved", ex.message)
+    } finally {
+      ClientDomainHelper.dns = original
+      callers.shutdownNow()
+    }
+  }
+
+  @Test
+  fun `test hanging DNS on the non-public network path is also bounded`() {
+    val original = ClientDomainHelper.dns
+    ClientDomainHelper.dns = BoundedDnsResolver(500, StubHangingResolver())
+    try {
+      val start = System.nanoTime()
+      val ex =
+        assertThrows(SepException::class.java) {
+          ClientDomainHelper.fetchSigningKeyFromClientDomain("a.hang.example.com", true)
+        }
+      assertEquals("Unable to read client_domain's SIGNING_KEY", ex.message)
+      val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+      assertTrue(elapsedMs < 2_500, "expected bounded resolution, took ${elapsedMs}ms")
+    } finally {
+      ClientDomainHelper.dns = original
     }
   }
 
@@ -494,4 +582,345 @@ class ClientDomainHelperTest {
       server.stop(0)
     }
   }
+
+  // ---- ANCHOR-1533: the fetched client_domain document is never handed to toml4j
+
+  private val clientSigningKey = "GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F"
+
+  private fun withTomlServer(status: Int = 200, body: ByteArray, block: (String) -> Unit) {
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/.well-known/stellar.toml") { exchange ->
+      exchange.sendResponseHeaders(status, if (body.isEmpty()) -1 else body.size.toLong())
+      if (body.isNotEmpty()) exchange.responseBody.use { it.write(body) }
+      exchange.close()
+    }
+    server.start()
+    try {
+      block("127.0.0.1:${server.address.port}")
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  private fun attackHeader(shape: String, n: Int): String =
+    when (shape) {
+      "unclosed quote" -> "[\"'" + ".c".repeat(n) + "]"
+      "escaped quote in the middle" -> "[a.\"\\\"\"" + ".c".repeat(n) + "]"
+      "leading escaped quote" -> "[\"\\\"\"" + ".x".repeat(n) + "]"
+      "escape before closing bracket" -> "[\"a\\\"]\"" + ".x".repeat(n) + "]"
+      "inline table" -> "x = {a" + ".a".repeat(n) + " = {}}"
+      else -> throw IllegalArgumentException(shape)
+    }
+
+  private val attackShapes =
+    listOf(
+      "unclosed quote",
+      "escaped quote in the middle",
+      "leading escaped quote",
+      "escape before closing bracket",
+      "inline table",
+    )
+
+  @Test
+  fun `test fetchSigningKeyFromClientDomain returns the key from a 98 KB document with an attack header`() {
+    for (shape in attackShapes) {
+      val doc = "SIGNING_KEY=\"$clientSigningKey\"\n${attackHeader(shape, 49_000)}\n"
+      assertTrue(doc.length in 98_000..100_300, "$shape document is ${doc.length} bytes")
+      withTomlServer(body = doc.toByteArray()) { host ->
+        assertEquals(
+          clientSigningKey,
+          ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true),
+          shape,
+        )
+      }
+    }
+  }
+
+  @Test
+  fun `test fetchSigningKeyFromClientDomain reports a missing key for a 98 KB attack document within 2500 ms`() {
+    for (shape in attackShapes) {
+      val doc = attackHeader(shape, 49_000) + "\n"
+      assertTrue(doc.length in 98_000..100_300, "$shape document is ${doc.length} bytes")
+      withTomlServer(body = doc.toByteArray()) { host ->
+        val start = System.nanoTime()
+        val ex =
+          assertThrows(SepException::class.java) {
+            ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true)
+          }
+        val ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+        assertEquals("SIGNING_KEY not present in 'client_domain' TOML", ex.message, shape)
+        assertTrue(ms < 2_500, "$shape took ${ms}ms")
+      }
+    }
+  }
+
+  @Test
+  fun `test fetchSigningKeyFromClientDomain reads the key from the standard client toml`() {
+    withTomlServer(body = TEST_CLIENT_TOML.toByteArray()) { host ->
+      assertEquals(
+        "GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F",
+        ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true),
+      )
+    }
+  }
+
+  @Test
+  fun `test fetchSigningKeyFromClientDomain rejects a SIGNING_KEY that is not a Stellar account id`() {
+    withTomlServer(body = "SIGNING_KEY=\"BADKEY\"\n".toByteArray()) { host ->
+      val ex =
+        assertThrows(SepException::class.java) {
+          ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true)
+        }
+      assertEquals("SIGNING_KEY BADKEY is not a valid Stellar account Id.", ex.message)
+    }
+  }
+
+  @Test
+  fun `test fetchSigningKeyFromClientDomain keeps the unable to read message for a failed fetch`() {
+    withTomlServer(status = 500, body = ByteArray(0)) { host ->
+      val ex =
+        assertThrows(SepException::class.java) {
+          ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true)
+        }
+      assertEquals("Unable to read client_domain's SIGNING_KEY", ex.message)
+    }
+    val tooBig = "SIGNING_KEY=\"$clientSigningKey\"\n" + "#".repeat(101 * 1024)
+    withTomlServer(body = tooBig.toByteArray()) { host ->
+      val ex =
+        assertThrows(SepException::class.java) {
+          ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true)
+        }
+      assertEquals("Unable to read client_domain's SIGNING_KEY", ex.message)
+    }
+  }
+
+  // HackerOne #4209933: the report's one-long-header document, fetched from a local server.
+  private val notPresent = "SIGNING_KEY not present in 'client_domain' TOML"
+  private val hostileBody = ClientDomainTomlFixtures.reportDocument().toByteArray()
+
+  private fun <T> timed(block: () -> T): Pair<T, Long> {
+    val start = System.nanoTime()
+    val result = block()
+    return Pair(result, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
+  }
+
+  @Test
+  fun `test fetch of the one-long-header document without a key fails as missing within 2500 ms`() {
+    ClientDomainTomlFixtures.withTomlServer(hostileBody) { host ->
+      val (ex, ms) =
+        timed {
+          assertThrows(SepException::class.java) {
+            ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true)
+          }
+        }
+      assertEquals(notPresent, ex.message)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+    }
+  }
+
+  @Test
+  fun `test fetch of a key followed by the one-long-header document returns the key within 2500 ms`() {
+    val body =
+      ClientDomainTomlFixtures.withSigningKeyFirst(
+          ClientDomainTomlFixtures.VALID_SIGNING_KEY,
+          ClientDomainTomlFixtures.reportDocument(),
+        )
+        .toByteArray()
+    ClientDomainTomlFixtures.withTomlServer(body) { host ->
+      val (key, ms) = timed { ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true) }
+      assertEquals(ClientDomainTomlFixtures.VALID_SIGNING_KEY, key)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+    }
+  }
+
+  @Test
+  fun `test fetch of an ordinary 99944-byte document returns its key within 2500 ms`() {
+    val doc = ClientDomainTomlFixtures.ordinaryDocument(ClientDomainTomlFixtures.VALID_SIGNING_KEY)
+    assertEquals(99_944, doc.length)
+    ClientDomainTomlFixtures.withTomlServer(doc.toByteArray()) { host ->
+      val (key, ms) = timed { ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true) }
+      assertEquals(ClientDomainTomlFixtures.VALID_SIGNING_KEY, key)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+    }
+  }
+
+  @Test
+  fun `test eight sequential hostile requests do not stop a well-behaved wallet`() {
+    ClientDomainTomlFixtures.withTomlServer(hostileBody) { hostile ->
+      ClientDomainTomlFixtures.withTomlServer(TEST_CLIENT_TOML.toByteArray()) { wallet ->
+        repeat(8) { i ->
+          val ex =
+            assertThrows(SepException::class.java) {
+              ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(hostile, true)
+            }
+          assertEquals(notPresent, ex.message, "hostile request ${i + 1}")
+        }
+        val (key, ms) =
+          timed { ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(wallet, true) }
+        assertEquals(ClientDomainTomlFixtures.VALID_SIGNING_KEY, key)
+        assertTrue(ms < 2_500, "well-behaved request took ${ms}ms")
+      }
+    }
+  }
+
+  /** Eight hostile requests at the same time (the pool's maximum); returns each one's message. */
+  private fun eightConcurrentHostileRequests(hostile: String): List<String?> {
+    val callers = Executors.newFixedThreadPool(8)
+    try {
+      val start = CountDownLatch(1)
+      val results =
+        (1..8).map {
+          callers.submit<String?> {
+            start.await()
+            try {
+              ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(hostile, true)
+            } catch (e: SepException) {
+              e.message
+            }
+          }
+        }
+      start.countDown()
+      return results.map { it.get(10, TimeUnit.SECONDS) }
+    } finally {
+      callers.shutdownNow()
+    }
+  }
+
+  @Test
+  fun `test eight concurrent hostile requests are each answered as a missing key, none as unavailable`() {
+    ClientDomainTomlFixtures.withTomlServer(hostileBody) { hostile ->
+      val messages = eightConcurrentHostileRequests(hostile)
+      assertEquals(List(8) { notPresent }, messages)
+    }
+  }
+
+  @Test
+  fun `test the client domain workers are idle after eight concurrent hostile requests`() {
+    val executor = ClientDomainHelper.CLIENT_DOMAIN_EXECUTOR
+    ClientDomainTomlFixtures.withTomlServer(hostileBody) { hostile ->
+      ClientDomainTomlFixtures.withTomlServer(TEST_CLIENT_TOML.toByteArray()) { wallet ->
+        eightConcurrentHostileRequests(hostile)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
+        while (executor.activeCount > 0 && System.nanoTime() < deadline) {
+          Thread.sleep(10)
+        }
+        assertEquals(0, executor.activeCount)
+        assertEquals(
+          ClientDomainTomlFixtures.VALID_SIGNING_KEY,
+          ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(wallet, true),
+        )
+      }
+    }
+  }
+
+  @Test
+  fun `test a one-long-header document of exactly 102400 bytes is read and reported as missing`() {
+    val body = ClientDomainTomlFixtures.documentOfExactSize(102_400).toByteArray()
+    assertEquals(102_400, body.size)
+    ClientDomainTomlFixtures.withTomlServer(body) { host ->
+      val (ex, ms) =
+        timed {
+          assertThrows(SepException::class.java) {
+            ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true)
+          }
+        }
+      assertEquals(notPresent, ex.message)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+    }
+  }
+
+  @Test
+  fun `test a one-long-header document of 102401 bytes is refused as unreadable`() {
+    val body = ClientDomainTomlFixtures.documentOfExactSize(102_401).toByteArray()
+    assertEquals(102_401, body.size)
+    ClientDomainTomlFixtures.withTomlServer(body) { host ->
+      val ex =
+        assertThrows(SepException::class.java) {
+          ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true)
+        }
+      assertEquals("Unable to read client_domain's SIGNING_KEY", ex.message)
+    }
+  }
+
+  // HackerOne #4210811: the inline-table document (step 2) and the escaped-quote header (step 4),
+  // served at the reporter's size.
+  private fun assertFetchMissing(document: String) {
+    ClientDomainTomlFixtures.withTomlServer(document.toByteArray()) { host ->
+      val (ex, ms) =
+        timed {
+          assertThrows(SepException::class.java) {
+            ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true)
+          }
+        }
+      assertEquals(notPresent, ex.message)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+    }
+  }
+
+  private fun assertFetchReturnsKey(document: String) {
+    val body =
+      ClientDomainTomlFixtures.withSigningKeyFirst(
+          ClientDomainTomlFixtures.VALID_SIGNING_KEY,
+          document,
+        )
+        .toByteArray()
+    ClientDomainTomlFixtures.withTomlServer(body) { host ->
+      val (key, ms) = timed { ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true) }
+      assertEquals(ClientDomainTomlFixtures.VALID_SIGNING_KEY, key)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+    }
+  }
+
+  @Test
+  fun `test fetch of the inline-table document without a key fails as missing within 2500 ms`() {
+    val doc = ClientDomainTomlFixtures.inlineTableDocument()
+    assertEquals(100_009, doc.length)
+    assertFetchMissing(doc)
+  }
+
+  @Test
+  fun `test fetch of a key followed by the inline-table document returns the key within 2500 ms`() {
+    assertFetchReturnsKey(ClientDomainTomlFixtures.inlineTableDocument())
+  }
+
+  @Test
+  fun `test fetch of the escaped-quote header document without a key fails as missing within 2500 ms`() {
+    val doc = ClientDomainTomlFixtures.escapedQuoteHeaderDocument()
+    assertEquals(100_010, doc.length)
+    assertFetchMissing(doc)
+  }
+
+  @Test
+  fun `test fetch of a key followed by the escaped-quote header document returns the key within 2500 ms`() {
+    assertFetchReturnsKey(ClientDomainTomlFixtures.escapedQuoteHeaderDocument())
+  }
+}
+
+private class StubHangingResolver : org.xbill.DNS.Resolver {
+  override fun setPort(port: Int) {}
+
+  override fun setTCP(flag: Boolean) {}
+
+  override fun setIgnoreTruncation(flag: Boolean) {}
+
+  override fun setEDNS(
+    version: Int,
+    payloadSize: Int,
+    flags: Int,
+    options: MutableList<org.xbill.DNS.EDNSOption>?,
+  ) {}
+
+  override fun setTSIGKey(key: org.xbill.DNS.TSIG?) {}
+
+  override fun setTimeout(timeout: java.time.Duration) {}
+
+  override fun sendAsync(
+    query: org.xbill.DNS.Message
+  ): java.util.concurrent.CompletionStage<org.xbill.DNS.Message> =
+    java.util.concurrent.CompletableFuture()
+
+  override fun sendAsync(
+    query: org.xbill.DNS.Message,
+    executor: java.util.concurrent.Executor,
+  ): java.util.concurrent.CompletionStage<org.xbill.DNS.Message> = sendAsync(query)
 }

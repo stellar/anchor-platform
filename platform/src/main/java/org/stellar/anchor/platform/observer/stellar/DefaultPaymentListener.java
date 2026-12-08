@@ -57,6 +57,8 @@ public class DefaultPaymentListener implements PaymentListener {
    */
   static final String LOOKUP_PROBE_MEMO = "anchor-platform-db-probe";
 
+  static final int MAX_RECORDED_UNDERPAYMENT_PAYMENTS = 100;
+
   final PaymentObservingAccountsManager paymentObservingAccountsManager;
   final JdbcSep31TransactionStore sep31TransactionStore;
   final JdbcSep24TransactionStore sep24TransactionStore;
@@ -823,15 +825,19 @@ public class DefaultPaymentListener implements PaymentListener {
         && accountType(ledgerPayment.getTo()) == Muxed;
   }
 
+  private static BigDecimal storedAmount(String amount) {
+    return isEmpty(amount) ? null : decimal(amount);
+  }
+
   boolean checkAssetAmountSufficient(
       LedgerTransaction ledgerTransaction,
       LedgerPayment ledgerPayment,
       JdbcSepTransaction sepTransaction,
-      boolean enforceAssetMatch)
+      boolean incomingPayment)
       throws IOException {
     String paymentAssetName = "stellar:" + getSep11AssetName(ledgerPayment.getAsset());
-    if (!sepTransaction.getAmountInAsset().equals(paymentAssetName)) {
-      if (enforceAssetMatch) {
+    if (!paymentAssetName.equals(sepTransaction.getAmountInAsset())) {
+      if (incomingPayment) {
         errorF(
             "Rejecting incoming payment for SEP-{} transaction: asset did not match. "
                 + "sepTxn.id={}, ledgerTxn.id={}, expected={}, received={}",
@@ -850,7 +856,20 @@ public class DefaultPaymentListener implements PaymentListener {
           sepTransaction.getAmountInAsset());
     }
 
-    BigDecimal expectedAmount = decimal(sepTransaction.getAmountExpected());
+    BigDecimal expectedAmount = storedAmount(sepTransaction.getAmountExpected());
+    if (expectedAmount == null && incomingPayment) {
+      expectedAmount = storedAmount(sepTransaction.getAmountIn());
+      if (expectedAmount == null) {
+        errorF(
+            "Rejecting incoming payment for SEP-{} transaction: neither amount_expected nor "
+                + "amount_in is set. sepTxn.id={}, ledgerTxn.id={}",
+            sepTransaction.getProtocol(),
+            sepTransaction.getId(),
+            ledgerTransaction.getHash());
+        Metrics.counter(AnchorMetrics.PAYMENT_OBSERVER_AMOUNT_INSUFFICIENT.toString()).increment();
+        return false;
+      }
+    }
     BigDecimal gotAmount = decimal(AssetHelper.fromXdrAmount(ledgerPayment.getAmount()));
     if (expectedAmount != null && gotAmount.compareTo(expectedAmount) < 0) {
       errorF(
@@ -888,6 +907,16 @@ public class DefaultPaymentListener implements PaymentListener {
     // A redelivered payment is already in the list: it is not saved again, but the event is sent
     // again, because the first delivery may have failed after the save.
     if (!isRecorded(ledgerTransaction, sepTransaction)) {
+      if (recordedPaymentCount(sepTransaction) >= MAX_RECORDED_UNDERPAYMENT_PAYMENTS) {
+        warnF(
+            "Not recording underpayment for SEP-{} transaction {}: already at the {}-payment cap. ledgerTxn.id={}",
+            sepTransaction.getProtocol(),
+            sepTransaction.getId(),
+            MAX_RECORDED_UNDERPAYMENT_PAYMENTS,
+            ledgerTransaction.getHash());
+        Metrics.counter(AnchorMetrics.PAYMENT_OBSERVER_UNDERPAYMENT_CAPPED.toString()).increment();
+        return;
+      }
       try {
         PaymentHelper.recordStellarTransaction(sacToAssetMapper, ledgerTransaction, sepTransaction);
         switch (Sep.from(sepTransaction.getProtocol())) {
@@ -934,5 +963,14 @@ public class DefaultPaymentListener implements PaymentListener {
     return sepTransaction.getStellarTransactions() != null
         && sepTransaction.getStellarTransactions().stream()
             .anyMatch(tx -> Objects.equals(tx.getId(), ledgerTransaction.getHash()));
+  }
+
+  private static int recordedPaymentCount(JdbcSepTransaction sepTransaction) {
+    if (sepTransaction.getStellarTransactions() == null) {
+      return 0;
+    }
+    return sepTransaction.getStellarTransactions().stream()
+        .mapToInt(tx -> tx.getPayments() == null ? 0 : tx.getPayments().size())
+        .sum();
   }
 }
