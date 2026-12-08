@@ -213,6 +213,13 @@ platform_server:
   max_form_body_size: 16384
   # The maximum number of records a single PATCH /transactions request can update.
   max_patch_records: 1000
+  # The maximum number of JSON values (objects, arrays, strings, numbers, booleans, nulls) a
+  # request body on the Platform server may hold. A body is rejected with HTTP 400 as soon as it
+  # reads past the limit. Each value costs about 110 bytes of heap while the body is bound, so the
+  # worst case is this number x 110 bytes x the number of concurrent requests.
+  max_json_nodes: 50000
+  # The maximum nesting depth of a request body on the Platform server.
+  max_json_depth: 32
 
 ######################
 # Rate Limit Configuration
@@ -798,6 +805,9 @@ rpc:
     outgoing_payment_sent: "Outgoing payment sent"
   ## Batch size limit
   batch_size_limit: 40
+  ## The maximum number of JSON values a JSON-RPC request body may hold. Checked while the body is
+  ## read, so it also bounds the memory a body can make the server build.
+  max_json_nodes: 10000
   ## What to do with a payment that reaches the ledger at or after its firm quote's expiry
   ## (SEP-6/24 withdrawals and SEP-31 transactions bound to a quote).
   ## false: record the payment and put the transaction in the `error` status with a message that

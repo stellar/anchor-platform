@@ -8,6 +8,8 @@ public class PlatformServerConfig {
   long maxRequestBodySize;
   long maxFormBodySize;
   int maxPatchRecords;
+  int maxJsonNodes;
+  int maxJsonDepth;
   PropertySecretConfig secretConfig;
 
   public PlatformServerConfig(PropertySecretConfig secretConfig) {
