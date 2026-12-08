@@ -42,7 +42,8 @@ stellar_network:
   #   `rpc`: Use the Soroban RPC API to connect to the Stellar network.
   type: horizon
 
-  # The rpc server endpoint.
+  # The rpc server endpoint. It must use `https`; plain `http` is accepted only for `localhost`,
+  # `127.0.0.1` and `[::1]`. Any other `http` URL stops the platform at startup.
   # example:
   #   rpc_url: https://soroban-testnet.stellar.org
   rpc_url:
@@ -58,7 +59,8 @@ stellar_network:
       # The HTTP header name of the Bearer token.
       name: Authorization
 
-  # The horizon server endpoint.
+  # The horizon server endpoint. It must use `https`; plain `http` is accepted only for `localhost`,
+  # `127.0.0.1` and `[::1]`. Any other `http` URL stops the platform at startup.
   horizon_url: https://horizon-testnet.stellar.org
 
 ##############################
@@ -203,8 +205,21 @@ platform_server:
   # The maximum size, in bytes, of a request body the Platform server accepts. Larger requests
   # are rejected with HTTP 413 before they are read into memory.
   max_request_body_size: 1048576
+  # The maximum size, in bytes, of the body of a form-encoded (`application/x-www-form-urlencoded`) PUT, PATCH or
+  # DELETE request. A larger body is rejected with HTTP 413 before the web framework reads it, because the framework
+  # parses such a body into memory, about 30 times its size, before any authentication. The cap times 30 times the
+  # number of concurrent request threads (200 by default) must stay under the JVM heap.
+  # No Platform API route reads a form: they take JSON or path variables only.
+  max_form_body_size: 16384
   # The maximum number of records a single PATCH /transactions request can update.
   max_patch_records: 1000
+  # The maximum number of JSON values (objects, arrays, strings, numbers, booleans, nulls) a
+  # request body on the Platform server may hold. A body is rejected with HTTP 400 as soon as it
+  # reads past the limit. Each value costs about 110 bytes of heap while the body is bound, so the
+  # worst case is this number x 110 bytes x the number of concurrent requests.
+  max_json_nodes: 50000
+  # The maximum nesting depth of a request body on the Platform server.
+  max_json_depth: 32
 
 ######################
 # Rate Limit Configuration
@@ -235,6 +250,14 @@ sep_server:
   # into memory (HTTP 413, or 400 for an oversized multipart body). Raise this to allow larger
   # KYC document uploads.
   max_request_body_size: 1048576
+  # The maximum number of JSON values (objects, arrays, strings, numbers, booleans, nulls) a JSON
+  # request body on the SEP server may hold. A body is rejected with HTTP 400 as soon as it reads
+  # past the limit. Each value costs about 110 bytes of heap while the body is bound, so the worst
+  # case is this number x 110 bytes x the number of concurrent requests. Form and multipart bodies
+  # are not affected.
+  max_json_nodes: 5000
+  # The maximum nesting depth of a JSON request body on the SEP server.
+  max_json_depth: 32
   # The proxies whose `X-Forwarded-For` header the SEP server believes when it records the client IP address
   # (`request_client_ip_address`) of a SEP-6, SEP-24 or SEP-31 transaction. Each item is an IPv4 or IPv6
   # address or a CIDR range, compared against the TCP peer address of the request.
@@ -245,6 +268,12 @@ sep_server:
   # Ex: trusted_proxies: [10.0.0.0/8, 2001:db8::/32]
   # Ex: trusted_proxies: 10.0.0.0/8,2001:db8::/32
   trusted_proxies:
+  # The maximum size, in bytes, of the body of a form-encoded (`application/x-www-form-urlencoded`) PUT, PATCH or
+  # DELETE request. A larger body is rejected with HTTP 413 before the web framework reads it, because the framework
+  # parses such a body into memory, about 30 times its size, before any authentication. The cap times 30 times the
+  # number of concurrent request threads (200 by default) must stay under the JVM heap.
+  # SEP-12 form fields are a few hundred bytes; binary fields are sent as multipart, which this limit does not cover.
+  max_form_body_size: 16384
 
 ######################
 # SEP-1 Configuration
@@ -784,6 +813,9 @@ rpc:
     outgoing_payment_sent: "Outgoing payment sent"
   ## Batch size limit
   batch_size_limit: 40
+  ## The maximum number of JSON values a JSON-RPC request body may hold. Checked while the body is
+  ## read, so it also bounds the memory a body can make the server build.
+  max_json_nodes: 10000
   ## What to do with a payment that reaches the ledger at or after its firm quote's expiry
   ## (SEP-6/24 withdrawals and SEP-31 transactions bound to a quote).
   ## false: record the payment and put the transaction in the `error` status with a message that

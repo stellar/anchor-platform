@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 public class RpcConfig {
   private CustomMessages customMessages;
   private int batchSizeLimit;
+  private int maxJsonNodes;
 
   /**
    * Whether a payment that reaches the ledger at or after its firm quote's expiry is honored at the
