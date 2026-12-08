@@ -47,6 +47,7 @@ class SepServerConfigAdapter extends SpringConfigAdapter {
   void updateSpringEnv(ConfigMap config) throws InvalidConfigException {
     copy(config, "sep_server.context_path", "server.servlet.context-path");
     copy(config, "sep_server.port", "server.port");
+    set("server.forward-headers-strategy", "none");
     set("spring.mvc.converters.preferred-json-mapper", "gson");
     // No server serves static files. Spring Boot's default resource handler would build a URL from
     // the text before a ":/" in any unmatched path and, with java.protocol.handler.pkgs set,
