@@ -250,6 +250,14 @@ sep_server:
   # into memory (HTTP 413, or 400 for an oversized multipart body). Raise this to allow larger
   # KYC document uploads.
   max_request_body_size: 1048576
+  # The maximum number of JSON values (objects, arrays, strings, numbers, booleans, nulls) a JSON
+  # request body on the SEP server may hold. A body is rejected with HTTP 400 as soon as it reads
+  # past the limit. Each value costs about 110 bytes of heap while the body is bound, so the worst
+  # case is this number x 110 bytes x the number of concurrent requests. Form and multipart bodies
+  # are not affected.
+  max_json_nodes: 5000
+  # The maximum nesting depth of a JSON request body on the SEP server.
+  max_json_depth: 32
   # The proxies whose `X-Forwarded-For` header the SEP server believes when it records the client IP address
   # (`request_client_ip_address`) of a SEP-6, SEP-24 or SEP-31 transaction. Each item is an IPv4 or IPv6
   # address or a CIDR range, compared against the TCP peer address of the request.

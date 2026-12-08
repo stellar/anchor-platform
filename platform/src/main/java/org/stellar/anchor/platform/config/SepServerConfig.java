@@ -9,4 +9,6 @@ public class SepServerConfig {
   List<String> trustedProxies = new ArrayList<>();
   long maxFormBodySize;
   long maxRequestBodySize;
+  int maxJsonNodes;
+  int maxJsonDepth;
 }
