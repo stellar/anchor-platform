@@ -64,6 +64,7 @@ import org.stellar.anchor.util.ExchangeAmountsCalculator;
 import org.stellar.anchor.util.Log;
 import org.stellar.anchor.util.SepRequestValidator;
 import org.stellar.anchor.util.StringHelper;
+import org.stellar.anchor.util.TransactionFieldsLimits;
 import org.stellar.anchor.util.TransactionMapper;
 
 public class Sep31Service {
@@ -184,6 +185,7 @@ public class Sep31Service {
       throw new BadRequestException("'fields' field cannot be empty");
     }
     Context.get().setTransactionFields(request.getFields().getTransaction());
+    TransactionFieldsLimits.check("fields.transaction", request.getFields().getTransaction());
     validateRequiredFields();
 
     // Validation that execute HTTP requests
@@ -686,6 +688,7 @@ public class Sep31Service {
         throw new BadRequestException(String.format("[%s] must not be null", fieldName));
       }
     }
+    TransactionFieldsLimits.check("fields.transaction", requestFields);
 
     // SEP-31 only defines a 200 response for "all fields required for the transaction are
     // patched" -- a request missing any currently-required field is rejected outright rather than

@@ -37,6 +37,7 @@ import org.stellar.anchor.sep24.Sep24Transaction;
 import org.stellar.anchor.sep31.CustomerOwnershipReconciliation;
 import org.stellar.anchor.sep31.OwnerKeyResolver;
 import org.stellar.anchor.sep31.Sep31CustomerIdOwnerStore;
+import org.stellar.anchor.sep9.Sep9ValueLimits;
 import org.stellar.anchor.util.GsonUtils;
 import org.stellar.anchor.util.Log;
 
@@ -163,6 +164,10 @@ public class SimpleInteractiveUrlConstructor extends InteractiveUrlConstructor {
       Map<String, String> sep9 = extractSep9Fields(request);
       // Putting SEP-9 into JWT exposes PII
       if (!sep9.isEmpty()) {
+        // Before any callback and before the copy: the values are written again as the PUT
+        // /customer body, which costs far more heap than the request did.
+        Sep9ValueLimits.check(sep9);
+
         GetCustomerResponse existing;
         try {
           existing =
@@ -196,9 +201,8 @@ public class SimpleInteractiveUrlConstructor extends InteractiveUrlConstructor {
         }
 
         Gson gson = GsonUtils.getInstance();
-        String gsonRequest = gson.toJson(sep9);
         PutCustomerRequest putCustomerRequest =
-            gson.fromJson(gsonRequest, PutCustomerRequest.class);
+            gson.fromJson(gson.toJsonTree(sep9), PutCustomerRequest.class);
         putCustomerRequest.setType(FORWARD_KYC_CUSTOMER_TYPE);
         putCustomerRequest.setAccount(jwt.getAccount());
         if (jwt.getOwnerMemo() != null) {
