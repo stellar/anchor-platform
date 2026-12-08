@@ -11,7 +11,9 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import okhttp3.Call;
+import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -19,6 +21,7 @@ import okhttp3.Response;
 import okhttp3.ResponseBody;
 
 public class NetUtil {
+  private static final OkHttpClient DEFAULT_CLIENT = OkHttpUtil.buildClient();
   private static final long DEFAULT_MAX_RESPONSE_SIZE = 100 * 1024;
   private static final char UTF8_BOM = '\uFEFF';
 
@@ -115,6 +118,32 @@ public class NetUtil {
     }
   }
 
+  /** As {@link HttpUrl#host()} reports them: lower case, IPv6 without the brackets. */
+  private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "::1");
+
+  /**
+   * Tells whether a URL travels over a channel that a certificate protects: {@code https} on any
+   * host, or {@code http} on exactly {@code localhost}, {@code 127.0.0.1} or {@code [::1]}.
+   *
+   * <p>The URL is parsed by OkHttp's {@link HttpUrl}, the parser of the client that sends the
+   * request, so the host checked is the host connected to. A parser that disagrees with the client
+   * (a {@code |} in the query that {@link java.net.URL} rejects, an underscore host that {@link
+   * java.net.URI} gives no host) would let a URL through the check that the client still sends. A
+   * loopback name in the userinfo, a subdomain or the query ({@code http://localhost@evil.example},
+   * {@code http://localhost.evil.example}) does not count. Any other scheme or an unparsable value
+   * returns false.
+   */
+  public static boolean isHttpsOrLoopbackHttp(String url) {
+    if (isEmpty(url)) {
+      return false;
+    }
+    HttpUrl parsed = HttpUrl.parse(url);
+    if (parsed == null) {
+      return false;
+    }
+    return parsed.isHttps() || LOOPBACK_HOSTS.contains(parsed.host());
+  }
+
   public static boolean isServerPortValid(String serverPort, boolean hostnameLookup) {
     if (isEmpty(serverPort)) return false;
     String[] tokens = Strings.split(serverPort, ":");
@@ -158,7 +187,7 @@ public class NetUtil {
   }
 
   static Call getCall(Request request) {
-    return OkHttpUtil.buildClient().newCall(request);
+    return DEFAULT_CLIENT.newCall(request);
   }
 
   static Call getCall(Request request, OkHttpClient client) {
