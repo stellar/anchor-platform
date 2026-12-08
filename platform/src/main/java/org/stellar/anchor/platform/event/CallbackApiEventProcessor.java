@@ -19,7 +19,11 @@ public class CallbackApiEventProcessor extends EventProcessor {
   private static final Set<Integer> RETRYABLE_CLIENT_ERRORS = Set.of(401, 403, 404, 408, 429);
 
   private final CallbackApiEventHandler eventHandler;
-  private final ExponentialBackoffTimer backoffTimer = new ExponentialBackoffTimer();
+  // The longest wait between two attempts. The consumer is kept alive after every wait, so this
+  // bounds the time between two polls while an event is being retried.
+  static final long MAX_BACKOFF_SECONDS = 30;
+  private final ExponentialBackoffTimer backoffTimer =
+      new ExponentialBackoffTimer(1, MAX_BACKOFF_SECONDS);
 
   public CallbackApiEventProcessor(
       String name,
@@ -76,6 +80,7 @@ public class CallbackApiEventProcessor extends EventProcessor {
   private void backoff() {
     try {
       getBackoffTimer().backoff();
+      keepAlive();
     } catch (InterruptedException e) {
       currentThread().interrupt();
     }
