@@ -25,8 +25,10 @@ import java.util.List;
  *   <li>{@code ::ffff:0:0:0/96} (IPv4-translated, RFC 2765) is blocked outright although the IANA
  *       registries do not list it: only a host with a SIIT translator for that prefix would route
  *       it, and then it reaches an IPv4 host chosen by the caller.
- *   <li>{@code ::ffff:0:0/96} (IPv4-mapped) is not listed: {@link InetAddress} turns every mapped
- *       address into an IPv4 address, so the IPv4 rows decide it.
+ *   <li>{@code ::ffff:0:0/96} (IPv4-mapped) is not listed: a mapped address must be judged on the
+ *       IPv4 address it carries (a mapped public address is public). {@link InetAddress#getByName}
+ *       already returns an IPv4 address for one, and {@code ClientDomainHelper} unwraps the 16-byte
+ *       form that a DNS answer can still carry, so the IPv4 rows decide it.
  *   <li>The standalone globally reachable blocks ({@code 192.31.196.0/24}, {@code 192.52.193.0/24},
  *       {@code 192.175.48.0/24}, {@code 2620:4f:8000::/48}) are not blocked.
  * </ul>

@@ -113,6 +113,19 @@ class ClientDomainClassESsrfTest {
     assertRefused("::ffff:240.0.0.5")
   }
 
+  // Edge case: a DNS answer can carry the 16-byte IPv4-mapped form (develop's #2123 unwrap)
+  @Test
+  fun `a DNS-returned 16-byte IPv4-mapped IPv6 embedding Class E is refused`() {
+    val bytes =
+      byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF.toByte(), 0xFF.toByte(), 240.toByte(), 0, 0, 5)
+    ClientDomainHelper.dns =
+      object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+          listOf(java.net.Inet6Address.getByAddress("mapped", bytes, 0))
+      }
+    assertRefused("mapped-class-e.attacker.example")
+  }
+
   // CDSSRF-12
   @Test
   fun `an IPv4-translated IPv6 literal carrying a loopback or Class E address is refused`() {
