@@ -2,16 +2,13 @@ package org.stellar.anchor.platform.callback;
 
 import static okhttp3.HttpUrl.get;
 
-import com.google.common.reflect.TypeToken;
 import com.google.gson.Gson;
 import com.google.gson.annotations.SerializedName;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.lang.reflect.Type;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
-import java.util.Map;
 import okhttp3.*;
 import okhttp3.HttpUrl.Builder;
 import org.springframework.http.HttpStatus;
@@ -23,6 +20,13 @@ import org.stellar.anchor.auth.AuthHelper;
 import org.stellar.anchor.util.Log;
 
 public class RestCustomerIntegration implements CustomerIntegration {
+  /**
+   * The longest value the lookup sends as a query parameter. Real values are far shorter (account
+   * 69, memo 64, type 64); the ceiling keeps a value that slipped past the service from becoming a
+   * multi-megabyte request line.
+   */
+  static final int MAX_QUERY_VALUE_LENGTH = 1024;
+
   private final String anchorEndpoint;
   private final OkHttpClient httpClient;
   private final AuthHelper authHelper;
@@ -47,14 +51,13 @@ public class RestCustomerIntegration implements CustomerIntegration {
       throws AnchorException {
     // prepare request
     Builder urlBuilder = getCustomerUrlBuilder();
-    Type type = new TypeToken<Map<String, ?>>() {}.getType();
-    Map<String, String> paramsMap = gson.fromJson(gson.toJson(customerRequest), type);
-    paramsMap.forEach(
-        (key, value) -> {
-          if (value != null) {
-            urlBuilder.addQueryParameter(key, value);
-          }
-        });
+    addQueryParameter(urlBuilder, "id", customerRequest.getId());
+    addQueryParameter(urlBuilder, "account", customerRequest.getAccount());
+    addQueryParameter(urlBuilder, "memo", customerRequest.getMemo());
+    addQueryParameter(urlBuilder, "transaction_id", customerRequest.getTransactionId());
+    addQueryParameter(urlBuilder, "memo_type", customerRequest.getMemoType());
+    addQueryParameter(urlBuilder, "type", customerRequest.getType());
+    addQueryParameter(urlBuilder, "lang", customerRequest.getLang());
 
     HttpUrl url = urlBuilder.build();
 
@@ -83,6 +86,17 @@ public class RestCustomerIntegration implements CustomerIntegration {
       }
       return getCustomerResponse;
     }
+  }
+
+  private static void addQueryParameter(Builder urlBuilder, String name, String value)
+      throws BadRequestException {
+    if (value == null) {
+      return;
+    }
+    if (value.length() > MAX_QUERY_VALUE_LENGTH) {
+      throw new BadRequestException("invalid customer lookup parameter");
+    }
+    urlBuilder.addQueryParameter(name, value);
   }
 
   @Override

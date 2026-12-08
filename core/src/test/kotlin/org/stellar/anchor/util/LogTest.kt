@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.Logger
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.api.sep.sep31.Sep31PostTransactionRequest
 import org.stellar.anchor.config.PII
 import org.stellar.anchor.util.Log.shorter
 
@@ -72,6 +73,45 @@ internal class LogTest {
 
     Log.trace("Hello", detail)
     verify { logger.trace("Hello$wantTestPIIJson") }
+  }
+
+  // ANCHOR-1624 (HackerOne #4265236, LOGV-07): any Gson log of the SEP-31 request omits the two
+  // customer ids and keeps the other parameters.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test Log info of a SEP-31 request omits sender_id and receiver_id`() {
+    every { Log.getLogger() } returns logger
+    val written = slot<String>()
+    every { logger.info(capture(written)) } answers {}
+
+    val request = Sep31PostTransactionRequest()
+    request.amount = "100"
+    request.assetCode = "USDC"
+    request.fundingMethod = "SEPA"
+    request.senderId = "SENDER-SENTINEL-7f3a"
+    request.receiverId = "RECEIVER-SENTINEL-91c2"
+
+    Log.info(request)
+
+    assertTrue(written.isCaptured)
+    assertFalse(written.captured.contains("SENDER-SENTINEL-7f3a"))
+    assertFalse(written.captured.contains("RECEIVER-SENTINEL-91c2"))
+    assertFalse(written.captured.contains("sender_id"))
+    assertFalse(written.captured.contains("receiver_id"))
+    assertTrue(written.captured.contains("\"amount\":\"100\""))
+    assertTrue(written.captured.contains("\"asset_code\":\"USDC\""))
+    assertTrue(written.captured.contains("\"funding_method\":\"SEPA\""))
+  }
+
+  @Test
+  fun `test the SEP-31 request still binds sender_id and receiver_id from a JSON body`() {
+    val json = """{"amount":"100","asset_code":"USDC","sender_id":"S1","receiver_id":"R1"}"""
+
+    val request =
+      GsonUtils.builder().create().fromJson(json, Sep31PostTransactionRequest::class.java)
+
+    assertEquals("S1", request.senderId)
+    assertEquals("R1", request.receiverId)
   }
 
   @Test
