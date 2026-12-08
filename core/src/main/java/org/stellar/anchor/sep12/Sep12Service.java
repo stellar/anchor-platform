@@ -29,6 +29,7 @@ import org.stellar.anchor.event.EventService;
 import org.stellar.anchor.sep31.CustomerOwnershipReconciliation;
 import org.stellar.anchor.sep31.OwnerKeyResolver;
 import org.stellar.anchor.sep31.Sep31CustomerIdOwnerStore;
+import org.stellar.anchor.sep9.Sep9ValueLimits;
 import org.stellar.anchor.util.Log;
 import org.stellar.anchor.util.MemoHelper;
 import org.stellar.sdk.xdr.MemoType;
@@ -78,6 +79,9 @@ public class Sep12Service {
 
   public Sep12PutCustomerResponse putCustomer(WebAuthJwt token, Sep12PutCustomerRequest request)
       throws AnchorException {
+    // Before anything reads or copies the values: a long value costs far more heap when it is
+    // written as the PUT /customer body than it takes in the request.
+    Sep9ValueLimits.check(request);
 
     boolean isNewCustomer = request.getId() == null && request.getTransactionId() == null;
 
