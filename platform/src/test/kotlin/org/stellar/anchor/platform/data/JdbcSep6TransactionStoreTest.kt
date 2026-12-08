@@ -1,6 +1,8 @@
 package org.stellar.anchor.platform.data
 
+import io.mockk.Called
 import io.mockk.MockKAnnotations
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
 import io.mockk.slot
@@ -301,5 +303,131 @@ class JdbcSep6TransactionStoreTest {
       GetTransactionsRequest.builder().assetCode("USDC").noOlderThan("not-a-date").build()
 
     assertThrows<SepValidationException> { store.findTransactions("GACCOUNT", null, request) }
+  }
+
+  // ---- HackerOne #4265645 / ANCHOR-1628: bound the paging_id and no_older_than echo ----------
+
+  // 69 characters; the longest plausible zoned date (a long region id and nanoseconds).
+  private val longZonedDate =
+    "2023-12-31T23:00:00.123456789+01:00[America/Argentina/ComodRivadavia]"
+
+  private val noRow = null as JdbcSep6Transaction?
+
+  private fun listWith(pagingId: String?, noOlderThan: String?) {
+    val request =
+      GetTransactionsRequest.builder()
+        .assetCode("USDC")
+        .limit(10)
+        .pagingId(pagingId)
+        .noOlderThan(noOlderThan)
+        .build()
+    store.findTransactions("GACCOUNT", null, request)
+  }
+
+  /** Runs a listing that reaches the query and returns the `noOlderThan` the repo received. */
+  private fun noOlderThanReceived(noOlderThan: String): Instant {
+    clearMocks(txnRepo, answers = false)
+    every { txnRepo.findTransactionsWithFilters(any(), any(), any(), any(), any(), any()) } returns
+      emptyList()
+    listWith(null, noOlderThan)
+    val slot = slot<Instant>()
+    verify { txnRepo.findTransactionsWithFilters(any(), any(), any(), capture(slot), any(), any()) }
+    return slot.captured
+  }
+
+  @Test
+  fun `regression an unknown paging_id is echoed within the bound`() {
+    for (id in listOf("paging-txn-id", "3c1d2a40-7a63-4f0e-9d6b-1f2e3a4b5c6d", "")) {
+      every { txnRepo.findOneByTransactionId(id) } returns noRow
+      val ex = assertThrows<SepValidationException> { listWith(id, null) }
+      assertEquals("invalid paging_id field: $id", ex.message)
+      verify(exactly = 1) { txnRepo.findOneByTransactionId(id) }
+    }
+    verify(exactly = 0) {
+      txnRepo.findTransactionsWithFilters(any(), any(), any(), any(), any(), any())
+    }
+  }
+
+  // Values over the bound: just over it, and 1,000,000 characters (letters and the control
+  // character Gson writes as six).
+  private fun overBoundValues(): List<String> =
+    listOf("A".repeat(256), "A".repeat(1_000_000), "\u0001".repeat(1_000_000)).onEach {
+      assertTrue(it.length == 256 || it.length == 1_000_000)
+    }
+
+  private fun assertNoPartOfValue(message: String?, value: String) {
+    assertNotNull(message)
+    assertFalse(message!!.contains(value.take(20)), "the message repeats part of the value")
+    assertTrue(message.length < 100, "the message is ${message.length} characters")
+  }
+
+  @Test
+  fun `findTransactions refuses a paging_id over the bound before any repository call`() {
+    for (value in overBoundValues()) {
+      val ex = assertThrows<SepValidationException> { listWith(value, null) }
+      assertEquals("invalid paging_id field", ex.message)
+      assertNoPartOfValue(ex.message, value)
+    }
+    verify { txnRepo wasNot Called }
+  }
+
+  @Test
+  fun `findTransactions refuses a no_older_than over the bound before any repository call`() {
+    for (value in overBoundValues()) {
+      val ex = assertThrows<SepValidationException> { listWith(null, value) }
+      assertEquals("invalid no_older_than field", ex.message)
+      assertNoPartOfValue(ex.message, value)
+    }
+    verify { txnRepo wasNot Called }
+  }
+
+  @Test
+  fun `findTransactions refuses an over-bound value from a memo caller before any repository call`() {
+    val value = "\u0001".repeat(1_000_000)
+    val request = GetTransactionsRequest.builder().assetCode("USDC").pagingId(value).build()
+
+    val ex =
+      assertThrows<SepValidationException> { store.findTransactions("GACCOUNT", "12345", request) }
+
+    assertEquals("invalid paging_id field", ex.message)
+    verify { txnRepo wasNot Called }
+  }
+
+  @Test
+  fun `findTransactions looks up a paging_id of exactly 255 characters once`() {
+    val id = "b".repeat(255)
+    assertEquals(255, id.length)
+    every { txnRepo.findOneByTransactionId(id) } returns noRow
+
+    val ex = assertThrows<SepValidationException> { listWith(id, null) }
+
+    assertEquals("invalid paging_id field: $id", ex.message)
+    verify(exactly = 1) { txnRepo.findOneByTransactionId(id) }
+  }
+
+  @Test
+  fun `findTransactions parses a no_older_than of exactly 255 characters`() {
+    val value = "c".repeat(255)
+    assertEquals(255, value.length)
+
+    val ex = assertThrows<SepValidationException> { listWith(null, value) }
+
+    assertEquals("invalid no_older_than field: $value", ex.message)
+  }
+
+  @Test
+  fun `regression a no_older_than that does not parse is echoed within the bound`() {
+    val ex = assertThrows<SepValidationException> { listWith(null, "not-a-date") }
+    assertEquals("invalid no_older_than field: not-a-date", ex.message)
+  }
+
+  @Test
+  fun `regression valid no_older_than dates parse to the same instant`() {
+    assertEquals(Instant.parse("2024-01-01T00:00:00Z"), noOlderThanReceived("2024-01-01T00:00:00Z"))
+    assertEquals(69, longZonedDate.length)
+    assertEquals(
+      Instant.parse("2023-12-31T22:00:00.123456789Z"),
+      noOlderThanReceived(longZonedDate)
+    )
   }
 }
