@@ -9,6 +9,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.MultipartConfigFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.util.unit.DataSize;
 import org.stellar.anchor.MoreInfoUrlConstructor;
 import org.stellar.anchor.api.callback.CustomerIntegration;
@@ -30,6 +31,7 @@ import org.stellar.anchor.platform.condition.OnAllSepsEnabled;
 import org.stellar.anchor.platform.condition.OnAnySepsEnabled;
 import org.stellar.anchor.platform.config.*;
 import org.stellar.anchor.platform.service.SimpleInteractiveUrlConstructor;
+import org.stellar.anchor.platform.utils.FormBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.RequestBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.TransactionCreationRateLimiter;
 import org.stellar.anchor.sep1.Sep1Service;
@@ -126,6 +128,23 @@ public class SepBeans {
     factory.setMaxFileSize(DataSize.ofBytes(maxRequestBodySize));
     factory.setMaxRequestSize(DataSize.ofBytes(maxRequestBodySize));
     return factory.createMultipartConfig();
+  }
+
+  @Bean
+  public FilterRegistrationBean<FormBodySizeLimitFilter> formBodySizeLimitFilter(
+      SepServerConfig sepServerConfig) throws InvalidConfigException {
+    long maxFormBodySize = sepServerConfig.getMaxFormBodySize();
+    if (maxFormBodySize <= 0) {
+      throw new InvalidConfigException(
+          "sep_server.max_form_body_size must be a positive number of bytes");
+    }
+    FilterRegistrationBean<FormBodySizeLimitFilter> registrationBean =
+        new FilterRegistrationBean<>();
+    registrationBean.setFilter(new FormBodySizeLimitFilter(maxFormBodySize));
+    registrationBean.addUrlPatterns("/*");
+    // Must run before Spring's FormContentFilter, which parses the form body.
+    registrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+    return registrationBean;
   }
 
   /**

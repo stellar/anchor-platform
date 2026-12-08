@@ -42,7 +42,8 @@ stellar_network:
   #   `rpc`: Use the Soroban RPC API to connect to the Stellar network.
   type: horizon
 
-  # The rpc server endpoint.
+  # The rpc server endpoint. It must use `https`; plain `http` is accepted only for `localhost`,
+  # `127.0.0.1` and `[::1]`. Any other `http` URL stops the platform at startup.
   # example:
   #   rpc_url: https://soroban-testnet.stellar.org
   rpc_url:
@@ -58,7 +59,8 @@ stellar_network:
       # The HTTP header name of the Bearer token.
       name: Authorization
 
-  # The horizon server endpoint.
+  # The horizon server endpoint. It must use `https`; plain `http` is accepted only for `localhost`,
+  # `127.0.0.1` and `[::1]`. Any other `http` URL stops the platform at startup.
   horizon_url: https://horizon-testnet.stellar.org
 
 ##############################
@@ -203,6 +205,12 @@ platform_server:
   # The maximum size, in bytes, of a request body the Platform server accepts. Larger requests
   # are rejected with HTTP 413 before they are read into memory.
   max_request_body_size: 1048576
+  # The maximum size, in bytes, of the body of a form-encoded (`application/x-www-form-urlencoded`) PUT, PATCH or
+  # DELETE request. A larger body is rejected with HTTP 413 before the web framework reads it, because the framework
+  # parses such a body into memory, about 30 times its size, before any authentication. The cap times 30 times the
+  # number of concurrent request threads (200 by default) must stay under the JVM heap.
+  # No Platform API route reads a form: they take JSON or path variables only.
+  max_form_body_size: 16384
   # The maximum number of records a single PATCH /transactions request can update.
   max_patch_records: 1000
   # The maximum number of JSON values (objects, arrays, strings, numbers, booleans, nulls) a
@@ -252,6 +260,12 @@ sep_server:
   # Ex: trusted_proxies: [10.0.0.0/8, 2001:db8::/32]
   # Ex: trusted_proxies: 10.0.0.0/8,2001:db8::/32
   trusted_proxies:
+  # The maximum size, in bytes, of the body of a form-encoded (`application/x-www-form-urlencoded`) PUT, PATCH or
+  # DELETE request. A larger body is rejected with HTTP 413 before the web framework reads it, because the framework
+  # parses such a body into memory, about 30 times its size, before any authentication. The cap times 30 times the
+  # number of concurrent request threads (200 by default) must stay under the JVM heap.
+  # SEP-12 form fields are a few hundred bytes; binary fields are sent as multipart, which this limit does not cover.
+  max_form_body_size: 16384
 
 ######################
 # SEP-1 Configuration
@@ -558,6 +572,12 @@ events:
   # Whether to enable event delivery. If false, the events will not be sent to the event publisher.
   enabled: false
 
+  # Event delivery is at-least-once. If the consumer loses its place in the queue (for example the
+  # Kafka commit of the event being handled fails), that one event is read and delivered again.
+  # A receiver tells a repeat by the event `id` and must not act on the same `id` twice.
+  # The Kafka consumer reads at most 50 records per poll, commits after each handled event, and
+  # allows 15 minutes between two polls.
+
   # The configuration of the event queue.
   queue:
     # The type of the queue.
@@ -788,3 +808,10 @@ rpc:
   ## The maximum number of JSON values a JSON-RPC request body may hold. Checked while the body is
   ## read, so it also bounds the memory a body can make the server build.
   max_json_nodes: 10000
+  ## What to do with a payment that reaches the ledger at or after its firm quote's expiry
+  ## (SEP-6/24 withdrawals and SEP-31 transactions bound to a quote).
+  ## false: record the payment and put the transaction in the `error` status with a message that
+  ##        names the quote's expiry and the payment's ledger time. The business server continues
+  ##        it with `notify_transaction_recovery`.
+  ## true:  honor the payment at the quoted amounts, as before, and log a warning.
+  honor_late_quote_payments: false
