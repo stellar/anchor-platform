@@ -52,6 +52,7 @@ import org.stellar.anchor.setupMock
 import org.stellar.anchor.util.ClientDomainHelper
 import org.stellar.anchor.util.ClientDomainTomlFixtures
 import org.stellar.anchor.util.GsonUtils
+import org.stellar.anchor.util.Log
 import org.stellar.anchor.util.NetUtil
 import org.stellar.sdk.*
 import org.stellar.sdk.Network.*
@@ -1843,6 +1844,78 @@ internal class Sep10ServiceTest {
     }
   }
 
+  // ---- Signature-hint collisions (HackerOne #4261803 / ANCHOR-1615) ----
+
+  private val sharedHint = byteArrayOf(0x17, 0x52, 0xee.toByte(), 0x3a)
+
+  private val hintRefusal =
+    "Invalid SEP 10 challenge. Too many signatures share a hint with the account's signers."
+
+  /** Valid Ed25519 public keys, with no private key, whose last 4 bytes are [hint]. */
+  private fun publicKeysSharingHint(count: Int, hint: ByteArray): List<KeyPair> {
+    val random = java.util.Random(11)
+    val message = ByteArray(32)
+    val signature = ByteArray(64)
+    val keys = mutableListOf<KeyPair>()
+    while (keys.size < count) {
+      val raw = ByteArray(32).also { random.nextBytes(it) }
+      System.arraycopy(hint, 0, raw, 28, 4)
+      val key = KeyPair.fromPublicKey(raw)
+      try {
+        // The SDK skips a signer that is not a valid curve point, so only valid points cost work.
+        key.verify(message, signature)
+      } catch (e: IllegalStateException) {
+        continue
+      }
+      keys.add(key)
+    }
+    return keys
+  }
+
+  /**
+   * The challenge for [clientKeyPair]'s account, signed by the server, with one extra signature per
+   * entry of [hints]: a real signature of the challenge hash made by an unrelated key, carrying
+   * that hint.
+   */
+  private fun challengeWithSignatureHints(hints: List<ByteArray>): String {
+    val network = Network(TESTNET.networkPassphrase)
+    val xdr = createTestChallengeSignedBy(TEST_HOME_DOMAIN, listOf())
+    val txn = Transaction.fromEnvelopeXdr(xdr, network) as Transaction
+    hints.forEach { hint ->
+      txn.addSignature(
+        org.stellar.sdk.xdr.DecoratedSignature(
+          org.stellar.sdk.xdr.SignatureHint(hint),
+          org.stellar.sdk.xdr.Signature(KeyPair.random().sign(txn.hash())),
+        )
+      )
+    }
+    return txn.toEnvelopeXdrBase64()
+  }
+
+  private fun signatureCount(xdr: String): Int =
+    (Transaction.fromEnvelopeXdr(xdr, Network(TESTNET.networkPassphrase)) as Transaction)
+      .signatures
+      .size
+
+  private fun randomHints(count: Int): List<ByteArray> {
+    val random = java.util.Random(5)
+    return List(count) { ByteArray(4).also { random.nextBytes(it) } }
+  }
+
+  private fun verifyThresholdCalls(exactly: Int) {
+    verify(exactly = exactly) {
+      Sep10Challenge.verifyChallengeTransactionThreshold(
+        any<String>(),
+        any<String>(),
+        any<Network>(),
+        any<String>(),
+        any<String>(),
+        any<Int>(),
+        any<Set<Sep10Challenge.Signer>>(),
+      )
+    }
+  }
+
   // HackerOne #4209933: the real helper, no static mock. The document is one table header of a
   // single 68,000-character segment followed by thousands of inline tables; it has no SIGNING_KEY.
   @Test
@@ -1862,6 +1935,293 @@ internal class Sep10ServiceTest {
         "the fetch did not run on the bounded client_domain pool",
       )
     }
+  }
+
+  // SEP10H-01, SEP10H-02
+  @Test
+  @LockAndMockStatic([Sep10Challenge::class])
+  fun `test validate challenge refuses the reporter's 19 signatures sharing the hint of 20 signers before verifying`() {
+    mockAccount(publicKeysSharingHint(20, sharedHint).map { signer(it, 1) }, 1)
+    val xdr = challengeWithSignatureHints(List(19) { sharedHint })
+    assertEquals(20, signatureCount(xdr)) // 19 crafted + the server's
+
+    val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    assertEquals("$hintRefusal account_id=${clientKeyPair.accountId}", ex.message)
+    verifyThresholdCalls(exactly = 0)
+  }
+
+  // SEP10H-03: pairs (3) == signatures (2) + 1
+  @Test
+  @LockAndMockStatic([Sep10Challenge::class])
+  fun `test validate challenge passes a challenge with hint pairs equal to signatures plus one to the SDK`() {
+    mockAccount(publicKeysSharingHint(3, sharedHint).map { signer(it, 1) }, 1)
+    val xdr = challengeWithSignatureHints(List(1) { sharedHint })
+    assertEquals(2, signatureCount(xdr))
+
+    val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    verifyThresholdCalls(exactly = 1)
+    assertTrue(!ex.message!!.contains("Too many signatures share a hint"), ex.message)
+  }
+
+  // SEP10H-04: pairs (4) == signatures (2) + 1 + 1
+  @Test
+  @LockAndMockStatic([Sep10Challenge::class])
+  fun `test validate challenge refuses a challenge with hint pairs one over signatures plus one`() {
+    mockAccount(publicKeysSharingHint(4, sharedHint).map { signer(it, 1) }, 1)
+    val xdr = challengeWithSignatureHints(List(1) { sharedHint })
+    assertEquals(2, signatureCount(xdr))
+
+    val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    assertEquals("$hintRefusal account_id=${clientKeyPair.accountId}", ex.message)
+    verifyThresholdCalls(exactly = 0)
+  }
+
+  // SEP10H-18: the reporter's variant with a few shared-hint signatures padded with random ones:
+  // 2 x 20 = 40 pairs against 20 signatures, which the earlier bound (signatures + signers = 41)
+  // let through
+  @Test
+  @LockAndMockStatic([Sep10Challenge::class])
+  fun `test validate challenge refuses 2 shared-hint signatures padded with 17 random ones against 20 shared-hint signers`() {
+    val signers =
+      publicKeysSharingHint(20, sharedHint).map { signer(it, 1) } + signer(clientKeyPair, 1)
+    mockAccount(signers, 1)
+    val xdr = challengeWithSignatureHints(List(2) { sharedHint } + randomHints(17))
+    assertEquals(20, signatureCount(xdr)) // 2 + 17 crafted + the server's
+
+    val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    assertEquals("$hintRefusal account_id=${clientKeyPair.accountId}", ex.message)
+    verifyThresholdCalls(exactly = 0)
+  }
+
+  // SEP10H-19: the most work left for the SDK, one shared-hint signature against 20 signers
+  @Test
+  @LockAndMockStatic([Sep10Challenge::class])
+  fun `test validate challenge passes one shared-hint signature padded with random ones to the SDK`() {
+    mockAccount(publicKeysSharingHint(20, sharedHint).map { signer(it, 1) }, 1)
+    val xdr = challengeWithSignatureHints(List(1) { sharedHint } + randomHints(18))
+    assertEquals(20, signatureCount(xdr)) // 1 + 18 crafted + the server's
+
+    val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    verifyThresholdCalls(exactly = 1)
+    assertTrue(!ex.message!!.contains("Too many signatures share a hint"), ex.message)
+  }
+
+  // SEP10H-05: the reporter's control, same size, random hints
+  @Test
+  @LockAndMockStatic([Sep10Challenge::class])
+  fun `test validate challenge passes the same 19 signatures with random hints to the SDK`() {
+    mockAccount(publicKeysSharingHint(20, sharedHint).map { signer(it, 1) }, 1)
+    val xdr = challengeWithSignatureHints(randomHints(19))
+    assertEquals(20, signatureCount(xdr))
+
+    val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    verifyThresholdCalls(exactly = 1)
+    assertTrue(!ex.message!!.contains("Too many signatures share a hint"), ex.message)
+  }
+
+  // SEP10H-08: weights 1, 2, 3, medium threshold 3, signed by the weight-1 and weight-2 signers
+  @Test
+  fun `test validate challenge succeeds with two of three weighted signers meeting the threshold`() {
+    val w1 = KeyPair.random()
+    val w2 = KeyPair.random()
+    val w3 = KeyPair.random()
+    mockAccount(listOf(signer(w1, 1), signer(w2, 2), signer(w3, 3)), 3)
+
+    val token = validate(createTestChallengeSignedBy(TEST_HOME_DOMAIN, listOf(w1, w2)))
+
+    assertTrue(token.sub.startsWith(clientKeyPair.accountId))
+  }
+
+  // SEP10H-09: two signers share a hint, one of them signs
+  @Test
+  fun `test validate challenge succeeds when one of two signers that share a hint signs`() {
+    val signing = KeyPair.random()
+    val sameHint = publicKeysSharingHint(1, signing.publicKey.copyOfRange(28, 32)).single()
+    mockAccount(listOf(signer(signing, 1), signer(sameHint, 1)), 1)
+
+    val token = validate(createTestChallengeSignedBy(TEST_HOME_DOMAIN, listOf(signing)))
+
+    assertTrue(token.sub.startsWith(clientKeyPair.accountId))
+  }
+
+  // SEP10H-11: the account is not on the ledger, signed by the server and the account key
+  @Test
+  fun `test validate challenge succeeds for an account missing from the ledger signed by its own key`() {
+    every { ledgerClient.getAccount(any()) } answers
+      {
+        throw AccountNotFoundException(clientKeyPair.accountId)
+      }
+
+    val token = validate(createTestChallengeSignedBy(TEST_HOME_DOMAIN, listOf(clientKeyPair)))
+
+    assertTrue(token.sub.startsWith(clientKeyPair.accountId))
+  }
+
+  // SEP10H-14, SEP10H-15: signers the SDK never receives are not counted
+  @ParameterizedTest
+  @ValueSource(strings = ["ED25519_WEIGHT_0", "PRE_AUTH_TX_WEIGHT_1"])
+  @LockAndMockStatic([Sep10Challenge::class])
+  fun `test validate challenge does not count weight-0 or non-ED25519 signers`(shape: String) {
+    val keys = publicKeysSharingHint(20, sharedHint)
+    val testSigners =
+      keys.map {
+        if (shape == "ED25519_WEIGHT_0") signer(it, 0)
+        else TestSigner(it.accountId, "SIGNER_KEY_TYPE_PRE_AUTH_TX", 1, "")
+      }
+    mockAccount(testSigners, 1)
+    val xdr = challengeWithSignatureHints(List(19) { sharedHint })
+
+    val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    verifyThresholdCalls(exactly = 1)
+    assertTrue(!ex.message!!.contains("Too many signatures share a hint"), ex.message)
+  }
+
+  // SEP10H-17: the server signature only, 20 signers sharing a hint
+  @Test
+  @LockAndMockStatic([Sep10Challenge::class])
+  fun `test validate challenge counts no pairs for a challenge without client signatures`() {
+    mockAccount(publicKeysSharingHint(20, sharedHint).map { signer(it, 1) }, 1)
+    val xdr = challengeWithSignatureHints(listOf())
+    assertEquals(1, signatureCount(xdr))
+
+    val ex = assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    verifyThresholdCalls(exactly = 1)
+    assertTrue(!ex.message!!.contains("Too many signatures share a hint"), ex.message)
+  }
+
+  // SEP10H-16
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test validate challenge logs the counts of a refused challenge and no signature or key bytes`() {
+    val keys = publicKeysSharingHint(20, sharedHint)
+    mockAccount(keys.map { signer(it, 1) }, 1)
+    val xdr = challengeWithSignatureHints(List(19) { sharedHint })
+    val logged = mutableListOf<String>()
+    every { Log.infoF(any(), *anyVararg()) } answers
+      {
+        val format = firstArg<String>()
+        val values = args.drop(1).flatMap { if (it is Array<*>) it.toList() else listOf(it) }
+        logged.add("$format | ${values.joinToString(" | ")}")
+      }
+
+    assertThrows<InvalidSep10ChallengeException> { validate(xdr) }
+
+    val refusals =
+      logged.filter { it.startsWith("Refusing challenge with colliding signature hints") }
+    assertEquals(1, refusals.size, logged.toString())
+    assertEquals(
+      "Refusing challenge with colliding signature hints. account={}, signatures={}, signers={}, hint_pairs={} | " +
+        "${Log.shorter(clientKeyPair.accountId)} | 20 | 20 | 380",
+      refusals.single(),
+    )
+    val everything = logged.joinToString("\n")
+    assertTrue(keys.none { everything.contains(it.accountId) }, "a signer key was logged")
+    assertTrue(!everything.contains("1752ee3a", ignoreCase = true), "the hint was logged")
+  }
+
+  private fun accountOf(id: String, accountSigners: List<TestSigner>, medium: Int) =
+    mockk<LedgerClient.Account> {
+      every { accountId } returns id
+      every { sequenceNumber } returns 1
+      every { signers } returns accountSigners.map { it.toSigner() }
+      every { thresholds.medium } returns medium
+    }
+
+  // SEP10H-13: the reporter's flood, with the wrapper's lock in place
+  @Test
+  fun `test legitimate logins stay fast while the crafted hint envelope is replayed without pause`() {
+    val network = Network(TESTNET.networkPassphrase)
+    val server = KeyPair.fromSecretSeed(TEST_SIGNING_SEED)
+    val accounts = java.util.concurrent.ConcurrentHashMap<String, LedgerClient.Account>()
+    accounts[clientKeyPair.accountId] =
+      accountOf(
+        clientKeyPair.accountId,
+        publicKeysSharingHint(20, sharedHint).map { signer(it, 1) },
+        1,
+      )
+    val users = List(60) { KeyPair.random() }
+    users.forEach { accounts[it.accountId] = accountOf(it.accountId, listOf(signer(it, 1)), 1) }
+    every { ledgerClient.getAccount(any()) } answers { accounts.getValue(firstArg()) }
+
+    val crafted = challengeWithSignatureHints(List(19) { sharedHint })
+    fun login(user: KeyPair): Sep10Jwt {
+      val now = System.currentTimeMillis() / 1000L
+      val txn =
+        Sep10ChallengeWrapper.instance()
+          .newChallenge(
+            server,
+            network,
+            user.accountId,
+            TEST_HOME_DOMAIN,
+            TEST_WEB_AUTH_DOMAIN,
+            TimeBounds(now, now + 900),
+            "",
+            "",
+            null,
+          )
+      txn.sign(user)
+      return validate(txn.toEnvelopeXdrBase64())
+    }
+    login(
+      KeyPair.random().also {
+        accounts[it.accountId] = accountOf(it.accountId, listOf(signer(it, 1)), 1)
+      }
+    ) // warm-up
+
+    val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+    val attacks = java.util.concurrent.atomic.AtomicLong()
+    val refused = java.util.concurrent.atomic.AtomicLong()
+    val attackers =
+      List(8) {
+        Thread {
+          while (!stop.get()) {
+            attacks.incrementAndGet()
+            try {
+              sep10Service.validateChallenge(ValidationRequest().also { it.transaction = crafted })
+            } catch (e: InvalidSep10ChallengeException) {
+              if (e.message!!.startsWith(hintRefusal)) refused.incrementAndGet()
+            }
+          }
+        }
+      }
+    attackers.forEach { it.start() }
+
+    val latenciesMs = mutableListOf<Long>()
+    val failures = mutableListOf<String>()
+    val deadline = System.nanoTime() + 5_000_000_000L
+    var next = 0
+    while (System.nanoTime() < deadline && next < users.size) {
+      val user = users[next++]
+      val started = System.nanoTime()
+      try {
+        val token = login(user)
+        if (!token.sub.startsWith(user.accountId)) failures.add("wrong subject ${token.sub}")
+      } catch (e: Exception) {
+        failures.add(e.toString())
+      }
+      latenciesMs.add((System.nanoTime() - started) / 1_000_000)
+      Thread.sleep(100)
+    }
+    stop.set(true)
+    attackers.forEach { it.join() }
+
+    assertTrue(attacks.get() > 0, "the attackers did not run")
+    assertEquals(
+      attacks.get(),
+      refused.get(),
+      "every attacker call must be the pre-check's refusal"
+    )
+    assertTrue(latenciesMs.size >= 30, "only ${latenciesMs.size} logins ran in 5 s")
+    assertEquals(listOf<String>(), failures)
+    assertTrue(latenciesMs.max() < 500, "slowest login ${latenciesMs.max()} ms; all: $latenciesMs")
   }
 
   // HackerOne #4210811: a dotted key inside an inline table, `x={a.a.a...a={}}`, 100,009 bytes.
