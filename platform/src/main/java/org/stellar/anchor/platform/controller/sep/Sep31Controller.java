@@ -18,6 +18,7 @@ import org.stellar.anchor.api.sep.sep31.*;
 import org.stellar.anchor.auth.WebAuthJwt;
 import org.stellar.anchor.platform.condition.OnAllSepsEnabled;
 import org.stellar.anchor.platform.utils.TransactionCreationRateLimiter;
+import org.stellar.anchor.sep31.Sep31RequestLogView;
 import org.stellar.anchor.sep31.Sep31Service;
 
 @RestController
@@ -55,7 +56,7 @@ public class Sep31Controller {
     WebAuthJwt webAuthJwt = SepRequestHelper.getToken(servletRequest);
     rateLimiter.checkAndRecord(webAuthJwt);
     request.setRequestClientIpAddress(getClientIpAddress(servletRequest));
-    debug("POST /transactions request:", request);
+    debug("POST /transactions request:", Sep31RequestLogView.from(request));
     return sep31Service.postTransaction(webAuthJwt, request);
   }
 

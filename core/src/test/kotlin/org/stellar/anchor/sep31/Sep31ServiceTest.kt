@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.slf4j.Logger
 import org.stellar.anchor.LockAndMockStatic
@@ -451,6 +453,7 @@ class Sep31ServiceTest {
   fun `test updateFee does not log client IP or bank fields`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     Context.reset()
@@ -475,12 +478,187 @@ class Sep31ServiceTest {
     assertFalse(allLogged.contains("SWIFT"))
     // Non-PII diagnostics remain visible (AC2: asset code, destination asset, amount, quote id).
     assertTrue(allLogged.contains(request.assetCode))
-    assertTrue(allLogged.contains(request.senderId))
-    assertTrue(allLogged.contains(request.receiverId))
+    // ANCHOR-1624 (LOGV-05): the customer ids are not part of the logged view.
+    assertFalse(allLogged.contains(request.senderId))
+    assertFalse(allLogged.contains(request.receiverId))
     assertTrue(allLogged.contains(request.amount))
     assertTrue(allLogged.contains(request.destinationAsset))
     assertTrue(allLogged.contains(request.quoteId))
     assertTrue(allLogged.contains("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"))
+  }
+
+  private fun controlChars(length: Int): String = String(CharArray(length) { '\u0001' })
+
+  /** Runs updateFee with the request in the context and returns every line written at INFO. */
+  private fun updateFeeLines(): List<String> {
+    every { Log.getLogger() } returns logger
+    val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
+    every { logger.info(capture(loggedLines)) } answers {}
+    Context.reset()
+    Context.get().request = request
+    Context.get().webAuthJwt = TestHelper.createWebAuthJwt()
+    Context.get().asset = asset
+    every { sep31Config.paymentType } returns STRICT_SEND
+    every { rateIntegration.getRate(any()) } returns
+      GetRateResponse(GetRateResponse.Rate.builder().fee(fee).build())
+
+    sep31Service.updateFee()
+
+    assertTrue(loggedLines.isNotEmpty())
+    return loggedLines
+  }
+
+  // ANCHOR-1624 (HackerOne #4265236): LOGV-01, LOGV-05 at the call site.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee logs a view of the request and never the customer ids`() {
+    request.senderId = "SENDER-SENTINEL-7f3a"
+    request.receiverId = "RECEIVER-SENTINEL-91c2"
+    request.destinationAsset = stellarJPYC
+
+    val lines = updateFeeLines()
+
+    assertEquals(2, lines.size)
+    assertTrue(
+      lines[0].startsWith(
+        """Requesting fee for request:{"values":{"amount":"500","asset_code":"USDC","destination_asset":"$stellarJPYC"}}"""
+      ),
+      lines[0],
+    )
+    for (line in lines) {
+      assertFalse(line.contains("SENDER-SENTINEL-7f3a"))
+      assertFalse(line.contains("RECEIVER-SENTINEL-91c2"))
+      assertFalse(line.contains("sender_id"))
+      assertFalse(line.contains("receiver_id"))
+    }
+  }
+
+  // LOGV-06: the line written after the rate call carries the view and the fee, not the request.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee logs the view and the fee after the rate call`() {
+    request.senderId = "SENDER-SENTINEL-7f3a"
+    request.destinationAsset = stellarJPYC
+
+    val lines = updateFeeLines()
+
+    assertEquals(2, lines.size)
+    assertTrue(lines[1].startsWith("Fee for request:{"), lines[1])
+    assertTrue(
+      lines[1].contains(
+        """"request":{"values":{"amount":"500","asset_code":"USDC","destination_asset":"$stellarJPYC"}}"""
+      ),
+      lines[1],
+    )
+    assertTrue(lines[1].contains(""""fee":{"total":"2","asset":"${fee.asset}""""), lines[1])
+    assertFalse(lines[1].contains("SENDER-SENTINEL-7f3a"))
+  }
+
+  // LOGV-03 at the call site: the unbounded string is cut in what the helper writes.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee cuts a destination_asset of 1047000 characters in both lines`() {
+    val reporterValue = controlChars(1_047_000)
+    assertEquals(1_047_000, reporterValue.length)
+    request.destinationAsset = reporterValue
+
+    val lines = updateFeeLines()
+
+    assertEquals(2, lines.size)
+    val cut = "\\u0001".repeat(200) + "...(length 1047000)"
+    for (line in lines) {
+      assertTrue(line.contains(""""destination_asset":"$cut""""), "line of ${line.length} chars")
+      assertTrue(line.length < 12_000, "line of ${line.length} chars")
+    }
+  }
+
+  /**
+   * Allocation of one updateFee call after `fill` set the request, in bytes on the calling thread.
+   */
+  private fun updateFeeAllocation(fill: () -> Unit): Long {
+    val mx =
+      java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+      mx.isThreadAllocatedMemorySupported && mx.isThreadAllocatedMemoryEnabled
+    )
+    fill()
+    repeat(5) { updateFeeLines() }
+    val tid = Thread.currentThread().id
+    val before = mx.getThreadAllocatedBytes(tid)
+    updateFeeLines()
+    return mx.getThreadAllocatedBytes(tid) - before
+  }
+
+  // LOGV-02: the cost of the fee-request log line no longer depends on the size of sender_id. The
+  // measure is the allocation of updateFee with 1,047,000-character ids minus the allocation with
+  // short ids, so the fixed cost of the mocks cancels out. On 178343d3d the line serialized the
+  // request object: 37,722,528 B for sender_id alone.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee allocation does not grow with sender_id and receiver_id`() {
+    val reporterValue = controlChars(1_047_000)
+    assertEquals(1_047_000, reporterValue.length)
+    request.destinationAsset = stellarJPYC
+
+    val shortBytes = updateFeeAllocation {
+      request.senderId = "a".repeat(56)
+      request.receiverId = "b".repeat(56)
+    }
+    val reporterBytes = updateFeeAllocation {
+      request.senderId = reporterValue
+      request.receiverId = reporterValue
+    }
+
+    assertTrue(
+      reporterBytes - shortBytes < 64 * 1024,
+      "short ids $shortBytes B, reporter ids $reporterBytes B",
+    )
+  }
+
+  // LOGV-02, LOGV-03: every other free string of the request is bounded by the view. Two lines of
+  // five 200-character escaped values allocate about 75 KB; on 178343d3d the same request
+  // allocated about 190 MB per call (37.7 MB per string).
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee allocation does not grow with the other request strings`() {
+    val reporterValue = controlChars(1_047_000)
+    assertEquals(1_047_000, reporterValue.length)
+
+    fun fill(value: String) {
+      request.destinationAsset = value
+      request.assetIssuer = value
+      request.fundingMethod = value
+      request.lang = value
+      request.refundMemoType = value
+    }
+    val shortBytes = updateFeeAllocation { fill("a".repeat(56)) }
+    val reporterBytes = updateFeeAllocation { fill(reporterValue) }
+
+    assertTrue(
+      reporterBytes - shortBytes < 256 * 1024,
+      "short values $shortBytes B, reporter values $reporterBytes B",
+    )
+  }
+
+  // LOGV-14: the rate request is the one the request asked for, whatever the log line holds.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee sends the rate integration the full request values`() {
+    val longDestination = "x".repeat(5_000)
+    request.destinationAsset = longDestination
+    request.amount = "100"
+    val rateRequestSlot = slot<GetRateRequest>()
+    updateFeeLines()
+    every { rateIntegration.getRate(capture(rateRequestSlot)) } returns
+      GetRateResponse(GetRateResponse.Rate.builder().fee(fee).build())
+
+    sep31Service.updateFee()
+
+    assertEquals(asset.id, rateRequestSlot.captured.sellAsset)
+    assertEquals("100", rateRequestSlot.captured.sellAmount)
+    assertEquals(longDestination, rateRequestSlot.captured.buyAsset)
+    assertEquals(TestHelper.createWebAuthJwt().clientName, rateRequestSlot.captured.clientId)
   }
 
   @Test
@@ -809,6 +987,120 @@ class Sep31ServiceTest {
     val ex6 =
       assertThrows<BadRequestException> { sep31Service.patchTransaction(token, patchRequest) }
     assertEquals("transaction (id=${txn.id}) does not need update", ex6.message)
+  }
+
+  // ANCHOR-1612 (HackerOne #4261200): an over-long asset_code or asset_issuer was copied into a log
+  // line and the error message of the unknown-asset path.
+  private fun sep31ServiceWithSpiedAssets(): Pair<Sep31Service, AssetService> {
+    val spiedAssets = spyk(assetService)
+    val service =
+      Sep31Service(
+        languageConfig,
+        sep31Config,
+        txnStore,
+        quoteStore,
+        spiedAssets,
+        rateIntegration,
+        eventService,
+        Clock.systemUTC(),
+        exchangeAmountsCalculator,
+        customerIdOwnerStore,
+        customerIntegration,
+        clientService,
+      )
+    return Pair(service, spiedAssets)
+  }
+
+  private fun overLongAssetPostRequest(input: String): Sep31PostTransactionRequest {
+    val reporterValue = "stellar:" + "a:".repeat(470_000)
+    assertEquals(940_008, reporterValue.length)
+    val postTxRequest = Sep31PostTransactionRequest()
+    postTxRequest.assetCode = "USDC"
+    when (input) {
+      "code-201" -> postTxRequest.assetCode = "a".repeat(201)
+      "code-reporter" -> postTxRequest.assetCode = reporterValue
+      "issuer-201" -> postTxRequest.assetIssuer = "a".repeat(201)
+      else -> throw IllegalArgumentException(input)
+    }
+    return postTxRequest
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["code-201", "code-reporter", "issuer-201"])
+  fun `test POST transaction refuses an over-long asset before the lookup`(input: String) {
+    val (service, spiedAssets) = sep31ServiceWithSpiedAssets()
+
+    val ex =
+      assertThrows<BadRequestException> {
+        service.postTransaction(TestHelper.createWebAuthJwt(), overLongAssetPostRequest(input))
+      }
+
+    assertEquals("asset is not supported.", ex.message)
+    verify(exactly = 0) { spiedAssets.getAsset(any(), any()) }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["code-201", "code-reporter", "issuer-201"])
+  @LockAndMockStatic([Log::class])
+  fun `test POST transaction copies no part of an over-long asset into a log line`(input: String) {
+    val logged = mutableListOf<Any?>()
+    fun record(args: List<Any?>) {
+      logged.addAll(args.flatMap { if (it is Array<*>) it.toList() else listOf(it) })
+    }
+    every { Log.info(any<String>()) } answers
+      {
+        record(args)
+        Unit
+      }
+    every { Log.infoF(any(), *anyVararg()) } answers
+      {
+        record(args)
+        Unit
+      }
+    every { Log.debugF(any(), *anyVararg()) } answers
+      {
+        record(args)
+        Unit
+      }
+
+    val postTxRequest = overLongAssetPostRequest(input)
+    val overLong =
+      if (input.startsWith("code")) postTxRequest.assetCode else postTxRequest.assetIssuer
+    val ex =
+      assertThrows<BadRequestException> {
+        sep31Service.postTransaction(TestHelper.createWebAuthJwt(), postTxRequest)
+      }
+
+    assertTrue(logged.isNotEmpty())
+    assertTrue(logged.none { it is String && it.length > 200 }, "a logged value is over 200 chars")
+    assertTrue(
+      logged.none { it is String && it.contains(overLong.take(20)) },
+      "a logged value carries a part of the asset",
+    )
+    assertTrue(ex.message!!.length < 200)
+    assertFalse(ex.message!!.contains(overLong.take(20)))
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["code-200", "issuer-200"])
+  fun `test POST transaction looks up an asset parameter of exactly 200 characters`(input: String) {
+    val (service, spiedAssets) = sep31ServiceWithSpiedAssets()
+    val bound = "a".repeat(200)
+    assertEquals(200, bound.length)
+    val postTxRequest = Sep31PostTransactionRequest()
+    postTxRequest.assetCode = if (input == "code-200") bound else "USDC"
+    if (input == "issuer-200") postTxRequest.assetIssuer = bound
+    val expectedMessage =
+      if (input == "code-200") "asset $bound:null is not supported."
+      else "asset USDC:$bound is not supported."
+
+    val ex =
+      assertThrows<BadRequestException> {
+        service.postTransaction(TestHelper.createWebAuthJwt(), postTxRequest)
+      }
+
+    assertEquals(expectedMessage, ex.message)
+    verify(exactly = 1) { spiedAssets.getAsset(any(), any()) }
   }
 
   @Test
@@ -2650,6 +2942,7 @@ class Sep31ServiceTest {
   fun `test validate required fields`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     Context.reset()
@@ -2716,6 +3009,82 @@ class Sep31ServiceTest {
     assertFalse(allLogged.contains("requestClientIpAddress"))
     assertFalse(allLogged.contains("\"transaction\""))
     assertTrue(allLogged.contains(request.assetCode))
+  }
+
+  // ANCHOR-1624 (HackerOne #4265236): LOGV-10, 11, 12 and LOGV-03 on the four failing validations.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test validate required fields logs a bounded view of the request on each failure`() {
+    every { Log.getLogger() } returns logger
+    val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
+    every { logger.info(capture(loggedLines)) } answers {}
+    val reporterValue = controlChars(1_047_000)
+    assertEquals(1_047_000, reporterValue.length)
+    val cut = "\\u0001".repeat(200) + "...(length 1047000)"
+    val view = """{"values":{"amount":"500","asset_code":"USDC","destination_asset":"$cut"}}"""
+
+    Context.reset()
+    request.senderId = "SENDER-SENTINEL-7f3a"
+    request.receiverId = "RECEIVER-SENTINEL-91c2"
+    request.destinationAsset = reporterValue
+    Context.get().request = request
+    assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+
+    val assetInfo = assetService.getAsset("USDC") as StellarAssetInfo
+    val originalId = assetInfo.id
+    Context.get().asset = assetInfo
+    assetInfo.id = "stellar:BAD:issuer"
+    assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+
+    assetInfo.id = originalId
+    assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+
+    Context.get().transactionFields = mapOf("receiver_routing_number" to "123", "type" to "SWIFT")
+    assertThrows<Sep31MissingFieldException> { sep31Service.validateRequiredFields() }
+
+    assertEquals(
+      listOf(
+        "Missing asset information for request:$view",
+        "Asset has no fields definition for request:$view",
+        "'fields' field must have one 'transaction' field for request:$view",
+        """Missing required transaction fields for request:{"missingFields":["receiver_account_number"],"request":$view}""",
+      ),
+      loggedLines,
+    )
+    for (line in loggedLines) {
+      assertFalse(line.contains("SENDER-SENTINEL-7f3a"))
+      assertFalse(line.contains("RECEIVER-SENTINEL-91c2"))
+      assertTrue(line.length < 12_000, "line of ${line.length} chars")
+    }
+  }
+
+  // LOGV-13: the PATCH flow reaches validateRequiredFields with no request in the context.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test validate required fields logs an empty view when the context has no request`() {
+    every { Log.getLogger() } returns logger
+    val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
+    every { logger.info(capture(loggedLines)) } answers {}
+
+    Context.reset()
+    assertNull(Context.get().request)
+    val ex1 = assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+    assertEquals("Missing asset information.", ex1.message)
+
+    Context.get().asset = assetService.getAsset("USDC") as StellarAssetInfo
+    Context.get().transactionFields = mapOf("receiver_routing_number" to "123", "type" to "SWIFT")
+    val ex2 = assertThrows<Sep31MissingFieldException> { sep31Service.validateRequiredFields() }
+    assertEquals(setOf("receiver_account_number"), ex2.missingFields.transaction.keys)
+
+    assertEquals(
+      listOf(
+        """Missing asset information for request:{"values":{}}""",
+        """Missing required transaction fields for request:{"missingFields":["receiver_account_number"],"request":{"values":{}}}""",
+      ),
+      loggedLines,
+    )
   }
 
   @Test
