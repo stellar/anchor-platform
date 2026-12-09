@@ -42,7 +42,10 @@ public class Log {
    * @param detail The additional object to be logged.
    */
   public static void debug(final String message, final Object detail) {
-    logMessageWithJson(message, detail, getLogger()::debug);
+    Logger logger = getLogger();
+    if (logger.isDebugEnabled()) {
+      logMessageWithJson(message, detail, logger::debug);
+    }
   }
 
   /**
@@ -51,7 +54,10 @@ public class Log {
    * @param detail The additional object to be logged.
    */
   public static void debug(final Object detail) {
-    logMessageWithJson(null, detail, getLogger()::debug);
+    Logger logger = getLogger();
+    if (logger.isDebugEnabled()) {
+      logMessageWithJson(null, detail, logger::debug);
+    }
   }
 
   /**
@@ -83,18 +89,21 @@ public class Log {
    * @param detail The additional object to be logged.
    */
   public static void error(final String message, final Object detail) {
+    Logger logger = getLogger();
     if (detail instanceof Exception) {
       Exception ex = (Exception) detail;
 
-      logMessageWithJson(
-          message,
-          Arrays.stream(ex.getStackTrace())
-              .map(StackTraceElement::toString)
-              .collect(Collectors.joining("\n")),
-          getLogger()::error);
+      if (logger.isErrorEnabled()) {
+        logMessageWithJson(
+            message,
+            Arrays.stream(ex.getStackTrace())
+                .map(StackTraceElement::toString)
+                .collect(Collectors.joining("\n")),
+            logger::error);
+      }
       return;
-    } else {
-      logMessageWithJson(message, detail, getLogger()::error);
+    } else if (logger.isErrorEnabled()) {
+      logMessageWithJson(message, detail, logger::error);
     }
     Metrics.counter("logger", "type", "error").increment();
   }
@@ -105,7 +114,10 @@ public class Log {
    * @param detail The additional object to be logged.
    */
   public static void error(final Object detail) {
-    logMessageWithJson(null, detail, getLogger()::error);
+    Logger logger = getLogger();
+    if (logger.isErrorEnabled()) {
+      logMessageWithJson(null, detail, logger::error);
+    }
     Metrics.counter("logger", "type", "error").increment();
   }
 
@@ -165,7 +177,10 @@ public class Log {
    * @param detail The additional object to be logged.
    */
   public static void info(final String message, final Object detail) {
-    logMessageWithJson(message, detail, getLogger()::info);
+    Logger logger = getLogger();
+    if (logger.isInfoEnabled()) {
+      logMessageWithJson(message, detail, logger::info);
+    }
   }
 
   /**
@@ -174,7 +189,10 @@ public class Log {
    * @param detail The additional object to be logged.
    */
   public static void info(final Object detail) {
-    logMessageWithJson(null, detail, getLogger()::info);
+    Logger logger = getLogger();
+    if (logger.isInfoEnabled()) {
+      logMessageWithJson(null, detail, logger::info);
+    }
   }
 
   /**
@@ -221,7 +239,10 @@ public class Log {
    * @param detail The additional object to be logged.
    */
   public static void trace(final String message, Object detail) {
-    logMessageWithJson(message, detail, getLogger()::trace);
+    Logger logger = getLogger();
+    if (logger.isTraceEnabled()) {
+      logMessageWithJson(message, detail, logger::trace);
+    }
   }
 
   /**
@@ -230,7 +251,10 @@ public class Log {
    * @param detail The additional object to be logged.
    */
   public static void trace(final Object detail) {
-    logMessageWithJson(null, detail, getLogger()::trace);
+    Logger logger = getLogger();
+    if (logger.isTraceEnabled()) {
+      logMessageWithJson(null, detail, logger::trace);
+    }
   }
 
   /**
@@ -262,7 +286,10 @@ public class Log {
    * @param detail The additional object to be logged.
    */
   public static void warn(final String message, Object detail) {
-    logMessageWithJson(message, detail, getLogger()::warn);
+    Logger logger = getLogger();
+    if (logger.isWarnEnabled()) {
+      logMessageWithJson(message, detail, logger::warn);
+    }
     Metrics.counter("logger", "type", "warn").increment();
   }
 
@@ -272,7 +299,10 @@ public class Log {
    * @param detail The additional object to be logged.
    */
   public static void warn(final Object detail) {
-    logMessageWithJson(null, detail, getLogger()::warn);
+    Logger logger = getLogger();
+    if (logger.isWarnEnabled()) {
+      logMessageWithJson(null, detail, logger::warn);
+    }
     Metrics.counter("logger", "type", "warn").increment();
   }
 

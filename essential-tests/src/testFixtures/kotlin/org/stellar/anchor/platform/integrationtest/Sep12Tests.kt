@@ -296,6 +296,18 @@ open class Sep12Tests : IntegrationTestBase(TestConfig()) {
     assertEquals(Sep12Status.NEEDS_INFO, other.status)
   }
 
+  // HackerOne #4268606 (ANCHOR-1635): a String value is written again as the PUT /customer body.
+  @Test
+  fun `test PUT with a value of 1025 characters is refused with a 400`() {
+    val jwt = newToken(SigningKeyPair(KeyPair.random()))
+
+    val (status, _, body) =
+      putCustomerRaw(jwt, """{"first_name":"${"a".repeat(1025)}","type":"sep24"}""")
+
+    assertEquals(HttpStatusCode.BadRequest, status)
+    assertEquals("first_name exceeds 1024 characters", errorOf(body))
+  }
+
   // SEP12CV-07
   @Test
   fun `test PUT answers 202 with a JSON body that carries the customer id`() {
