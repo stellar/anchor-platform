@@ -77,6 +77,7 @@ public abstract class ConfigManager
 
     for (SpringConfigAdapter adapter : adapters) {
       try {
+        adapter.preValidate(applicationContext.getEnvironment(), config);
         adapter.validate(config);
       } catch (InvalidConfigException icex) {
         errorF(
