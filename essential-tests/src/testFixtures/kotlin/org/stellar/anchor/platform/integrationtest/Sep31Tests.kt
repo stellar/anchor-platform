@@ -723,6 +723,38 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
   }
 
   @Test
+  fun `test POST sep31 transactions persists a fields value of exactly 1024 characters`() {
+    val fields =
+      hashMapOf(
+        "receiver_routing_number" to "r0123",
+        "receiver_account_number" to "a".repeat(1024),
+        "type" to "SWIFT"
+      )
+
+    val posted = postWithFields(fields)
+
+    assertEquals(fields, platformApiClient.getTransaction(posted.id).fields)
+  }
+
+  @Test
+  fun `test POST sep31 transactions refuses a fields value of 1025 characters as a 400`() {
+    // HackerOne #4267842: an unbounded value is parsed again on every load of the row.
+    val fields =
+      hashMapOf(
+        "receiver_routing_number" to "r0123",
+        "receiver_account_number" to "a".repeat(1025),
+        "type" to "SWIFT"
+      )
+
+    val ex = assertThrows<SepValidationException> { postWithFields(fields) }
+    assertTrue(
+      ex.message!!.contains(
+        "fields.transaction value for [receiver_account_number] exceeds 1024 characters"
+      )
+    )
+  }
+
+  @Test
   fun `test PATCH sep31 transactions merges fields past 255 characters`() {
     val (senderCustomer, receiverCustomer) = mkCustomers()
     val posted = createTx(senderCustomer, receiverCustomer)
