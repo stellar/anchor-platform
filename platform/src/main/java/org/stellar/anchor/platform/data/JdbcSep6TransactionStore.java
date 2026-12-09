@@ -2,6 +2,7 @@ package org.stellar.anchor.platform.data;
 
 import static org.stellar.anchor.util.TransactionQueryLimits.DEFAULT_LIMIT;
 import static org.stellar.anchor.util.TransactionQueryLimits.MAX_LIMIT;
+import static org.stellar.anchor.util.TransactionQueryLimits.exceedsCursorLimit;
 
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -69,6 +70,10 @@ public class JdbcSep6TransactionStore implements Sep6TransactionStore {
     Instant olderThan = Instant.now();
 
     if (request.getPagingId() != null) {
+      // No stored id is this long; the answer never repeats an arbitrarily long request value.
+      if (exceedsCursorLimit(request.getPagingId())) {
+        throw new SepValidationException("invalid paging_id field");
+      }
       Sep6Transaction txn = transactionRepo.findOneByTransactionId(request.getPagingId());
       // A cursor the caller's own listing could not return is rejected exactly like a missing one,
       // so the response never reveals whether another caller's transaction id exists.
@@ -81,6 +86,9 @@ public class JdbcSep6TransactionStore implements Sep6TransactionStore {
     }
 
     if (request.getNoOlderThan() != null) {
+      if (exceedsCursorLimit(request.getNoOlderThan())) {
+        throw new SepValidationException("invalid no_older_than field");
+      }
       try {
         noOlderThan = DateUtil.fromISO8601UTC(request.getNoOlderThan());
       } catch (DateTimeParseException e) {
