@@ -52,11 +52,17 @@ internal class JwtUtilTest {
     val thread = Thread.currentThread().id
     assertThrows<UnsupportedJwtException> { parse(bomb) } // warm-up: class loading, parser setup
 
-    val before = threads.getThreadAllocatedBytes(thread)
-    val ex = assertThrows<UnsupportedJwtException> { parse(bomb) }
-    val allocated = threads.getThreadAllocatedBytes(thread) - before
+    // The smallest of several runs: a refusal allocates about 100 KB, but on the CI runner a single
+    // sample read about 1 MB, so one sample can fail without the parser inflating anything. A
+    // parser that inflates the payload allocates at least 5 MB on every run.
+    var allocated = Long.MAX_VALUE
+    repeat(5) {
+      val before = threads.getThreadAllocatedBytes(thread)
+      val ex = assertThrows<UnsupportedJwtException> { parse(bomb) }
+      allocated = minOf(allocated, threads.getThreadAllocatedBytes(thread) - before)
+      assertEquals("Compressed JWTs are not supported", ex.message)
+    }
 
-    assertEquals("Compressed JWTs are not supported", ex.message)
     assertTrue(allocated < 1_000_000, "refusal allocated $allocated bytes")
   }
 
