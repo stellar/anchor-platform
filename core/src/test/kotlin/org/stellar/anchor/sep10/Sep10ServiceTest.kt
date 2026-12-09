@@ -50,6 +50,7 @@ import org.stellar.anchor.config.StellarNetworkConfig
 import org.stellar.anchor.ledger.LedgerClient
 import org.stellar.anchor.setupMock
 import org.stellar.anchor.util.ClientDomainHelper
+import org.stellar.anchor.util.ClientDomainTomlFixtures
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.anchor.util.Log
 import org.stellar.anchor.util.NetUtil
@@ -1578,6 +1579,84 @@ internal class Sep10ServiceTest {
     verify(exactly = 1) { clientFinder.getClientName(clientDomain, any()) }
   }
 
+  // Signs the header JWT with `key`, optionally compressing the payload with zip:DEF.
+  private fun headerSigner(key: SigningKeyPair, compress: Boolean) =
+    object : DefaultAuthHeaderSigner() {
+      override suspend fun createToken(
+        claims: Map<String, String>,
+        clientDomain: String?,
+        issuer: AccountKeyPair?,
+      ): String {
+        val timeExp = Instant.ofEpochSecond(Clock.System.now().plus(expiration).epochSeconds)
+        val builder = createBuilder(timeExp, claims)
+        if (compress) builder.compressWith(Jwts.ZIP.DEF)
+        builder.signWith(key.toJava().private, Jwts.SIG.EdDSA)
+        return builder.compact()
+      }
+    }
+
+  @Test
+  fun `test custodial header JWT self-signed by the account key is refused when compressed`() =
+    runBlocking {
+      val params = mapOf("account" to custodialKp.address, "memo" to custodialMemo)
+      val req = ChallengeRequest.builder().account(custodialKp.address).memo(custodialMemo).build()
+
+      // Control: the same claims uncompressed pass validation.
+      val plain =
+        createAuthSignToken(
+          custodialKp,
+          authEndpoint,
+          params,
+          authHeaderSigner = headerSigner(custodialKp, false),
+        )
+      sep10Service.validateAuthorizationToken(req, plain, null)
+
+      val zipped =
+        createAuthSignToken(
+          custodialKp,
+          authEndpoint,
+          params,
+          authHeaderSigner = headerSigner(custodialKp, true),
+        )
+      val ex =
+        assertThrows<SepValidationException> {
+          sep10Service.validateAuthorizationToken(req, zipped, null)
+        }
+      assertEquals("Invalid header signature", ex.message)
+    }
+
+  @Test
+  fun `test noncustodial header JWT signed by the client_domain key is refused when compressed`() =
+    runBlocking {
+      val account = SigningKeyPair(KeyPair.random())
+      val params = mapOf("account" to account.address, "client_domain" to clientDomain)
+      val req =
+        ChallengeRequest.builder().account(account.address).clientDomain(clientDomain).build()
+
+      // Control: the same claims uncompressed pass validation.
+      val plain =
+        createAuthSignToken(
+          account,
+          authEndpoint,
+          params,
+          authHeaderSigner = headerSigner(domainKp, false),
+        )
+      sep10Service.validateAuthorizationToken(req, plain, domainKp.address)
+
+      val zipped =
+        createAuthSignToken(
+          account,
+          authEndpoint,
+          params,
+          authHeaderSigner = headerSigner(domainKp, true),
+        )
+      val ex =
+        assertThrows<SepValidationException> {
+          sep10Service.validateAuthorizationToken(req, zipped, domainKp.address)
+        }
+      assertEquals("Invalid header signature", ex.message)
+    }
+
   @Test
   fun `test http works for testnet`() = runBlocking {
     val params = mapOf("account" to custodialKp.address, "memo" to custodialMemo)
@@ -1833,6 +1912,27 @@ internal class Sep10ServiceTest {
         any<String>(),
         any<Int>(),
         any<Set<Sep10Challenge.Signer>>(),
+      )
+    }
+  }
+
+  // HackerOne #4209933: the real helper, no static mock. The document is one table header of a
+  // single 68,000-character segment followed by thousands of inline tables; it has no SIGNING_KEY.
+  @Test
+  fun `Test the client_domain fetch refuses the one-long-header document as missing within 2500 ms`() {
+    ClientDomainTomlFixtures.withTomlServer(
+      ClientDomainTomlFixtures.reportDocument().toByteArray()
+    ) { host ->
+      val tasksBefore = ClientDomainTomlFixtures.clientDomainCompletedTasks()
+      val start = System.nanoTime()
+      val ex =
+        assertThrows<SepException> { sep10Service.fetchSigningKeyFromClientDomainBounded(host) }
+      val ms = (System.nanoTime() - start) / 1_000_000
+      assertEquals("SIGNING_KEY not present in 'client_domain' TOML", ex.message)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+      assertTrue(
+        ClientDomainTomlFixtures.awaitClientDomainTaskCompleted(tasksBefore),
+        "the fetch did not run on the bounded client_domain pool",
       )
     }
   }
@@ -2122,6 +2222,26 @@ internal class Sep10ServiceTest {
     assertTrue(latenciesMs.size >= 30, "only ${latenciesMs.size} logins ran in 5 s")
     assertEquals(listOf<String>(), failures)
     assertTrue(latenciesMs.max() < 500, "slowest login ${latenciesMs.max()} ms; all: $latenciesMs")
+  }
+
+  // HackerOne #4210811: a dotted key inside an inline table, `x={a.a.a...a={}}`, 100,009 bytes.
+  @Test
+  fun `Test the client_domain fetch refuses the inline-table document as missing within 2500 ms`() {
+    ClientDomainTomlFixtures.withTomlServer(
+      ClientDomainTomlFixtures.inlineTableDocument().toByteArray()
+    ) { host ->
+      val tasksBefore = ClientDomainTomlFixtures.clientDomainCompletedTasks()
+      val start = System.nanoTime()
+      val ex =
+        assertThrows<SepException> { sep10Service.fetchSigningKeyFromClientDomainBounded(host) }
+      val ms = (System.nanoTime() - start) / 1_000_000
+      assertEquals("SIGNING_KEY not present in 'client_domain' TOML", ex.message)
+      assertTrue(ms < 2_500, "took ${ms}ms")
+      assertTrue(
+        ClientDomainTomlFixtures.awaitClientDomainTaskCompleted(tasksBefore),
+        "the fetch did not run on the bounded client_domain pool",
+      )
+    }
   }
 }
 

@@ -71,4 +71,33 @@ class AssetHelperTest {
     assertEquals(AssetHelper.getAssetCode(asset), assetCode)
     assertEquals(AssetHelper.getAssetIssuer(asset), assetIssuer)
   }
+
+  // ANCHOR-1612 (HackerOne #4261200): the bound is defined once and shared by the SEP-24 and SEP-31
+  // asset checks.
+  @Test
+  fun `test the asset parameter bound is 200 characters`() {
+    assertEquals(200, AssetHelper.MAX_ASSET_PARAM_LENGTH)
+  }
+
+  @Test
+  fun `test exceedsMaxLength accepts null and values up to the bound`() {
+    val atTheBound = "a".repeat(200)
+    assertEquals(200, atTheBound.length)
+
+    assertFalse(AssetHelper.exceedsMaxLength(null))
+    assertFalse(AssetHelper.exceedsMaxLength(""))
+    assertFalse(AssetHelper.exceedsMaxLength("USDC"))
+    assertFalse(AssetHelper.exceedsMaxLength(atTheBound))
+  }
+
+  @Test
+  fun `test exceedsMaxLength rejects values over the bound`() {
+    val overTheBound = "a".repeat(201)
+    val reporterValue = "stellar:" + "a:".repeat(470_000)
+    assertEquals(201, overTheBound.length)
+    assertEquals(940_008, reporterValue.length)
+
+    assertTrue(AssetHelper.exceedsMaxLength(overTheBound))
+    assertTrue(AssetHelper.exceedsMaxLength(reporterValue))
+  }
 }

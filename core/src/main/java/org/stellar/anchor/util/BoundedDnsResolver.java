@@ -30,25 +30,49 @@ import org.xbill.DNS.lookup.LookupSession;
 
 public class BoundedDnsResolver implements Dns {
   static final long DEFAULT_TIMEOUT_MS = 1_000;
-  private static final int MAX_CACHE_ENTRIES = 10_000;
+  static final int MAX_CACHE_ENTRIES = 256;
+  static final int MAX_CACHE_TTL_SECONDS = 30;
+  static final int MAX_RECORDS_PER_SECTION = 16;
 
   private static final BoundedDnsResolver DEFAULT = new BoundedDnsResolver(DEFAULT_TIMEOUT_MS);
 
   private final LookupSession session;
   private final long timeoutMs;
+  // Package-private so tests can assert the bounds the constructors applied.
+  final Cache cache;
+  final RecordLimitingResolver limiter;
 
   BoundedDnsResolver(long timeoutMs) {
     this(timeoutMs, systemResolver(timeoutMs));
   }
 
   BoundedDnsResolver(long timeoutMs, Resolver resolver) {
+    this(timeoutMs, resolver, MAX_CACHE_ENTRIES, MAX_CACHE_TTL_SECONDS, MAX_RECORDS_PER_SECTION);
+  }
+
+  /**
+   * The cache holds at most {@code maxEntries} names, each for at most {@code maxTtlSeconds}
+   * (positive and negative answers), and every response is cut to {@code maxRecordsPerSection}
+   * records per section before the cache sees it. dnsjava does not evict an expired entry on its
+   * own, so the lifetime narrows how long an answer is served; names times records is what bounds
+   * the memory.
+   */
+  BoundedDnsResolver(
+      long timeoutMs,
+      Resolver resolver,
+      int maxEntries,
+      int maxTtlSeconds,
+      int maxRecordsPerSection) {
     this.timeoutMs = timeoutMs;
     ResolverConfig config = ResolverConfig.getCurrentConfig();
-    Cache cache = new Cache(DClass.IN);
-    cache.setMaxEntries(MAX_CACHE_ENTRIES);
+    this.cache = new Cache(DClass.IN);
+    cache.setMaxEntries(maxEntries);
+    cache.setMaxCache(maxTtlSeconds);
+    cache.setMaxNCache(maxTtlSeconds);
+    this.limiter = new RecordLimitingResolver(resolver, maxRecordsPerSection);
     this.session =
         LookupSession.builder()
-            .resolver(resolver)
+            .resolver(limiter)
             .ndots(config.ndots())
             .searchPath(config.searchPath())
             .cache(cache)
