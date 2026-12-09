@@ -154,6 +154,7 @@ public class Sep24Service {
       info("missing 'asset_code'");
       throw new SepValidationException("missing 'asset_code'");
     }
+    refuseOverLongAsset(assetCode, assetIssuer);
 
     if (isEmpty(sourceAccount)) {
       sourceAccount = token.getAccount();
@@ -291,12 +292,11 @@ public class Sep24Service {
     String destinationAccount = depositRequest.get("account");
     String strAmount = depositRequest.get("amount");
 
-    String strClaimableSupported = depositRequest.get("claimable_balance_supported");
-    boolean claimableSupported = false;
-    if (strClaimableSupported != null) {
-      claimableSupported = Boolean.parseBoolean(strClaimableSupported.toLowerCase(Locale.ROOT));
-      debugF("claimable balance supported: {}", claimableSupported);
-    }
+    // No case conversion: it is quadratic for some client-supplied strings, and equalsIgnoreCase
+    // returns at once when the length is not 4.
+    boolean claimableSupported =
+        "true".equalsIgnoreCase(depositRequest.get("claimable_balance_supported"));
+    debugF("claimable balance supported: {}", claimableSupported);
 
     String lang = validateLanguage(languageConfig, depositRequest.get("lang"));
     debugF("language: {}", lang);
@@ -305,6 +305,7 @@ public class Sep24Service {
       info("missing 'asset_code'");
       throw new SepValidationException("missing 'asset_code'");
     }
+    refuseOverLongAsset(assetCode, assetIssuer);
 
     if (isEmpty(destinationAccount)) {
       destinationAccount = token.getAccount();
@@ -426,6 +427,21 @@ public class Sep24Service {
     return response;
   }
 
+  /**
+   * Refuses an over-long asset_code or asset_issuer before the asset lookup, so the value is not
+   * copied into the log line and the error message of the unknown-asset path.
+   */
+  private static void refuseOverLongAsset(String assetCode, String assetIssuer)
+      throws SepValidationException {
+    if (AssetHelper.exceedsMaxLength(assetCode) || AssetHelper.exceedsMaxLength(assetIssuer)) {
+      infoF(
+          "invalid operation for asset (length {}:{})",
+          assetCode.length(),
+          (assetIssuer == null) ? 0 : assetIssuer.length());
+      throw new SepValidationException("invalid operation for asset");
+    }
+  }
+
   public GetTransactionsResponse findTransactions(WebAuthJwt token, GetTransactionsRequest txReq)
       throws SepException, MalformedURLException, URISyntaxException {
     if (token == null) {
@@ -441,8 +457,15 @@ public class Sep24Service {
     String assetCode = txReq.getAssetCode();
     String assetIssuer = null;
 
+    // The value is attacker-controlled and up to the request body cap: refuse it before it is split
+    // into one String per colon, looked up or logged.
+    if (assetCode == null || AssetHelper.exceedsMaxLength(assetCode)) {
+      infoF("asset code not supported (length {})", (assetCode == null) ? 0 : assetCode.length());
+      throw new SepValidationException("asset code not supported");
+    }
+
     if (assetCode.contains("stellar:")) {
-      String[] parsed = txReq.getAssetCode().split(":");
+      String[] parsed = assetCode.split(":");
       if (parsed.length == 3) {
         assetCode = parsed[1];
         assetIssuer = parsed[2];

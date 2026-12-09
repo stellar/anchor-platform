@@ -99,8 +99,10 @@ public class Sep12Controller {
     for (Map.Entry<String, String[]> entry : request.getParameterMap().entrySet()) {
       requestData.put(entry.getKey(), entry.getValue()[0]);
     }
+    // Copy through the JSON tree, not a JSON string: toJson would write every control character of
+    // a text part as six characters and parse it back (27 MiB for a 1 MiB value).
     Sep12PutCustomerRequest putCustomerRequest =
-        gson.fromJson(gson.toJson(requestData), Sep12PutCustomerRequest.class);
+        gson.fromJson(gson.toJsonTree(requestData), Sep12PutCustomerRequest.class);
     // Logged as the typed, @PII-annotated DTO rather than the raw parameter map: a Map has no
     // declared fields for LogExclusionStrategy to examine, so it would serialize in full
     // regardless of any annotation.
