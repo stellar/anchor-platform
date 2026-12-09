@@ -3,6 +3,8 @@
 package org.stellar.anchor.sep31
 
 import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import io.mockk.*
 import io.mockk.impl.annotations.MockK
 import java.time.Clock
@@ -1429,14 +1431,40 @@ class Sep31ServiceTest {
     """
       .trimIndent()
 
-  private fun useNoSep12AssetService() {
+  /**
+   * `noSep12AssetJson` with `fields.transaction` replaced by exactly [keys], all optional: for
+   * tests of the size limits, whose requests carry many keys that the POST key check must let
+   * through.
+   */
+  private fun noSep12AssetJsonAdvertising(keys: Collection<String>): String {
+    val root = JsonParser.parseString(noSep12AssetJson).asJsonObject
+    val transaction = JsonObject()
+    for (key in keys) {
+      transaction.add(
+        key,
+        JsonObject().apply {
+          addProperty("description", "d")
+          addProperty("optional", true)
+        }
+      )
+    }
+    root
+      .getAsJsonArray("items")[0]
+      .asJsonObject
+      .getAsJsonObject("sep31")
+      .getAsJsonObject("fields")
+      .add("transaction", transaction)
+    return root.toString()
+  }
+
+  private fun useNoSep12AssetService(assetJson: String = noSep12AssetJson) {
     sep31Service =
       Sep31Service(
         languageConfig,
         sep31Config,
         txnStore,
         quoteStore,
-        DefaultAssetService.fromJsonContent(noSep12AssetJson),
+        DefaultAssetService.fromJsonContent(assetJson),
         rateIntegration,
         eventService,
         Clock.systemUTC(),
@@ -2104,8 +2132,8 @@ class Sep31ServiceTest {
 
   @Test
   fun `test postTransaction accepts fields whose keys and values add up to exactly 8192 characters`() {
-    useNoSep12AssetService()
     val fields = fieldsOfTotalLength(8192)
+    useNoSep12AssetService(noSep12AssetJsonAdvertising(fields.keys))
     val postTxRequest = ownershipTestRequest().apply { this.fields = Sep31TxnFields(fields) }
     val txnSlot = slot<Sep31Transaction>()
     every { txnStore.save(capture(txnSlot)) } answers
@@ -2121,9 +2149,9 @@ class Sep31ServiceTest {
 
   @Test
   fun `test postTransaction refuses fields whose keys and values add up to 8193 characters`() {
-    useNoSep12AssetService()
-    val postTxRequest =
-      ownershipTestRequest().apply { fields = Sep31TxnFields(fieldsOfTotalLength(8193)) }
+    val fields = fieldsOfTotalLength(8193)
+    useNoSep12AssetService(noSep12AssetJsonAdvertising(fields.keys))
+    val postTxRequest = ownershipTestRequest().apply { this.fields = Sep31TxnFields(fields) }
 
     val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
     val ex =
@@ -2136,7 +2164,7 @@ class Sep31ServiceTest {
   @Test
   fun `test postTransaction refuses 1 MiB of short fields keys with short values`() {
     useNoSep12AssetService()
-    val fields = HashMap<String, String>()
+    val fields = LinkedHashMap<String, String>()
     var i = 0
     while (fields.size * 20 < 1_048_576) fields["k%09d".format(i++)] = "v".repeat(10)
     val postTxRequest = ownershipTestRequest().apply { this.fields = Sep31TxnFields(fields) }
@@ -2145,7 +2173,9 @@ class Sep31ServiceTest {
     val ex =
       assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
 
-    assertEquals("fields.transaction exceeds 8192 characters in total", ex.message)
+    // None of these keys is advertised, so the key check refuses the first one before the size
+    // limit is reached; the size limit on advertised keys is covered by the 8192/8193 tests.
+    assertEquals("[k000000000] is not an expected field", ex.message)
     verify(exactly = 0) { txnStore.save(any()) }
     verify(exactly = 0) { rateIntegration.getRate(any()) }
   }
