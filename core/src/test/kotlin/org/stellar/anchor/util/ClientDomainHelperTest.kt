@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -180,7 +180,10 @@ class ClientDomainHelperTest {
 
   @Test
   @LockAndMockStatic([Sep1Helper::class])
-  fun `test mainnet client_domain fetches share one HTTP client`() {
+  // ANCHOR-1598: a client shared by all fetches keeps a failed route for every hostname forever.
+  // The descriptor retention of a per-call client (ANCHOR-1476) is closed another way: each fetch
+  // closes its own pool, asserted in ClientDomainFetchSocketsTest.
+  fun `test mainnet client_domain fetches each use their own HTTP client`() {
     val signingKey = KeyPair.random().accountId
     val clients = mutableListOf<okhttp3.OkHttpClient>()
     every { Sep1Helper.readSigningKey(any(), any()) } answers
@@ -194,8 +197,9 @@ class ClientDomainHelperTest {
     }
 
     assertEquals(3, clients.size)
-    assertSame(clients[0], clients[1])
-    assertSame(clients[1], clients[2])
+    assertNotSame(clients[0], clients[1])
+    assertNotSame(clients[1], clients[2])
+    assertNotSame(clients[0], clients[2])
   }
 
   @Test
