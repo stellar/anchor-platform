@@ -45,6 +45,7 @@ class Sep24ControllerTest {
   fun `test deposit does not log the interactive URL bearer token`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     val itr =
@@ -67,6 +68,7 @@ class Sep24ControllerTest {
   fun `test withdraw does not log the interactive URL bearer token`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     val itr =

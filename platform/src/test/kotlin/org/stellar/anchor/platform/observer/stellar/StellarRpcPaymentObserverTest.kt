@@ -307,6 +307,68 @@ class StellarRpcPaymentObserverTest {
     verify(exactly = 1) { observer.processTransferEvent(match { it.event === next }) }
   }
 
+  // SKIP-02
+  @Test
+  fun `processTransferEvent skips a transaction answer that is too large instead of retrying`() {
+    val event = eventWithId("e1")
+    every { event.transactionHash } returns "hugeTx"
+    every { event.operationIndex } returns 0L
+    every { stellarRpc.getTransaction("hugeTx") } throws
+      org.stellar.anchor.api.exception.LedgerResponseTooLargeException(
+        "The answer for transaction hugeTx is larger than the limit",
+        null,
+      )
+
+    val registry = io.micrometer.core.instrument.simple.SimpleMeterRegistry()
+    io.micrometer.core.instrument.Metrics.addRegistry(registry)
+    io.mockk.mockkStatic(org.stellar.anchor.util.Log::class)
+    try {
+      every { org.stellar.anchor.util.Log.errorF(any(), *anyVararg()) } returns Unit
+      assertDoesNotThrow {
+        observer.processTransferEvent(
+          StellarRpcPaymentObserver.ShouldProcessResult.builder()
+            .event(event)
+            .shouldProcess(true)
+            .build()
+        )
+      }
+      verify(exactly = 0) { observer.processOperation(any(), any(), any()) }
+      // SKIP-02: the log line names the transaction hash
+      verify(exactly = 1) { org.stellar.anchor.util.Log.errorF(any(), "hugeTx", any()) }
+      assertEquals(
+        1.0,
+        registry
+          .counter(
+            org.stellar.anchor.platform.service.AnchorMetrics.PAYMENT_OBSERVER_EVENT_SKIPPED
+              .toString()
+          )
+          .count(),
+      )
+    } finally {
+      io.mockk.unmockkStatic(org.stellar.anchor.util.Log::class)
+      io.micrometer.core.instrument.Metrics.removeRegistry(registry)
+    }
+  }
+
+  // SKIP-02, SKIP-03: the cursor moves past it and the next event is processed
+  @Test
+  fun `processEvents moves past a transaction answer that is too large and processes the next event`() {
+    val huge = eventWithId("e1")
+    every { huge.transactionHash } returns "hugeTx"
+    every { huge.operationIndex } returns 0L
+    val next = eventWithId("e2")
+    processAll()
+    every { stellarRpc.getTransaction("hugeTx") } throws
+      org.stellar.anchor.api.exception.LedgerResponseTooLargeException(
+        "The answer for transaction hugeTx is larger than the limit",
+        null,
+      )
+    every { observer.processTransferEvent(match { it.event === next }) } answers {}
+
+    assertEquals("END", observer.processEvents(listOf(huge, next), "END"))
+    verify(exactly = 1) { observer.processTransferEvent(match { it.event === next }) }
+  }
+
   @Test
   fun `processTransferEvent credits a contract call the ledger parser did not model`() {
     val event = eventWithId("e1")

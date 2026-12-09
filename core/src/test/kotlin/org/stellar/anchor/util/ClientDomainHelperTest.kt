@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -180,7 +180,10 @@ class ClientDomainHelperTest {
 
   @Test
   @LockAndMockStatic([Sep1Helper::class])
-  fun `test mainnet client_domain fetches share one HTTP client`() {
+  // ANCHOR-1598: a client shared by all fetches keeps a failed route for every hostname forever.
+  // The descriptor retention of a per-call client (ANCHOR-1476) is closed another way: each fetch
+  // closes its own pool, asserted in ClientDomainFetchSocketsTest.
+  fun `test mainnet client_domain fetches each use their own HTTP client`() {
     val signingKey = KeyPair.random().accountId
     val clients = mutableListOf<okhttp3.OkHttpClient>()
     every { Sep1Helper.readSigningKey(any(), any()) } answers
@@ -194,8 +197,9 @@ class ClientDomainHelperTest {
     }
 
     assertEquals(3, clients.size)
-    assertSame(clients[0], clients[1])
-    assertSame(clients[1], clients[2])
+    assertNotSame(clients[0], clients[1])
+    assertNotSame(clients[1], clients[2])
+    assertNotSame(clients[0], clients[2])
   }
 
   @Test
@@ -606,6 +610,38 @@ class ClientDomainHelperTest {
       }
     } finally {
       server.stop(0)
+    }
+  }
+
+  // CDROUTE-07: the invalid-key message is unchanged by the per-call client.
+  @Test
+  fun `test fetchSigningKeyFromClientDomain rejects an invalid SIGNING_KEY with the same message`() {
+    LoopbackHost(LoopbackHost.Mode.TOML_KEEP_ALIVE, signingKey = "GABC").use { host ->
+      val ex =
+        assertThrows(SepException::class.java) {
+          ClientDomainHelper.fetchSigningKeyFromClientDomain("127.0.0.1:${host.port}", true)
+        }
+      assertEquals("SIGNING_KEY GABC is not a valid Stellar account Id.", ex.message)
+    }
+  }
+
+  // CDWIRE-13: the helper SEP-10 and SEP-45 call, on the non-public path with the http retry
+  @Test
+  fun `test fetchSigningKeyFromClientDomain ends quickly on an endless chunk-size line`() {
+    WireAttackServer.chunkExtension().use { server ->
+      val started = System.nanoTime()
+      val error =
+        assertThrows(SepException::class.java) {
+          ClientDomainHelper.fetchSigningKeyFromClientDomain("127.0.0.1:${server.port}", true)
+        }
+      val elapsedMs = (System.nanoTime() - started) / 1_000_000
+
+      assertEquals("Unable to read client_domain's SIGNING_KEY", error.message)
+      // The https attempt is closed by the host at once and the http retry meets the endless line.
+      // Without the byte cap that retry reads until its 1,000 ms call timeout, so finishing
+      // sooner shows the cap ended it.
+      assertEquals(2, server.accepted.get(), "an https attempt and the http retry")
+      assertTrue(elapsedMs < 900, "ended after $elapsedMs ms")
     }
   }
 

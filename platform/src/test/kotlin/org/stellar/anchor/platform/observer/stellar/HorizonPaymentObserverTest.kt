@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.stellar.anchor.api.exception.LedgerDecodeException
 import org.stellar.anchor.api.exception.LedgerException
+import org.stellar.anchor.api.exception.LedgerResponseTooLargeException
 import org.stellar.anchor.apiclient.PlatformApiClient
 import org.stellar.anchor.asset.AssetService
 import org.stellar.anchor.event.EventService
@@ -462,6 +463,57 @@ class HorizonPaymentObserverTest {
 
     verify(exactly = 1) { listener.onReceived(match { it.operationId == "123" }) }
     verify(exactly = 1) { paymentStreamerCursorStore.saveHorizonCursor("999") }
+  }
+
+  // ---- ANCHOR-1596: a transaction answer above the size limit is skipped, never held ----
+
+  // SKIP-01, SKIP-03, SKIP-04
+  @Test
+  fun `processOperation skips an operation whose transaction answer is too large and credits the next payment`() {
+    val listener = mockk<PaymentListener>(relaxed = true)
+    val observer = observerWith(listener)
+    val oversize = observedPayment() // transaction txHash, paging token 999
+    val next = observedPathPayment() // transaction txHash2, id 456, paging token 1000
+    every { horizon.getTransaction("txHash") } throws
+      LedgerResponseTooLargeException("The answer for transaction txHash is too large", null)
+    every { horizon.getTransaction("txHash2") } returns mockk()
+
+    val registry = io.micrometer.core.instrument.simple.SimpleMeterRegistry()
+    io.micrometer.core.instrument.Metrics.addRegistry(registry)
+    io.mockk.mockkStatic(org.stellar.anchor.util.Log::class)
+    try {
+      every { org.stellar.anchor.util.Log.errorEx(any<String>(), any<Throwable>()) } returns Unit
+      observer.processOperation(oversize)
+      observer.processOperation(next)
+
+      // SKIP-01: the log line names the operation id and the transaction hash
+      verify(exactly = 1) {
+        org.stellar.anchor.util.Log.errorEx(
+          match<String> { it.contains("123") && it.contains("txHash") && !it.contains("txHash2") },
+          any<Throwable>(),
+        )
+      }
+
+      verifyOrder {
+        paymentStreamerCursorStore.saveHorizonCursor("999")
+        listener.onReceived(match { it.operationId == "456" })
+        paymentStreamerCursorStore.saveHorizonCursor("1000")
+      }
+      verify(exactly = 1) { listener.onReceived(any()) }
+      assertEquals(ObserverStatus.RUNNING, observer.status)
+      assertEquals(
+        1.0,
+        registry
+          .counter(
+            org.stellar.anchor.platform.service.AnchorMetrics.PAYMENT_OBSERVER_EVENT_SKIPPED
+              .toString()
+          )
+          .count(),
+      )
+    } finally {
+      io.mockk.unmockkStatic(org.stellar.anchor.util.Log::class)
+      io.micrometer.core.instrument.Metrics.removeRegistry(registry)
+    }
   }
 
   // ---- ANCHOR-1364: one event per qualifying balance change of a contract operation ----

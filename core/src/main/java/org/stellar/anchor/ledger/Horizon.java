@@ -10,7 +10,9 @@ import static org.stellar.sdk.xdr.SignerKeyType.SIGNER_KEY_TYPE_ED25519_SIGNED_P
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import okhttp3.OkHttpClient;
 import org.stellar.anchor.api.exception.AccountNotFoundException;
 import org.stellar.anchor.api.exception.LedgerDecodeException;
 import org.stellar.anchor.api.exception.LedgerException;
@@ -24,6 +26,7 @@ import org.stellar.sdk.Transaction;
 import org.stellar.sdk.TrustLineAsset;
 import org.stellar.sdk.exception.BadRequestException;
 import org.stellar.sdk.exception.NetworkException;
+import org.stellar.sdk.requests.ClientIdentificationInterceptor;
 import org.stellar.sdk.responses.AccountResponse;
 import org.stellar.sdk.responses.SubmitTransactionAsyncResponse;
 import org.stellar.sdk.responses.TransactionResponse;
@@ -35,11 +38,31 @@ public class Horizon implements LedgerClient {
   private final Server horizonServer;
 
   public Horizon(String horizonUrl) {
-    this.horizonServer = new Server(horizonUrl);
+    this(horizonUrl, StellarNetworkConfig.DEFAULT_MAX_RESPONSE_BYTES);
+  }
+
+  /**
+   * @param maxResponseBytes the largest response body the client reads; a larger answer is refused
+   *     without being read into memory. Event streams are not limited.
+   */
+  public Horizon(String horizonUrl, long maxResponseBytes) {
+    // The same clients as Server(String) builds, plus the size limit.
+    this.horizonServer =
+        new Server(horizonUrl, newClient(30, maxResponseBytes), newClient(65, maxResponseBytes));
   }
 
   public Horizon(StellarNetworkConfig stellarNetworkConfig) {
-    this(stellarNetworkConfig.getHorizonUrl());
+    this(stellarNetworkConfig.getHorizonUrl(), stellarNetworkConfig.getMaxResponseBytes());
+  }
+
+  private static OkHttpClient newClient(int readTimeoutSeconds, long maxResponseBytes) {
+    return new OkHttpClient.Builder()
+        .addInterceptor(new ClientIdentificationInterceptor())
+        .addInterceptor(new ResponseSizeLimitInterceptor(maxResponseBytes))
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build();
   }
 
   public Server getServer() {
@@ -136,11 +159,16 @@ public class Horizon implements LedgerClient {
       errorF("Error getting transaction: {}. Code: {}, body: {}", txnHash, code, brex.getBody());
       throw new LedgerException("Error getting transaction: " + txnHash, brex);
     } catch (NetworkException nex) {
+      throwIfResponseTooLarge(nex, txnHash);
       throw new LedgerException(
           String.format(
               "Error getting transaction: %s. Code: %s, body: %s",
               txnHash, nex.getCode(), nex.getBody()),
           nex);
+    } catch (RuntimeException rex) {
+      // The SDK may wrap the size refusal in another exception type; anything else is unchanged.
+      throwIfResponseTooLarge(rex, txnHash);
+      throw rex;
     }
 
     TransactionEnvelope txnEnv;

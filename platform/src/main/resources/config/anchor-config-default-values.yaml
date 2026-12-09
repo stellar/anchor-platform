@@ -63,6 +63,12 @@ stellar_network:
   # `127.0.0.1` and `[::1]`. Any other `http` URL stops the platform at startup.
   horizon_url: https://horizon-testnet.stellar.org
 
+  # The largest Horizon or RPC response body, in bytes, that the platform reads. A larger answer is refused without
+  # being read into memory, and the payment observers skip the operation it belongs to (counted in the
+  # `payment_observer.event_skipped` metric) instead of running out of heap. Must be positive.
+  # Default: 16 MiB.
+  max_response_bytes: 16777216
+
 ##############################
 # Callback API Configuration
 ##############################
@@ -211,6 +217,13 @@ platform_server:
   # number of concurrent request threads (200 by default) must stay under the JVM heap.
   # No Platform API route reads a form: they take JSON or path variables only.
   max_form_body_size: 16384
+  # The maximum time, in seconds, a request body may take to arrive in full. A request whose body is still
+  # incomplete when the time is up is cut off and its connection is closed; a rejected request is answered first.
+  # The limit counts from when the server starts reading the body, not from each read, so a sender that trickles
+  # bytes cannot hold a worker thread. A connection that sends nothing at all is still closed by the web server's
+  # own read timeout (60 seconds). Run the server behind a proxy that reads the whole request body before it
+  # contacts the server (the default of ingress-nginx and of most cloud load balancers).
+  request_body_read_timeout_seconds: 30
   # The maximum number of records a single PATCH /transactions request can update.
   max_patch_records: 1000
   # The maximum number of JSON values (objects, arrays, strings, numbers, booleans, nulls) a
@@ -274,6 +287,13 @@ sep_server:
   # number of concurrent request threads (200 by default) must stay under the JVM heap.
   # SEP-12 form fields are a few hundred bytes; binary fields are sent as multipart, which this limit does not cover.
   max_form_body_size: 16384
+  # The maximum time, in seconds, a request body may take to arrive in full. A request whose body is still
+  # incomplete when the time is up is cut off and its connection is closed; a rejected request is answered first.
+  # The limit counts from when the server starts reading the body, not from each read, so a sender that trickles
+  # bytes cannot hold a worker thread. A connection that sends nothing at all is still closed by the web server's
+  # own read timeout (60 seconds). Run the server behind a proxy that reads the whole request body before it
+  # contacts the server (the default of ingress-nginx and of most cloud load balancers).
+  request_body_read_timeout_seconds: 30
 
 ######################
 # SEP-1 Configuration
