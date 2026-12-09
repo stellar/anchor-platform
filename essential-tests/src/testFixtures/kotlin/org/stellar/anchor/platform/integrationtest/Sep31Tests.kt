@@ -849,11 +849,20 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
   fun `test quotes_required rejects a transaction with no quote_id`() {
     // preValidateQuote's quote_id check runs before any SEP-12 customer check, so mock
     // sender/receiver ids are enough -- no real customer needs to be registered.
+    val txnRequest = srtTxnRequest()
+    txnRequest.quoteId = null
+    val ex = assertThrows<SepValidationException> { sep31Client.postTransaction(txnRequest) }
+    // The refusal must be the missing quote, not the fields check.
+    assertTrue(ex.message!!.contains("quotes_required is set to true; quote id cannot be empty"))
+  }
+
+  /** SRT advertises no `fields` in /info, so a request for it carries an empty `transaction`. */
+  private fun srtTxnRequest(): Sep31PostTransactionRequest {
     val txnRequest = gson.fromJson(postTxnRequest, Sep31PostTransactionRequest::class.java)
     txnRequest.assetCode = "SRT"
     txnRequest.assetIssuer = srtAssetIssuer
-    txnRequest.quoteId = null
-    assertThrows<SepValidationException> { sep31Client.postTransaction(txnRequest) }
+    txnRequest.fields = Sep31TxnFields(hashMapOf())
+    return txnRequest
   }
 
   @Test
@@ -861,9 +870,7 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
     val (senderCustomer, receiverCustomer) = mkCustomers()
     val quote = sep38Client.postQuote("stellar:SRT:$srtAssetIssuer", "10", "iso4217:USD")
 
-    val txnRequest = gson.fromJson(postTxnRequest, Sep31PostTransactionRequest::class.java)
-    txnRequest.assetCode = "SRT"
-    txnRequest.assetIssuer = srtAssetIssuer
+    val txnRequest = srtTxnRequest()
     txnRequest.senderId = senderCustomer.id
     txnRequest.receiverId = receiverCustomer.id
     txnRequest.quoteId = quote.id
