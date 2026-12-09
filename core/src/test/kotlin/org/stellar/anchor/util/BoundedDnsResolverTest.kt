@@ -172,7 +172,11 @@ class BoundedDnsResolverTest {
 
     override fun sendAsync(query: Message): CompletionStage<Message> {
       val question = query.question
-      if (question.type == Type.A) aQueries.incrementAndGet()
+      // count only the exact name: on a host whose resolv.conf has search domains (CI runners),
+      // an NXDOMAIN makes the session retry the name under each suffix, which is another query
+      if (question.type == Type.A && question.name.toString() == "gone.example.") {
+        aQueries.incrementAndGet()
+      }
       val response = Message(query.header.id)
       response.header.setFlag(Flags.QR.toInt())
       response.header.rcode = Rcode.NXDOMAIN
