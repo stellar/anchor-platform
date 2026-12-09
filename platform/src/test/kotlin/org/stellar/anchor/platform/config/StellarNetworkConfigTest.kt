@@ -11,10 +11,14 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.NullSource
 import org.junit.jupiter.params.provider.ValueSource
+import org.springframework.boot.context.properties.bind.Bindable
+import org.springframework.boot.context.properties.bind.Binder
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource
 import org.springframework.validation.BindException
 import org.springframework.validation.Errors
 import org.stellar.anchor.config.RpcAuthConfig
 import org.stellar.anchor.config.SecretConfig
+import org.stellar.anchor.config.StellarNetworkConfig
 import org.stellar.anchor.config.StellarNetworkConfig.ProviderType.HORIZON
 import org.stellar.anchor.config.StellarNetworkConfig.ProviderType.RPC
 
@@ -96,6 +100,61 @@ class StellarNetworkConfigTest {
   fun `test invalid stellar network configurations`(network: String) {
     config.network = network
     assertThrows<RuntimeException> { config.validateConfig(config, errors) }
+  }
+
+  // CFG-01
+  @Test
+  fun `max_response_bytes defaults to 16 MiB when it is not set`() {
+    assertEquals(16_777_216L, config.maxResponseBytes)
+  }
+
+  // CFG-02
+  @Test
+  fun `max_response_bytes is bound from stellar_network_max_response_bytes`() {
+    val source =
+      MapConfigurationPropertySource(mapOf("stellar-network.max-response-bytes" to "1024"))
+    Binder(source).bind("stellar-network", Bindable.ofInstance(config))
+    assertEquals(1024L, config.maxResponseBytes)
+  }
+
+  // CFG-03
+  @ParameterizedTest
+  @ValueSource(longs = [0, -1, Long.MIN_VALUE])
+  fun `a non-positive max_response_bytes is refused naming the key`(value: Long) {
+    config.maxResponseBytes = value
+    config.validateConfig(config, errors)
+    assertErrorCode(errors, "max-response-bytes-invalid")
+    assertTrue(
+      errors.allErrors.any { it.defaultMessage!!.contains("stellar_network.max_response_bytes") }
+    )
+  }
+
+  // CFG-03, boundary from above
+  @Test
+  fun `a max_response_bytes of one is accepted`() {
+    config.maxResponseBytes = 1
+    config.validateConfig(config, errors)
+    assertFalse(errors.hasErrors())
+  }
+
+  // CFG-04
+  @Test
+  fun `an implementer that does not override the limit gets 16 MiB`() {
+    val bare =
+      object : StellarNetworkConfig {
+        override fun getType() = HORIZON
+
+        override fun getNetwork() = "TESTNET"
+
+        override fun getStellarNetworkPassphrase() = ""
+
+        override fun getHorizonUrl() = ""
+
+        override fun getRpcUrl() = ""
+
+        override fun getRpcAuth(): RpcAuthConfig? = null
+      }
+    assertEquals(16_777_216L, bare.maxResponseBytes)
   }
 
   @Test
