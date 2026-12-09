@@ -5,6 +5,7 @@ import static org.stellar.anchor.util.StringHelper.isEmpty;
 
 import java.util.Properties;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.Environment;
 import org.springframework.core.env.PropertiesPropertySource;
 import org.stellar.anchor.api.exception.InvalidConfigException;
 
@@ -59,6 +60,17 @@ public abstract class SpringConfigAdapter {
   }
 
   abstract void updateSpringEnv(ConfigMap config) throws InvalidConfigException;
+
+  /**
+   * This method is called before {@link #validate(ConfigMap)}, which may already open a connection
+   * to an external system. An adapter overrides it to refuse a start-up that the Spring environment
+   * alone decides, with the properties the operator set outside the configuration file.
+   *
+   * @param environment The Spring environment, before this adapter adds its own properties
+   * @param config The configuration map
+   * @throws InvalidConfigException The start-up must stop
+   */
+  void preValidate(Environment environment, ConfigMap config) throws InvalidConfigException {}
 
   /**
    * This method is called to validate the configuration before Spring loads.
