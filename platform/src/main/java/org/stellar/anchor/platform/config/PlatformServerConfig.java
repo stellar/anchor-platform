@@ -7,6 +7,7 @@ public class PlatformServerConfig {
   String contextPath;
   long maxRequestBodySize;
   long maxFormBodySize;
+  long requestBodyReadTimeoutSeconds;
   int maxPatchRecords;
   int maxJsonNodes;
   int maxJsonDepth;

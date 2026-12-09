@@ -75,6 +75,7 @@ platform_server.max_json_nodes:
 platform_server.max_patch_records:
 platform_server.max_request_body_size:
 platform_server.port:
+platform_server.request_body_read_timeout_seconds:
 rate_limit.enabled:
 rate_limit.max_transactions_per_window:
 rate_limit.window_seconds:
@@ -139,6 +140,7 @@ sep_server.max_json_depth:
 sep_server.max_json_nodes:
 sep_server.max_request_body_size:
 sep_server.port:
+sep_server.request_body_read_timeout_seconds:
 sep_server.trusted_proxies:
 stellar_network.horizon_url:
 stellar_network.network:

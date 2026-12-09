@@ -11,4 +11,5 @@ public class SepServerConfig {
   long maxRequestBodySize;
   int maxJsonNodes;
   int maxJsonDepth;
+  long requestBodyReadTimeoutSeconds;
 }
