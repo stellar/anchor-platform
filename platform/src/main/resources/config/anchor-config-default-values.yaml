@@ -288,8 +288,9 @@ sep_server:
   # SEP-10 and SEP-45 forms and SEP-12 form fields are a few KiB; binary fields are sent as multipart, which this limit
   # does not cover.
   max_form_body_size: 16384
-  # The maximum number of request parameters the web server reads: query string, form fields and multipart parts
-  # together. Parameters past the limit are not read. A SEP-12 request has about 45 fields.
+  # The maximum number of request parameters the web server reads (query string, form fields and multipart text
+  # fields) and the maximum number of multipart parts (text fields and files). Parameters past the limit are not
+  # read and a multipart request with more parts is refused. A SEP-12 request has about 45 fields.
   max_parameter_count: 100
   # The maximum time, in seconds, a request body may take to arrive in full. A request whose body is still
   # incomplete when the time is up is cut off and its connection is closed; a rejected request is answered first.

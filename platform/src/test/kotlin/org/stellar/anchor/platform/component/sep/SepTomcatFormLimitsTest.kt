@@ -112,6 +112,7 @@ class SepTomcatFormLimitsTest {
     withBootTomcat(SepBeans().sepTomcatFormLimitsCustomizer(config())) { connector ->
       assertEquals(16384, connector.maxPostSize)
       assertEquals(100, connector.maxParameterCount)
+      assertEquals(100, connector.maxPartCount)
     }
   }
 
@@ -122,6 +123,7 @@ class SepTomcatFormLimitsTest {
     ) { connector ->
       assertEquals(4096, connector.maxPostSize)
       assertEquals(7, connector.maxParameterCount)
+      assertEquals(7, connector.maxPartCount)
     }
   }
 

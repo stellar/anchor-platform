@@ -240,6 +240,11 @@ public class SepBeans {
           connector -> {
             connector.setMaxPostSize(maxFormBodySize);
             connector.setMaxParameterCount(maxParameterCount);
+            // Tomcat 10.1.62 (gradle.properties) limits multipart parts apart from
+            // maxParameterCount
+            // (default 50; 10.1.19 had no such limit). Keep both on the same value so
+            // max_parameter_count bounds them.
+            connector.setMaxPartCount(maxParameterCount);
           });
     }
 
