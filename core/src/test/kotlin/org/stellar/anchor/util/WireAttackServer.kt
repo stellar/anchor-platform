@@ -27,7 +27,7 @@ internal class WireAttackServer(
     const val CHUNKED_HEAD =
       "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n"
 
-    const val SMALL_BODY = "FOO=\"bar\"\n"
+    const val SMALL_BODY = "SIGNING_KEY=\"bar\"\n"
 
     /**
      * A valid chunked answer of exactly [wireBytes] bytes on the wire: the status line and headers,
