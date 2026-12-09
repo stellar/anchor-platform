@@ -52,18 +52,15 @@ internal class JwtUtilTest {
     val thread = Thread.currentThread().id
     assertThrows<UnsupportedJwtException> { parse(bomb) } // warm-up: class loading, parser setup
 
-    // The smallest of several runs: a refusal allocates about 100 KB, but on the CI runner a single
-    // sample read about 1 MB, so one sample can fail without the parser inflating anything. A
-    // parser that inflates the payload allocates at least 5 MB on every run.
-    var allocated = Long.MAX_VALUE
-    repeat(5) {
-      val before = threads.getThreadAllocatedBytes(thread)
-      val ex = assertThrows<UnsupportedJwtException> { parse(bomb) }
-      allocated = minOf(allocated, threads.getThreadAllocatedBytes(thread) - before)
-      assertEquals("Compressed JWTs are not supported", ex.message)
-    }
+    val before = threads.getThreadAllocatedBytes(thread)
+    val ex = assertThrows<UnsupportedJwtException> { parse(bomb) }
+    val allocated = threads.getThreadAllocatedBytes(thread) - before
 
-    assertTrue(allocated < 1_000_000, "refusal allocated $allocated bytes")
+    assertEquals("Compressed JWTs are not supported", ex.message)
+    // Half the inflated size. What a refusal allocates depends on the state of the JVM: about
+    // 100 KB when this class runs alone, 0.4 to 1.1 MB after the rest of the module has run (about
+    // 1.06 MB on the CI runner). Inflating the 5,000,000-byte payload allocates at least that much.
+    assertTrue(allocated < 2_500_000, "refusal allocated $allocated bytes")
   }
 
   @ParameterizedTest
