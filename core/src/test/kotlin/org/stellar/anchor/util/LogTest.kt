@@ -2,8 +2,11 @@
 
 package org.stellar.anchor.util
 
+import io.micrometer.core.instrument.Metrics
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.*
 import io.mockk.impl.annotations.MockK
+import java.lang.management.ManagementFactory
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -13,6 +16,7 @@ import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.sep.sep31.Sep31PostTransactionRequest
 import org.stellar.anchor.config.PII
+import org.stellar.anchor.config.Secret
 import org.stellar.anchor.util.Log.shorter
 
 @ExtendWith(LockAndMockTest::class)
@@ -22,6 +26,9 @@ internal class LogTest {
   @BeforeEach
   fun setup() {
     MockKAnnotations.init(this, relaxed = true)
+    // a relaxed mock answers false for every level check; the pre-existing tests assert the lines
+    // of a logger with the level on
+    levelCases.forEach { it.setLevel(logger, true) }
   }
 
   class TestBeanPII {
@@ -149,5 +156,281 @@ internal class LogTest {
   fun `test getLogger`() {
     val logger = Log.getLogger()
     assertNotNull(logger)
+  }
+
+  /** Gson iterates a collection element by element, so [reads] counts how far it serialized. */
+  class CountingList(private val n: Int) : AbstractList<String>() {
+    var reads = 0
+
+    override val size: Int
+      get() = n
+
+    override fun get(index: Int): String {
+      reads++
+      return "x"
+    }
+  }
+
+  class CountingDetail(val items: CountingList, val payload: String = "p")
+
+  class TestBeanSecret {
+    val visible: String = "v"
+
+    @get:Secret val token: String = "t"
+  }
+
+  /** One logging level: how to switch it on a mock logger, capture its lines, and call it. */
+  class LevelCase(
+    val name: String,
+    val setLevel: (Logger, Boolean) -> Unit,
+    val captureLines: (Logger, MutableList<String>) -> Unit,
+    val calls: List<Pair<String, (Any) -> Unit>>,
+  )
+
+  private val levelCases =
+    listOf(
+      LevelCase(
+        "debug",
+        { l, on -> every { l.isDebugEnabled } returns on },
+        { l, s -> every { l.debug(capture(s)) } answers {} },
+        listOf<Pair<String, (Any) -> Unit>>(
+          "debug(String, Object)" to { d -> Log.debug("m:", d) },
+          "debug(Object)" to { d -> Log.debug(d) },
+        ),
+      ),
+      LevelCase(
+        "trace",
+        { l, on -> every { l.isTraceEnabled } returns on },
+        { l, s -> every { l.trace(capture(s)) } answers {} },
+        listOf<Pair<String, (Any) -> Unit>>(
+          "trace(String, Object)" to { d -> Log.trace("m:", d) },
+          "trace(Object)" to { d -> Log.trace(d) },
+        ),
+      ),
+      LevelCase(
+        "info",
+        { l, on -> every { l.isInfoEnabled } returns on },
+        { l, s -> every { l.info(capture(s)) } answers {} },
+        listOf<Pair<String, (Any) -> Unit>>(
+          "info(String, Object)" to { d -> Log.info("m:", d) },
+          "info(Object)" to { d -> Log.info(d) },
+        ),
+      ),
+      LevelCase(
+        "warn",
+        { l, on -> every { l.isWarnEnabled } returns on },
+        { l, s -> every { l.warn(capture(s)) } answers {} },
+        listOf<Pair<String, (Any) -> Unit>>(
+          "warn(String, Object)" to { d -> Log.warn("m:", d) },
+          "warn(Object)" to { d -> Log.warn(d) },
+        ),
+      ),
+      LevelCase(
+        "error",
+        { l, on -> every { l.isErrorEnabled } returns on },
+        { l, s -> every { l.error(capture(s)) } answers {} },
+        listOf<Pair<String, (Any) -> Unit>>(
+          "error(String, Object)" to { d -> Log.error("m:", d) },
+          "error(Object)" to { d -> Log.error(d) },
+        ),
+      ),
+    )
+
+  private fun detail(n: Int = 3) = CountingDetail(CountingList(n))
+
+  private val wantDetailJson = """{"items":["x","x","x"],"payload":"p"}"""
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `with the level off the detail is not read and the logger is not called, with the level on it is`() {
+    every { Log.getLogger() } returns logger
+
+    levelCases.forEach { level ->
+      level.calls.forEach { (call, log) ->
+        val lines = mutableListOf<String>()
+        level.captureLines(logger, lines)
+
+        level.setLevel(logger, false)
+        val off = detail()
+        log(off)
+        assertEquals(0, off.items.reads, "${level.name} off, $call read the detail")
+        assertTrue(lines.isEmpty(), "${level.name} off, $call called the logger: $lines")
+
+        level.setLevel(logger, true)
+        val on = detail()
+        log(on)
+        assertEquals(3, on.items.reads, "${level.name} on, $call did not read the detail")
+        assertEquals(1, lines.size, "${level.name} on, $call lines: $lines")
+      }
+    }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `with the level on the line is the message followed by the JSON of the detail`() {
+    every { Log.getLogger() } returns logger
+
+    levelCases.forEach { level ->
+      level.setLevel(logger, true)
+      level.calls.forEach { (call, log) ->
+        val lines = mutableListOf<String>()
+        level.captureLines(logger, lines)
+        log(detail())
+        val want = if (call.endsWith("(String, Object)")) "m:$wantDetailJson" else wantDetailJson
+        assertEquals(listOf(want), lines, "${level.name}, $call")
+      }
+    }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `with the level on PII and Secret fields stay out of the debug and trace JSON`() {
+    every { Log.getLogger() } returns logger
+
+    Log.debug("Hello", TestBeanPII())
+    Log.debug("Hello", TestBeanSecret())
+    verify(exactly = 1) { logger.debug("Hello$wantTestPIIJson") }
+    verify(exactly = 1) { logger.debug("""Hello{"visible":"v"}""") }
+
+    Log.trace("Hello", TestBeanPII())
+    Log.trace("Hello", TestBeanSecret())
+    verify(exactly = 1) { logger.trace("Hello$wantTestPIIJson") }
+    verify(exactly = 1) { logger.trace("""Hello{"visible":"v"}""") }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `a null detail logs the message alone with the level on and nothing with it off, a null message logs the JSON alone`() {
+    every { Log.getLogger() } returns logger
+
+    Log.debug("Hello", null as Any?)
+    verify(exactly = 1) { logger.debug("Hello") }
+
+    Log.debug(TestBeanPII())
+    verify(exactly = 1) { logger.debug(wantTestPIIJson) }
+
+    every { logger.isDebugEnabled } returns false
+    Log.debug("Bye", null as Any?)
+    verify(exactly = 0) { logger.debug("Bye") }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `with the level off a one MiB field costs the calling thread under 64 KiB, with it on over one MiB`() {
+    every { Log.getLogger() } returns logger
+    val big = "a".repeat(1_048_576)
+    val mx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    val id = Thread.currentThread().id
+
+    fun allocated(call: () -> Unit): Long {
+      repeat(5) { call() }
+      val before = mx.getThreadAllocatedBytes(id)
+      call()
+      return mx.getThreadAllocatedBytes(id) - before
+    }
+
+    every { logger.isDebugEnabled } returns false
+    val off = allocated { Log.debug("POST /auth details:", CountingDetail(CountingList(0), big)) }
+    assertTrue(off < 65_536, "level off allocated $off bytes")
+
+    every { logger.isDebugEnabled } returns true
+    val on = allocated { Log.debug("POST /auth details:", CountingDetail(CountingList(0), big)) }
+    assertTrue(on > 1_048_576, "level on allocated $on bytes")
+  }
+
+  /**
+   * An exception that counts how often its stack trace is read, which is what the line is built
+   * from.
+   */
+  class CountingException : Exception("boom") {
+    var reads = 0
+
+    override fun getStackTrace(): Array<StackTraceElement> {
+      reads++
+      return arrayOf(StackTraceElement("a.B", "m", "B.java", 1))
+    }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `error with an exception reads the stack trace and logs it only with ERROR on`() {
+    every { Log.getLogger() } returns logger
+    val lines = mutableListOf<String>()
+    every { logger.error(capture(lines)) } answers {}
+
+    every { logger.isErrorEnabled } returns false
+    val off = CountingException()
+    Log.error("Hello", off)
+    assertEquals(0, off.reads, "ERROR off, the stack trace was read")
+    assertTrue(lines.isEmpty(), "ERROR off, logged: $lines")
+
+    every { logger.isErrorEnabled } returns true
+    val on = CountingException()
+    Log.error("Hello", on)
+    assertTrue(on.reads > 0, "ERROR on, the stack trace was not read")
+    assertEquals(listOf("""Hello"a.B.m(B.java:1)""""), lines)
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `warn and error count one metric per call whether or not the level is on`() {
+    every { Log.getLogger() } returns logger
+    val registry = SimpleMeterRegistry()
+    Metrics.addRegistry(registry)
+    try {
+      fun count(type: String) = registry.counter("logger", "type", type).count()
+
+      listOf(true, false).forEach { on ->
+        levelCases.first { it.name == "warn" }.setLevel(logger, on)
+        levelCases.first { it.name == "error" }.setLevel(logger, on)
+
+        val warn = count("warn")
+        Log.warn("m:", TestBeanPII())
+        assertEquals(warn + 1, count("warn"), "warn(String, Object), level on=$on")
+        Log.warn(TestBeanPII())
+        assertEquals(warn + 2, count("warn"), "warn(Object), level on=$on")
+
+        val error = count("error")
+        Log.error("m:", TestBeanPII())
+        assertEquals(error + 1, count("error"), "error(String, Object), level on=$on")
+        Log.error(TestBeanPII())
+        assertEquals(error + 2, count("error"), "error(Object), level on=$on")
+      }
+    } finally {
+      Metrics.removeRegistry(registry)
+    }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `every guarded method looks the logger up directly from the public method the caller invoked`() {
+    // getLogger() names the logger after stack frame 3, so the public Log method the caller invoked
+    // must be the one that calls it; a helper in between would name the logger "Log". (Under the
+    // static mock the frames above that method are mockk's, so only the method is asserted.)
+    val callers = mutableListOf<String>()
+    every { Log.getLogger() } answers
+      {
+        val frames = Thread.currentThread().stackTrace
+        // frames[i] is getLogger itself; its caller follows
+        val i = frames.indexOfFirst { it.methodName == "getLogger" }
+        callers.add(frames[i + 1].methodName)
+        logger
+      }
+
+    Log.debug("m:", detail())
+    Log.debug(detail())
+    Log.trace("m:", detail())
+    Log.trace(detail())
+    Log.info("m:", detail())
+    Log.info(detail())
+    Log.warn("m:", detail())
+    Log.warn(detail())
+    Log.error("m:", detail())
+    Log.error(detail())
+
+    assertEquals(
+      listOf("debug", "debug", "trace", "trace", "info", "info", "warn", "warn", "error", "error"),
+      callers,
+    )
   }
 }

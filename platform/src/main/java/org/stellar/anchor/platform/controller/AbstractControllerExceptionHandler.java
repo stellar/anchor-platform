@@ -29,6 +29,7 @@ import org.stellar.anchor.api.sep.CustomerInfoNeededResponse;
 import org.stellar.anchor.api.sep.SepExceptionResponse;
 import org.stellar.anchor.platform.utils.JsonArrayLimitException;
 import org.stellar.anchor.platform.utils.JsonStructureLimitException;
+import org.stellar.anchor.platform.utils.RequestBodyReadDeadlineValve;
 import org.stellar.anchor.platform.utils.RequestBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.RpcUtil;
 
@@ -56,6 +57,10 @@ public abstract class AbstractControllerExceptionHandler {
       if (cause instanceof RequestBodySizeLimitFilter.RequestBodyTooLargeException) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
             .body(new SepExceptionResponse("The request body is too large."));
+      }
+      if (cause instanceof RequestBodyReadDeadlineValve.RequestBodyReadTimeoutException) {
+        return ResponseEntity.status(HttpStatus.REQUEST_TIMEOUT)
+            .body(new SepExceptionResponse("The request body took too long to arrive."));
       }
       if (cause instanceof JsonStructureLimitException) {
         JsonStructureLimitException limit = (JsonStructureLimitException) cause;

@@ -6,6 +6,8 @@ import jakarta.servlet.MultipartConfigElement;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.MultipartConfigFactory;
 import org.springframework.context.annotation.Bean;
@@ -37,6 +39,7 @@ import org.stellar.anchor.platform.service.SimpleInteractiveUrlConstructor;
 import org.stellar.anchor.platform.utils.BoundedGsonHttpMessageConverter;
 import org.stellar.anchor.platform.utils.FormBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.KotlinSerializationConverterRemover;
+import org.stellar.anchor.platform.utils.RequestBodyReadDeadlineValve;
 import org.stellar.anchor.platform.utils.RequestBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.TransactionCreationRateLimiter;
 import org.stellar.anchor.sep1.Sep1Service;
@@ -181,6 +184,22 @@ public class SepBeans {
   @Bean
   public WebMvcConfigurer sepKotlinSerializationConverterRemover() {
     return new KotlinSerializationConverterRemover();
+  }
+
+  /**
+   * Limit the total time a request body may take to arrive. See {@link
+   * RequestBodyReadDeadlineValve}.
+   */
+  @Bean
+  public WebServerFactoryCustomizer<TomcatServletWebServerFactory>
+      requestBodyReadDeadlineCustomizer(SepServerConfig sepServerConfig)
+          throws InvalidConfigException {
+    long seconds = sepServerConfig.getRequestBodyReadTimeoutSeconds();
+    if (seconds <= 0) {
+      throw new InvalidConfigException(
+          "sep_server.request_body_read_timeout_seconds must be a positive number of seconds");
+    }
+    return RequestBodyReadDeadlineValve.customizer(seconds);
   }
 
   /**
