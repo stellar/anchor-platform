@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.stellar.anchor.api.callback.GetCustomerRequest
 import org.stellar.anchor.api.callback.GetCustomerResponse
@@ -129,6 +131,144 @@ class RestCustomerIntegrationTest {
         .replace("\n        ", "")
     MatcherAssert.assertThat(request.path, CoreMatchers.endsWith(wantEndpoint))
     assertEquals("", request.body.readUtf8())
+  }
+
+  // CLK-10
+  @Test
+  fun test_getCustomer_refuses_a_1MB_memo_without_a_request() {
+    val request =
+      GetCustomerRequest.builder()
+        .account(TEST_ACCOUNT)
+        .memo("\u0001".repeat(1_000_000))
+        .memoType("id")
+        .build()
+    repeat(2) {
+      mockAnchor.enqueue(MockResponse().setResponseCode(404).setBody("""{"error": "not found"}"""))
+    }
+    val refused = {
+      val ex = assertThrows<BadRequestException> { customerIntegration.getCustomer(request) }
+      assertEquals("invalid customer lookup parameter", ex.message)
+    }
+    refused() // warm up class loading
+    val allocated = allocatedBytes { refused() }
+
+    assertTrue(allocated < 1_048_576, "allocated $allocated bytes")
+    assertEquals(0, mockAnchor.requestCount)
+  }
+
+  // CLK-11
+  @Test
+  fun test_getCustomer_ceiling_is_1024_characters() {
+    val value = "a".repeat(1024)
+    val atLimit =
+      GetCustomerRequest.builder()
+        .id(value)
+        .account(value)
+        .memo(value)
+        .transactionId(value)
+        .memoType(value)
+        .type(value)
+        .lang(value)
+        .build()
+    mockAnchor.enqueue(MockResponse().setResponseCode(404).setBody("""{"error": "not found"}"""))
+    mockAnchor.enqueue(MockResponse().setResponseCode(404).setBody("""{"error": "not found"}"""))
+    val call = { assertThrows<AnchorException> { customerIntegration.getCustomer(atLimit) } }
+    call() // warm up class loading
+    val allocated = allocatedBytes { call() }
+
+    assertTrue(allocated < 1_048_576, "allocated $allocated bytes")
+    assertEquals(2, mockAnchor.requestCount)
+  }
+
+  // CLK-11: every field has the ceiling
+  @ParameterizedTest
+  @ValueSource(strings = ["id", "account", "memo", "transactionId", "memoType", "type", "lang"])
+  fun test_getCustomer_refuses_1025_characters_in_any_field(field: String) {
+    val builder = GetCustomerRequest.builder()
+    builder.javaClass.getMethod(field, String::class.java).invoke(builder, "a".repeat(1025))
+    mockAnchor.enqueue(MockResponse().setResponseCode(404).setBody("""{"error": "not found"}"""))
+
+    val ex = assertThrows<BadRequestException> { customerIntegration.getCustomer(builder.build()) }
+
+    assertEquals("invalid customer lookup parameter", ex.message)
+    assertEquals(0, mockAnchor.requestCount)
+  }
+
+  // CLK-13
+  @Test
+  fun test_getCustomer_sends_special_characters_in_declared_order() {
+    val values = listOf("id & 1", "acc=2", "m\u0001 3", "tx?4", "mt+5", "t/é6", "l#7")
+    val request =
+      GetCustomerRequest.builder()
+        .id(values[0])
+        .account(values[1])
+        .memo(values[2])
+        .transactionId(values[3])
+        .memoType(values[4])
+        .type(values[5])
+        .lang(values[6])
+        .build()
+    mockAnchor.enqueue(MockResponse().setResponseCode(404).setBody("""{"error": "not found"}"""))
+
+    assertThrows<AnchorException> { customerIntegration.getCustomer(request) }
+
+    val url = mockAnchor.takeRequest().requestUrl!!
+    assertEquals(
+      listOf("id", "account", "memo", "transaction_id", "memo_type", "type", "lang"),
+      (0 until url.querySize).map { url.queryParameterName(it) },
+    )
+    assertEquals(values, (0 until url.querySize).map { url.queryParameterValue(it) })
+  }
+
+  // CLK-14
+  @Test
+  fun test_getCustomer_leaves_out_null_fields() {
+    mockAnchor.enqueue(MockResponse().setResponseCode(404).setBody("""{"error": "not found"}"""))
+
+    assertThrows<AnchorException> {
+      customerIntegration.getCustomer(GetCustomerRequest.builder().memo("12345").lang("en").build())
+    }
+
+    val url = mockAnchor.takeRequest().requestUrl!!
+    assertEquals(listOf("memo", "lang"), (0 until url.querySize).map { url.queryParameterName(it) })
+  }
+
+  // CLK-15
+  @Test
+  fun test_getCustomer_sends_every_field_of_GetCustomerRequest() {
+    val builder = GetCustomerRequest.builder()
+    val names = mutableListOf<String>()
+    GetCustomerRequest::class
+      .java
+      .declaredFields
+      .filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) && !it.isSynthetic }
+      .forEach {
+        val name =
+          it.getAnnotation(com.google.gson.annotations.SerializedName::class.java)?.value ?: it.name
+        names.add(name)
+        builder.javaClass.getMethod(it.name, String::class.java).invoke(builder, "v-$name")
+      }
+    mockAnchor.enqueue(MockResponse().setResponseCode(404).setBody("""{"error": "not found"}"""))
+
+    assertThrows<AnchorException> { customerIntegration.getCustomer(builder.build()) }
+
+    val url = mockAnchor.takeRequest().requestUrl!!
+    assertEquals(
+      names.toSet(),
+      (0 until url.querySize).map { url.queryParameterName(it) }.toSet(),
+    )
+    names.forEach { assertEquals("v-$it", url.queryParameter(it)) }
+  }
+
+  private fun allocatedBytes(block: () -> Unit): Long {
+    val mx =
+      java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(mx != null && mx.isThreadAllocatedMemorySupported)
+    mx!!.isThreadAllocatedMemoryEnabled = true
+    val id = Thread.currentThread().id
+    val before = mx.getThreadAllocatedBytes(id)
+    block()
+    return mx.getThreadAllocatedBytes(id) - before
   }
 
   @Test

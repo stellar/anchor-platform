@@ -14,6 +14,7 @@ import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.skyscreamer.jsonassert.JSONCompareMode
 import org.stellar.anchor.MoreInfoUrlConstructor
@@ -46,6 +47,7 @@ import org.stellar.anchor.event.EventService
 import org.stellar.anchor.util.ExchangeAmountsCalculator
 import org.stellar.anchor.util.ExchangeAmountsCalculator.Amounts
 import org.stellar.anchor.util.GsonUtils
+import org.stellar.anchor.util.SepLanguageHelper
 import org.stellar.anchor.util.SepRequestValidator
 
 class Sep6ServiceTest {
@@ -1862,6 +1864,59 @@ class Sep6ServiceTest {
     verify { txnStore wasNot Called }
   }
 
+  // Runs the block with the real language helper and the given language list; mockk records the
+  // helper's calls (an unstubbed call runs the original).
+  private fun <T> withRealLanguageHelper(languages: List<String>, block: () -> T): T {
+    SepLanguageHelper.reset()
+    every { languageConfig.languages } returns languages
+    mockkStatic(SepLanguageHelper::class)
+    try {
+      return block()
+    } finally {
+      unmockkStatic(SepLanguageHelper::class)
+      SepLanguageHelper.reset()
+    }
+  }
+
+  // LANGB-11
+  @ParameterizedTest
+  @ValueSource(ints = [0, 1, 3])
+  fun `test find transactions validates the language once per request`(rows: Int) {
+    val txns = (1..rows).map { createDepositTxn(TEST_ACCOUNT) }
+    assertEquals(rows, txns.size)
+    every { txnStore.findTransactions(TEST_ACCOUNT, any(), any()) } returns txns
+    val request =
+      GetTransactionsRequest.builder().assetCode(TEST_ASSET).limit(10).lang("en-US").build()
+
+    withRealLanguageHelper(listOf("en", "en-US")) {
+      val response =
+        sep6Service.findTransactions(TestHelper.createWebAuthJwt(TEST_ACCOUNT), request)
+
+      assertEquals(rows, response.transactions.size)
+      verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), any()) }
+      verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), "en-US") }
+    }
+  }
+
+  // LANGB-12
+  @Test
+  fun `test find transactions builds every row with the resolved language`() {
+    val txns = (1..3).map { createDepositTxn(TEST_ACCOUNT) }
+    every { txnStore.findTransactions(TEST_ACCOUNT, any(), any()) } returns txns
+    val request =
+      GetTransactionsRequest.builder().assetCode(TEST_ASSET).limit(10).lang("fr-BE").build()
+
+    withRealLanguageHelper(listOf("en", "en-US", "fr-FR")) {
+      val response =
+        sep6Service.findTransactions(TestHelper.createWebAuthJwt(TEST_ACCOUNT), request)
+
+      assertEquals(3, response.transactions.size)
+      verify(exactly = 3) { sep6MoreInfoUrlConstructor.construct(any(), "fr-FR") }
+      verify(exactly = 0) { sep6MoreInfoUrlConstructor.construct(any(), neq("fr-FR")) }
+      verify(exactly = 1) { SepLanguageHelper.validateLanguage(any(), any()) }
+    }
+  }
+
   @Test
   fun `test find transactions with omitted account queries store with token account`() {
     val depositTxn = createDepositTxn(TEST_ACCOUNT)
@@ -2935,6 +2990,50 @@ class Sep6ServiceTest {
     assertEquals("pending_transaction_info_update", txn.status)
     verify(exactly = 0) { txnStore.save(any()) }
     verify(exactly = 0) { eventSession.publish(any()) }
+  }
+
+  // HackerOne #4267842 sibling path: SEP-6 `fields` is the same kind of JSON column, parsed on
+  // every
+  // load of the row.
+  @Test
+  fun `test patchTransaction refuses a value of 1025 characters and changes nothing`() {
+    val txn = createDepositTxn(TEST_ACCOUNT)
+    txn.status = "pending_transaction_info_update"
+    txn.fields = mutableMapOf("a" to "1")
+    txn.requiredInfoUpdates = listOf("dest")
+    every { txnStore.findByTransactionId(txn.id) } returns txn
+    val request =
+      Sep6PatchTransactionRequest.builder()
+        .id(txn.id)
+        .transaction(mapOf("dest" to "1".repeat(1025)))
+        .build()
+
+    val ex =
+      assertThrows<BadRequestException> {
+        sep6Service.patchTransaction(TestHelper.createWebAuthJwt(TEST_ACCOUNT), request)
+      }
+    assertEquals("transaction value for [dest] exceeds 1024 characters", ex.message)
+    assertEquals(mapOf("a" to "1"), txn.fields)
+    assertEquals("pending_transaction_info_update", txn.status)
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { eventSession.publish(any()) }
+  }
+
+  @Test
+  fun `test patchTransaction stores a value of exactly 1024 characters`() {
+    val txn = createDepositTxn(TEST_ACCOUNT)
+    txn.status = "pending_transaction_info_update"
+    txn.requiredInfoUpdates = listOf("dest")
+    every { txnStore.findByTransactionId(txn.id) } returns txn
+    every { txnStore.save(any()) } answers { firstArg() }
+    val value = "1".repeat(1024)
+    val request =
+      Sep6PatchTransactionRequest.builder().id(txn.id).transaction(mapOf("dest" to value)).build()
+
+    sep6Service.patchTransaction(TestHelper.createWebAuthJwt(TEST_ACCOUNT), request)
+
+    assertEquals(mapOf("dest" to value), txn.fields)
+    assertEquals("pending_anchor", txn.status)
   }
 
   @Test
