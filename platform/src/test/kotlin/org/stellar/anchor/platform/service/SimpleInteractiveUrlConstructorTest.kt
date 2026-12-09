@@ -410,6 +410,9 @@ class SimpleInteractiveUrlConstructorTest {
     every { Log.getLogger() } returns logger
     request["customer_id"] = "cust-4207658"
     request["amount"] = "100.4207"
+    // the customer id is the authenticated client's own, so the ownership check lets it through
+    every { customerIntegration.getCustomer(any()) } returns
+      GetCustomerResponse.builder().id("cust-4207658").build()
 
     newConstructor().construct(txn, request, testAsset, webAuthJwt)
 
