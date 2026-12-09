@@ -14,6 +14,7 @@ import java.time.Duration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
@@ -28,10 +29,13 @@ import org.stellar.anchor.api.exception.SepNotAuthorizedException
 import org.stellar.anchor.api.exception.SepNotFoundException
 import org.stellar.anchor.api.exception.SepNotImplementedException
 import org.stellar.anchor.api.exception.SepRateLimitExceededException
+import org.stellar.anchor.api.exception.SepValidationException
 import org.stellar.anchor.api.exception.ServerErrorException
+import org.stellar.anchor.api.sep.SepExceptionResponse
 import org.stellar.anchor.platform.controller.observer.ObserverControllerExceptionHandler
 import org.stellar.anchor.platform.controller.platform.PlatformControllerExceptionHandler
 import org.stellar.anchor.platform.controller.sep.SepControllerExceptionHandler
+import org.stellar.anchor.util.GsonUtils
 import org.stellar.anchor.util.Log
 
 /**
@@ -347,5 +351,76 @@ class AbstractControllerExceptionHandlerTest {
         AbstractControllerExceptionHandler::class.java.declaredMethods.single { it.name == name }
       assertEquals(status, method.getAnnotation(ResponseStatus::class.java).value, name)
     }
+  }
+
+  // ---- HackerOne #4265645 / ANCHOR-1628: no answer repeats a request value without a bound ----
+
+  // The production message formats that repeat a request value, with the text before the value.
+  private val echoShapes: List<Pair<String, (String) -> String>> =
+    listOf(
+      "quote(id=" to { v -> "quote(id=$v) was not found." },
+      "invalid account " to { v -> "invalid account $v" },
+      "funding_method(" to
+        { v ->
+          "funding_method($v) does not match quote buy delivery method(x)"
+        },
+      "asset code " to { v -> "asset code $v not supported" },
+      "invalid paging_id field: " to { v -> "invalid paging_id field: $v" },
+    )
+
+  private fun assertBounded(prefix: String, response: SepExceptionResponse) {
+    assertTrue(response.error.startsWith(prefix), "prefix of $prefix")
+    assertEquals(1000, response.error.length, prefix)
+    val bytes = GsonUtils.getInstance().toJson(response).toByteArray().size
+    assertTrue(bytes <= 6100, "$prefix answered $bytes bytes")
+  }
+
+  @Test
+  fun `handleBadRequest bounds each message that repeats a million-character value`() {
+    val handler = SepControllerExceptionHandler()
+    for (fill in listOf("\u0001", "A")) {
+      val value = fill.repeat(1_000_000)
+      assertEquals(1_000_000, value.length)
+      for ((prefix, format) in echoShapes) {
+        assertBounded(prefix, handler.handleBadRequest(SepValidationException(format(value))))
+        assertBounded(prefix, handler.handleBadRequest(BadRequestException(format(value))))
+      }
+    }
+  }
+
+  @Test
+  fun `the Platform and Observer advices inherit the bound`() {
+    val value = "\u0001".repeat(1_000_000)
+    val message = "invalid account $value"
+
+    assertBounded(
+      "invalid account ",
+      PlatformControllerExceptionHandler().handleBadRequest(SepValidationException(message))
+    )
+    assertBounded(
+      "invalid account ",
+      ObserverControllerExceptionHandler().handleBadRequest(BadRequestException(message))
+    )
+  }
+
+  @Test
+  fun `handleBadRequest keeps a message of exactly 1000 characters unchanged`() {
+    val message =
+      "asset code " + "a".repeat(1000 - "asset code  not supported".length) + " not supported"
+    assertEquals(1000, message.length)
+
+    val error = SepControllerExceptionHandler().handleBadRequest(BadRequestException(message)).error
+
+    assertEquals(message, error)
+  }
+
+  @Test
+  fun `handleBadRequest keeps a message of 200 characters unchanged`() {
+    val handler = SepControllerExceptionHandler()
+    val message = "quote(id=" + "q".repeat(175) + ") was not found."
+    assertEquals(200, message.length)
+
+    assertEquals(message, handler.handleBadRequest(BadRequestException(message)).error)
+    assertEquals(message, handler.handleBadRequest(SepValidationException(message)).error)
   }
 }

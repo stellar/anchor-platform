@@ -1,6 +1,5 @@
 package org.stellar.anchor.api.callback;
 
-import com.google.gson.Gson;
 import com.google.gson.annotations.SerializedName;
 import lombok.Builder;
 import lombok.Data;
@@ -16,8 +15,6 @@ import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerRequest;
 @Data
 @Builder
 public class PutCustomerRequest {
-  private static Gson gson = new Gson();
-
   String id;
   String account;
   String memo;
@@ -174,7 +171,67 @@ public class PutCustomerRequest {
   @SerializedName("email_address_verification")
   String emailAddressVerification;
 
+  @SuppressWarnings("deprecation") // crypto_memo is deprecated in SEP-12 but still forwarded
   public static PutCustomerRequest from(Sep12PutCustomerRequest request) {
-    return gson.fromJson(gson.toJson(request), PutCustomerRequest.class);
+    if (request == null) {
+      return null;
+    }
+    return PutCustomerRequest.builder()
+        .id(request.getId())
+        .account(request.getAccount())
+        .memo(request.getMemo())
+        .transactionId(request.getTransactionId())
+        .memoType(request.getMemoType())
+        .type(request.getType())
+        .firstName(request.getFirstName())
+        .lastName(request.getLastName())
+        .additionalName(request.getAdditionalName())
+        .addressCountryCode(request.getAddressCountryCode())
+        .stateOrProvince(request.getStateOrProvince())
+        .city(request.getCity())
+        .postalCode(request.getPostalCode())
+        .address(request.getAddress())
+        .mobileNumber(request.getMobileNumber())
+        .emailAddress(request.getEmailAddress())
+        .birthDate(request.getBirthDate())
+        .birthPlace(request.getBirthPlace())
+        .birthCountryCode(request.getBirthCountryCode())
+        .bankName(request.getBankName())
+        .bankAccountNumber(request.getBankAccountNumber())
+        .bankAccountType(request.getBankAccountType())
+        .bankNumber(request.getBankNumber())
+        .bankPhoneNumber(request.getBankPhoneNumber())
+        .bankBranchNumber(request.getBankBranchNumber())
+        .externalTransferMemo(request.getExternalTransferMemo())
+        .clabeNumber(request.getClabeNumber())
+        .cbuNumber(request.getCbuNumber())
+        .cbuAlias(request.getCbuAlias())
+        .mobileMoneyNumber(request.getMobileMoneyNumber())
+        .mobileMoneyProvider(request.getMobileMoneyProvider())
+        .cryptoAddress(request.getCryptoAddress())
+        .cryptoMemo(request.getCryptoMemo())
+        .taxId(request.getTaxId())
+        .taxIdName(request.getTaxIdName())
+        .occupation(request.getOccupation())
+        .employerName(request.getEmployerName())
+        .employerAddress(request.getEmployerAddress())
+        .languageCode(request.getLanguageCode())
+        .idType(request.getIdType())
+        .idCountryCode(request.getIdCountryCode())
+        .idIssueDate(request.getIdIssueDate())
+        .idExpirationDate(request.getIdExpirationDate())
+        .idNumber(request.getIdNumber())
+        .photoIdFront(request.getPhotoIdFront())
+        .photoIdBack(request.getPhotoIdBack())
+        .notaryApprovalOfPhotoId(request.getNotaryApprovalOfPhotoId())
+        .ipAddress(request.getIpAddress())
+        .photoProofResidence(request.getPhotoProofResidence())
+        .sex(request.getSex())
+        .photoProofOfIncome(request.getPhotoProofOfIncome())
+        .proofOfLiveness(request.getProofOfLiveness())
+        .referralId(request.getReferralId())
+        .mobileNumberVerification(request.getMobileNumberVerification())
+        .emailAddressVerification(request.getEmailAddressVerification())
+        .build();
   }
 }
