@@ -45,7 +45,9 @@ class StellarPaymentObserverTest {
 
   @Test
   fun `test if StellarPaymentObserver will fetch the cursor from the DB, then fallback to the Network`() {
-    // 1 - If there is a stored cursor, we'll use that.
+    // 1 - If there is a stored cursor, we'll use that. The retention check reads the Horizon root
+    // resource, so answer it here without history_elder_ledger instead of reaching the network.
+    mockRoot(rootResponse("{}"))
     every { paymentStreamerCursorStore.loadHorizonCursor() } returns "123"
     var stellarObserver =
       spyk(
@@ -66,7 +68,6 @@ class StellarPaymentObserverTest {
     // 2 - If there is no stored constructor, we will fall back to fetching a result from the
     // network.
     every { paymentStreamerCursorStore.loadHorizonCursor() } returns null
-    mockkConstructor(Server::class)
     stellarObserver =
       HorizonPaymentObserver(
         Horizon(TEST_HORIZON_URI),
@@ -79,7 +80,11 @@ class StellarPaymentObserverTest {
     // 2.1 If fetching from the network throws an error, we throw instead of returning `null`
     // (HZCUR-01)
     every {
-      constructedWith<Server>(EqMatcher(TEST_HORIZON_URI))
+      constructedWith<Server>(
+          EqMatcher(TEST_HORIZON_URI),
+          ConstantMatcher<Any>(true),
+          ConstantMatcher<Any>(true)
+        )
         .payments()
         .order(RequestBuilder.Order.DESC)
         .limit(1)
@@ -89,7 +94,11 @@ class StellarPaymentObserverTest {
     assertThrows<RuntimeException> { stellarObserver.fetchStreamingCursor() }
     verify(exactly = 2) { paymentStreamerCursorStore.loadHorizonCursor() }
     verify(exactly = 1) {
-      constructedWith<Server>(EqMatcher(TEST_HORIZON_URI))
+      constructedWith<Server>(
+          EqMatcher(TEST_HORIZON_URI),
+          ConstantMatcher<Any>(true),
+          ConstantMatcher<Any>(true)
+        )
         .payments()
         .order(RequestBuilder.Order.DESC)
         .limit(1)
@@ -99,7 +108,11 @@ class StellarPaymentObserverTest {
     // 2.2 If fetching from the network does not return any result, the network has no payments
     // yet, so we stream from the tip (HZCUR-04)
     every {
-      constructedWith<Server>(EqMatcher(TEST_HORIZON_URI))
+      constructedWith<Server>(
+          EqMatcher(TEST_HORIZON_URI),
+          ConstantMatcher<Any>(true),
+          ConstantMatcher<Any>(true)
+        )
         .payments()
         .order(RequestBuilder.Order.DESC)
         .limit(1)
@@ -109,7 +122,11 @@ class StellarPaymentObserverTest {
     gotCursor = stellarObserver.fetchStreamingCursor()
     verify(exactly = 3) { paymentStreamerCursorStore.loadHorizonCursor() }
     verify(exactly = 2) {
-      constructedWith<Server>(EqMatcher(TEST_HORIZON_URI))
+      constructedWith<Server>(
+          EqMatcher(TEST_HORIZON_URI),
+          ConstantMatcher<Any>(true),
+          ConstantMatcher<Any>(true)
+        )
         .payments()
         .order(RequestBuilder.Order.DESC)
         .limit(1)
@@ -134,7 +151,11 @@ class StellarPaymentObserverTest {
       GsonSingleton.getInstance().fromJson(opPageJson, operationPageType)
 
     every {
-      constructedWith<Server>(EqMatcher(TEST_HORIZON_URI))
+      constructedWith<Server>(
+          EqMatcher(TEST_HORIZON_URI),
+          ConstantMatcher<Any>(true),
+          ConstantMatcher<Any>(true)
+        )
         .payments()
         .order(RequestBuilder.Order.DESC)
         .limit(1)
@@ -144,7 +165,11 @@ class StellarPaymentObserverTest {
     gotCursor = stellarObserver.fetchStreamingCursor()
     verify(exactly = 4) { paymentStreamerCursorStore.loadHorizonCursor() }
     verify(exactly = 3) {
-      constructedWith<Server>(EqMatcher(TEST_HORIZON_URI))
+      constructedWith<Server>(
+          EqMatcher(TEST_HORIZON_URI),
+          ConstantMatcher<Any>(true),
+          ConstantMatcher<Any>(true)
+        )
         .payments()
         .order(RequestBuilder.Order.DESC)
         .limit(1)
@@ -440,7 +465,11 @@ class StellarPaymentObserverTest {
     mockkConstructor(Server::class)
     if (throwing != null) {
       every {
-        constructedWith<Server>(EqMatcher(TEST_HORIZON_URI))
+        constructedWith<Server>(
+            EqMatcher(TEST_HORIZON_URI),
+            ConstantMatcher<Any>(true),
+            ConstantMatcher<Any>(true)
+          )
           .payments()
           .order(RequestBuilder.Order.DESC)
           .limit(1)
@@ -448,7 +477,11 @@ class StellarPaymentObserverTest {
       } throws throwing
     } else {
       every {
-        constructedWith<Server>(EqMatcher(TEST_HORIZON_URI))
+        constructedWith<Server>(
+            EqMatcher(TEST_HORIZON_URI),
+            ConstantMatcher<Any>(true),
+            ConstantMatcher<Any>(true)
+          )
           .payments()
           .order(RequestBuilder.Order.DESC)
           .limit(1)
@@ -550,11 +583,25 @@ class StellarPaymentObserverTest {
   ) {
     mockkConstructor(Server::class)
     if (throwing != null) {
-      every { constructedWith<Server>(EqMatcher(TEST_HORIZON_URI)).root().execute() } throws
-        throwing
+      every {
+        constructedWith<Server>(
+            EqMatcher(TEST_HORIZON_URI),
+            ConstantMatcher<Any>(true),
+            ConstantMatcher<Any>(true)
+          )
+          .root()
+          .execute()
+      } throws throwing
     } else {
-      every { constructedWith<Server>(EqMatcher(TEST_HORIZON_URI)).root().execute() } returns
-        response!!
+      every {
+        constructedWith<Server>(
+            EqMatcher(TEST_HORIZON_URI),
+            ConstantMatcher<Any>(true),
+            ConstantMatcher<Any>(true)
+          )
+          .root()
+          .execute()
+      } returns response!!
     }
   }
 
@@ -605,6 +652,13 @@ class StellarPaymentObserverTest {
     retentionObserver(null).fetchStreamingCursor()
     retentionObserver("9000000000000001").fetchStreamingCursor()
     retentionObserver("5", "now").fetchStreamingCursor()
-    verify(exactly = 0) { constructedWith<Server>(EqMatcher(TEST_HORIZON_URI)).root() }
+    verify(exactly = 0) {
+      constructedWith<Server>(
+          EqMatcher(TEST_HORIZON_URI),
+          ConstantMatcher<Any>(true),
+          ConstantMatcher<Any>(true)
+        )
+        .root()
+    }
   }
 }
