@@ -63,6 +63,12 @@ stellar_network:
   # `127.0.0.1` and `[::1]`. Any other `http` URL stops the platform at startup.
   horizon_url: https://horizon-testnet.stellar.org
 
+  # The largest Horizon or RPC response body, in bytes, that the platform reads. A larger answer is refused without
+  # being read into memory, and the payment observers skip the operation it belongs to (counted in the
+  # `payment_observer.event_skipped` metric) instead of running out of heap. Must be positive.
+  # Default: 16 MiB.
+  max_response_bytes: 16777216
+
 ##############################
 # Callback API Configuration
 ##############################
