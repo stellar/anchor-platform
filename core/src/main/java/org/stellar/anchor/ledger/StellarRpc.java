@@ -33,14 +33,25 @@ import org.stellar.sdk.xdr.LedgerKey.LedgerKeyTrustLine;
 /** The Stellar RPC server that implements LedgerClient. */
 public class StellarRpc implements LedgerClient {
   String rpcServerUrl;
+  final long maxResponseBytes;
   @Getter SorobanServer sorobanServer;
 
   public StellarRpc(String rpcServerUrl) {
+    this(rpcServerUrl, StellarNetworkConfig.DEFAULT_MAX_RESPONSE_BYTES);
+  }
+
+  /**
+   * @param maxResponseBytes the largest response body the client reads; a larger answer is refused
+   *     without being read into memory.
+   */
+  public StellarRpc(String rpcServerUrl, long maxResponseBytes) {
     this.rpcServerUrl = rpcServerUrl;
-    sorobanServer = new SorobanServer(rpcServerUrl);
+    this.maxResponseBytes = maxResponseBytes;
+    sorobanServer = createSorobanServer(rpcServerUrl);
   }
 
   public StellarRpc(StellarNetworkConfig stellarNetworkConfig, SecretConfig secretConfig) {
+    this.maxResponseBytes = stellarNetworkConfig.getMaxResponseBytes();
     RpcAuthConfig rpcAuth = stellarNetworkConfig.getRpcAuth();
 
     switch (rpcAuth.getType()) {
@@ -75,6 +86,7 @@ public class StellarRpc implements LedgerClient {
                           .build();
                   return chain.proceed(request);
                 })
+            .addInterceptor(new ResponseSizeLimitInterceptor(maxResponseBytes))
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(40, TimeUnit.SECONDS)
             .followRedirects(false)
@@ -88,7 +100,16 @@ public class StellarRpc implements LedgerClient {
   }
 
   SorobanServer createSorobanServer(String rpcServerUrl) {
-    return new SorobanServer(rpcServerUrl);
+    // The same client as SorobanServer(String) builds, plus the size limit.
+    return new SorobanServer(
+        rpcServerUrl,
+        new OkHttpClient.Builder()
+            .addInterceptor(new ClientIdentificationInterceptor())
+            .addInterceptor(new ResponseSizeLimitInterceptor(maxResponseBytes))
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build());
   }
 
   SorobanServer createSorobanServerWithHttpClient(String rpcServerUrl, OkHttpClient okHttpClient) {
@@ -171,7 +192,13 @@ public class StellarRpc implements LedgerClient {
 
   @Override
   public LedgerTransaction getTransaction(String txnHash) throws LedgerException {
-    GetTransactionResponse txn = sorobanServer.getTransaction(txnHash);
+    GetTransactionResponse txn;
+    try {
+      txn = sorobanServer.getTransaction(txnHash);
+    } catch (RuntimeException ex) {
+      LedgerClientHelper.throwIfResponseTooLarge(ex, txnHash);
+      throw ex;
+    }
     if (txn == null) {
       return null;
     }

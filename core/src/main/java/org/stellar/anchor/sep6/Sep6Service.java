@@ -799,6 +799,7 @@ public class Sep6Service {
         throw new BadRequestException(String.format("[%s] must not be null", fieldName));
       }
     }
+    TransactionFieldsLimits.check("transaction", requestFields);
 
     for (String fieldName : expectedFields) {
       if (!requestFields.containsKey(fieldName)) {

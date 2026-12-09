@@ -46,6 +46,8 @@ class LedgerClientTests : IntegrationTestBase(TestConfig()) {
     every { stellarNetworkConfig.horizonUrl } returns "https://horizon-testnet.stellar.org"
     every { stellarNetworkConfig.network } returns "TESTNET"
     every { stellarNetworkConfig.stellarNetworkPassphrase } returns TESTNET.networkPassphrase
+    every { stellarNetworkConfig.maxResponseBytes } returns
+      StellarNetworkConfig.DEFAULT_MAX_RESPONSE_BYTES
 
     sourceKeypair = KeyPair.random()
     destKeyPair = KeyPair.fromAccountId("GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG")

@@ -240,6 +240,7 @@ class StellarRpcTest {
     every { config.rpcAuth } returns rpcAuth
     every { rpcAuth.type } returns RpcAuthConfig.RpcAuthType.NONE
     every { config.rpcUrl } returns testUrl
+    every { config.maxResponseBytes } returns StellarNetworkConfig.DEFAULT_MAX_RESPONSE_BYTES
 
     val slot = slot<OkHttpClient>()
     val rpc = spyk(StellarRpc(config, secret))
@@ -286,6 +287,7 @@ class StellarRpcTest {
     every { rpcAuth.headerConfig } returns headerConfig
     every { secret.rpcAuthSecret } returns "test-token"
     every { config.rpcUrl } returns testUrl
+    every { config.maxResponseBytes } returns StellarNetworkConfig.DEFAULT_MAX_RESPONSE_BYTES
     every { chain.request() } returns originalRequest
     every { chain.proceed(capture(proceedSlot)) } returns mockk()
 
@@ -325,6 +327,7 @@ class StellarRpcTest {
     every { rpcAuth.headerConfig } returns RpcAuthConfig.HeaderConfig(rpcAuthHeader)
     every { secret.rpcAuthSecret } returns rpcAuthSecret
     every { config.rpcUrl } returns url
+    every { config.maxResponseBytes } returns StellarNetworkConfig.DEFAULT_MAX_RESPONSE_BYTES
     return config to secret
   }
 
