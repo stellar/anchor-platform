@@ -794,6 +794,35 @@ data:
   #        The previously created tables may need to be moved from the default to the new schema.
   schema:
 
+  # The TLS mode of the connection to the database. It applies to `postgres` and `aurora` and is used
+  # by every connection the Platform opens: the connection pool, the start-up check and the Flyway migrations.
+  # `ssl_mode` can be one of the following (the values of the PostgreSQL JDBC driver `sslmode`):
+  #     `disable`:     No TLS.
+  #     `allow`:       Try without TLS first, then with TLS. Does not verify the certificate.
+  #     `prefer`:      (default, and the driver's own default) Try TLS first, fall back to no TLS. Encrypts the
+  #                    connection but does not verify the certificate of the database server, so whoever answers
+  #                    at `data.server` receives the database password. A warning is logged at start-up.
+  #     `require`:     TLS only. Does not verify the certificate.
+  #     `verify-ca`:   TLS only; the certificate must be signed by the CA in `ssl_root_cert`. The host name is not
+  #                    checked, so any server with a certificate from the same CA is accepted. A warning is logged.
+  #     `verify-full`: TLS only; the certificate must be signed by the CA in `ssl_root_cert` and match the host name.
+  # Set `verify-full` and `ssl_root_cert` in production.
+  # For `h2` and `sqlite`, this is ignored.
+  # A `spring.datasource.url` or `spring.flyway.url` set outside this file (for example `SPRING_DATASOURCE_URL`)
+  # is refused for `postgres` and `aurora` when it differs from the URL built from the `data.*` values;
+  # set `ssl_mode` and `ssl_root_cert` here instead, whatever the spelling Spring accepts for the property
+  # (`URL`, `data-source`, an environment variable...). The same goes for `spring.datasource.hikari.jdbc-url`,
+  # `spring.datasource.hikari.data-source-class-name`, `spring.datasource.hikari.data-source-jndi` and for
+  # `currentSchema` and every `ssl*` key under `spring.datasource.hikari.data-source-properties`: with them the pool
+  # would not use the URL built from the `data.*` values, or the driver would give that URL priority over them, so
+  # they are refused too.
+  ssl_mode: prefer
+
+  # Path to the root certificate file (PEM) used by `verify-ca` and `verify-full` to check the database server.
+  # When it is empty, the PostgreSQL JDBC driver looks for its default root certificate (`~/.postgresql/root.crt`).
+  # For `h2` and `sqlite`, this is ignored.
+  ssl_root_cert:
+
   # Initial number of connections
   # For `sqlite`, set this to 1 to avoid database file lock exception
   initial_connection_pool_size: 1
