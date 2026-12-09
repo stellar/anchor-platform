@@ -30,9 +30,11 @@ public class Sep31PostTransactionRequest {
   String quoteId;
 
   @SerializedName("sender_id")
+  @PII
   String senderId;
 
   @SerializedName("receiver_id")
+  @PII
   String receiverId;
 
   @Deprecated @PII Sep31TxnFields fields;

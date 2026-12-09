@@ -1,5 +1,6 @@
 package org.stellar.anchor.platform.component
 
+import com.google.gson.Gson
 import io.mockk.every
 import io.mockk.mockk
 import java.time.Clock
@@ -37,6 +38,7 @@ import org.stellar.anchor.sep31.Sep31TransactionStore
 import org.stellar.anchor.sep38.Sep38QuoteStore
 import org.stellar.anchor.sep6.Sep6TransactionStore
 import org.stellar.anchor.util.ExchangeAmountsCalculator
+import org.stellar.anchor.util.GsonUtils
 import org.stellar.anchor.util.SepRequestValidator
 
 class SepBeansConditionalRegistrationTest {
@@ -76,10 +78,6 @@ class SepBeansConditionalRegistrationTest {
       .withBean(
         CallbackApiConfig::class.java,
         Supplier { mockk<CallbackApiConfig>(relaxed = true) },
-      )
-      .withBean(
-        SepServerConfig::class.java,
-        Supplier { SepServerConfig().apply { requestBodyReadTimeoutSeconds = 30 } },
       )
       .withBean(JwtService::class.java, Supplier { mockk<JwtService>(relaxed = true) })
       .withBean(AssetService::class.java, Supplier { mockk<AssetService>(relaxed = true) })
@@ -127,6 +125,19 @@ class SepBeansConditionalRegistrationTest {
         Supplier { mockk<Sep31CustomerIdOwnerStore>(relaxed = true) },
       )
       .withBean(Clock::class.java, Supplier { Clock.systemUTC() })
+      .withBean(
+        SepServerConfig::class.java,
+        Supplier {
+          SepServerConfig().apply {
+            maxRequestBodySize = 1048576
+            maxJsonNodes = 5000
+            maxJsonDepth = 32
+            maxFormBodySize = 16384
+            requestBodyReadTimeoutSeconds = 30
+          }
+        },
+      )
+      .withBean(Gson::class.java, Supplier { GsonUtils.getInstance() })
       .withPropertyValues(
         "sep10.enabled=false",
         "sep10.home_domains=example.com",

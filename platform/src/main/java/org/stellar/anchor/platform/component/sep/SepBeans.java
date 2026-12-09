@@ -1,14 +1,21 @@
 package org.stellar.anchor.platform.component.sep;
 
+import com.google.gson.Gson;
 import jakarta.servlet.Filter;
+import jakarta.servlet.MultipartConfigElement;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.web.servlet.MultipartConfigFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.http.converter.json.GsonHttpMessageConverter;
+import org.springframework.util.unit.DataSize;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.stellar.anchor.MoreInfoUrlConstructor;
 import org.stellar.anchor.api.callback.CustomerIntegration;
 import org.stellar.anchor.api.callback.RateIntegration;
@@ -29,7 +36,11 @@ import org.stellar.anchor.platform.condition.OnAllSepsEnabled;
 import org.stellar.anchor.platform.condition.OnAnySepsEnabled;
 import org.stellar.anchor.platform.config.*;
 import org.stellar.anchor.platform.service.SimpleInteractiveUrlConstructor;
+import org.stellar.anchor.platform.utils.BoundedGsonHttpMessageConverter;
+import org.stellar.anchor.platform.utils.FormBodySizeLimitFilter;
+import org.stellar.anchor.platform.utils.KotlinSerializationConverterRemover;
 import org.stellar.anchor.platform.utils.RequestBodyReadDeadlineValve;
+import org.stellar.anchor.platform.utils.RequestBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.TransactionCreationRateLimiter;
 import org.stellar.anchor.sep1.Sep1Service;
 import org.stellar.anchor.sep10.Sep10Service;
@@ -100,6 +111,79 @@ public class SepBeans {
       SecretConfig secretConfig,
       ClientService clientService) {
     return new PropertySep45Config(stellarNetworkConfig, secretConfig, clientService);
+  }
+
+  @Bean
+  public FilterRegistrationBean<RequestBodySizeLimitFilter> sepRequestBodySizeLimitFilter(
+      SepServerConfig sepServerConfig) throws InvalidConfigException {
+    long maxRequestBodySize = sepServerConfig.getMaxRequestBodySize();
+    if (maxRequestBodySize <= 0) {
+      throw new InvalidConfigException(
+          "sep_server.max_request_body_size must be a positive number of bytes");
+    }
+    return RequestBodySizeLimitFilter.registration(maxRequestBodySize);
+  }
+
+  @Bean
+  public MultipartConfigElement sepMultipartConfigElement(SepServerConfig sepServerConfig)
+      throws InvalidConfigException {
+    long maxRequestBodySize = sepServerConfig.getMaxRequestBodySize();
+    if (maxRequestBodySize <= 0) {
+      throw new InvalidConfigException(
+          "sep_server.max_request_body_size must be a positive number of bytes");
+    }
+    MultipartConfigFactory factory = new MultipartConfigFactory();
+    factory.setMaxFileSize(DataSize.ofBytes(maxRequestBodySize));
+    factory.setMaxRequestSize(DataSize.ofBytes(maxRequestBodySize));
+    return factory.createMultipartConfig();
+  }
+
+  @Bean
+  public FilterRegistrationBean<FormBodySizeLimitFilter> formBodySizeLimitFilter(
+      SepServerConfig sepServerConfig) throws InvalidConfigException {
+    long maxFormBodySize = sepServerConfig.getMaxFormBodySize();
+    if (maxFormBodySize <= 0) {
+      throw new InvalidConfigException(
+          "sep_server.max_form_body_size must be a positive number of bytes");
+    }
+    FilterRegistrationBean<FormBodySizeLimitFilter> registrationBean =
+        new FilterRegistrationBean<>();
+    registrationBean.setFilter(new FormBodySizeLimitFilter(maxFormBodySize));
+    registrationBean.addUrlPatterns("/*");
+    // Must run before Spring's FormContentFilter, which parses the form body.
+    registrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+    return registrationBean;
+  }
+
+  /**
+   * Binds every SEP server JSON body through a reader that refuses a body as soon as it holds too
+   * many values or nests too deep. A bean of this type replaces Spring Boot's own Gson converter.
+   */
+  @Bean
+  public GsonHttpMessageConverter sepBoundedGsonHttpMessageConverter(
+      Gson gson, SepServerConfig sepServerConfig) throws InvalidConfigException {
+    if (sepServerConfig.getMaxJsonNodes() <= 0) {
+      throw new InvalidConfigException("sep_server.max_json_nodes must be positive");
+    }
+    if (sepServerConfig.getMaxJsonDepth() <= 0) {
+      throw new InvalidConfigException("sep_server.max_json_depth must be positive");
+    }
+    // The RPC batch and PATCH /transactions limits apply to types the SEP server never binds.
+    return new BoundedGsonHttpMessageConverter(
+        gson,
+        BoundedGsonHttpMessageConverter.Limits.builder()
+            .maxNodes(sepServerConfig.getMaxJsonNodes())
+            .maxDepth(sepServerConfig.getMaxJsonDepth())
+            .build());
+  }
+
+  /**
+   * Keeps Spring's Kotlin serialization converters from reading a SEP server body ahead of {@link
+   * #sepBoundedGsonHttpMessageConverter}: they read a plain map without any limit.
+   */
+  @Bean
+  public WebMvcConfigurer sepKotlinSerializationConverterRemover() {
+    return new KotlinSerializationConverterRemover();
   }
 
   /**
