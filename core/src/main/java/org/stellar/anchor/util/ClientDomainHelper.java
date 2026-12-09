@@ -16,6 +16,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import okhttp3.ConnectionPool;
@@ -45,13 +46,24 @@ public class ClientDomainHelper {
   private static final long BOUNDED_FETCH_TIMEOUT_MS = 2_500;
   private static final long FETCH_CALL_TIMEOUT_MS = 1_000;
   static Dns dns = BoundedDnsResolver.getDefault();
-  // The fetched host is chosen by the caller. HTTP/2 is never offered: a host that selects h2 can
-  // keep the connection busy with SETTINGS and PING frames that OkHttp queues under a JVM-wide
-  // lock, which pins a core and starves every other fetch.
-  private static final OkHttpClient FETCH_CLIENT =
-      http1Only(OkHttpUtil.buildClient(hostname -> dns.lookup(hostname), FETCH_CALL_TIMEOUT_MS));
-  private static final OkHttpClient PUBLIC_FETCH_CLIENT =
-      http1Only(OkHttpUtil.buildClient(validatingDns(), FETCH_CALL_TIMEOUT_MS));
+
+  /**
+   * Builds the HTTP client of one fetch. Replaceable only so tests can observe the clients.
+   *
+   * <p>Each fetch gets its own client because OkHttp keeps, per client, every route whose first
+   * exchange failed and removes it only if a later exchange on that route succeeds, so a client
+   * shared by all requests grows with every hostname a caller names (ANCHOR-1598). {@code
+   * newBuilder()} copies that record, so the client is never derived from one that outlives the
+   * call.
+   */
+  static Function<Dns, OkHttpClient> fetchClientFactory = ClientDomainHelper::newFetchClient;
+
+  static OkHttpClient newFetchClient(Dns fetchDns) {
+    // buildClient creates a new builder (and so a new route database) on every call and nothing
+    // else references that client, so the copy http1Only makes, with its own pool, shares no state
+    // with another fetch.
+    return http1Only(OkHttpUtil.buildClient(fetchDns, FETCH_CALL_TIMEOUT_MS));
+  }
 
   private static class ClientDomainThreadFactory implements ThreadFactory {
     private final AtomicInteger counter = new AtomicInteger();
@@ -111,10 +123,14 @@ public class ClientDomainHelper {
   }
 
   static OkHttpClient fetchClient(boolean allowHttpRetry) {
-    return allowHttpRetry ? FETCH_CLIENT : PUBLIC_FETCH_CLIENT;
+    return fetchClientFactory.apply(
+        allowHttpRetry ? hostname -> dns.lookup(hostname) : validatingDns());
   }
 
   private static OkHttpClient http1Only(OkHttpClient client) {
+    // The fetched host is chosen by the caller. HTTP/2 is never offered: a host that selects h2 can
+    // keep the connection busy with SETTINGS and PING frames that OkHttp queues under a JVM-wide
+    // lock, which pins a core and starves every other fetch.
     // No idle connection is kept: OkHttp reuses an idle HTTP/1.1 connection for a GET without
     // checking that the host still has it open, and these clients do not retry, so a host that
     // drops idle connections would fail every other fetch.
@@ -125,6 +141,9 @@ public class ClientDomainHelper {
         .build();
   }
 
+  /**
+   * Fetches with {@code client} and closes its pool when done: pass a client built for this call.
+   */
   static String fetchSigningKeyFromClientDomain(
       String clientDomain, boolean allowHttpRetry, OkHttpClient client) throws SepException {
     String clientSigningKey = "";
@@ -150,6 +169,9 @@ public class ClientDomainHelper {
     } catch (InvalidConfigException e) {
       infoF("Invalid config: {}", e.getMessage());
       throw new SepException(String.format("Invalid config: %s", e.getMessage()));
+    } finally {
+      // Closes anything still pooled, so no socket outlives the call (ANCHOR-1598, #4144603).
+      client.connectionPool().evictAll();
     }
   }
 

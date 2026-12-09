@@ -19,12 +19,6 @@ internal class ClientDomainByteCapTest {
     const val LIMIT_MESSAGE = "Response exceeds the connection byte limit of 1048576 bytes"
     const val CALL_TIMEOUT_MS = 1_000L
 
-    fun fetchClient(field: String): OkHttpClient {
-      val f = ClientDomainHelper::class.java.getDeclaredField(field)
-      f.isAccessible = true
-      return f.get(null) as OkHttpClient
-    }
-
     const val LIMIT_BYTES = 1_048_576L
 
     /**
@@ -63,9 +57,12 @@ internal class ClientDomainByteCapTest {
   // CDWIRE-01
   @Test
   fun `both client_domain fetch clients carry the byte-limiting socket factory`() {
-    for (field in listOf("FETCH_CLIENT", "PUBLIC_FETCH_CLIENT")) {
-      val factory = fetchClient(field).socketFactory
-      assertTrue(factory is ByteLimitedSocketFactory, "$field uses ${factory.javaClass.name}")
+    for (allowHttpRetry in listOf(true, false)) {
+      val factory = ClientDomainHelper.fetchClient(allowHttpRetry).socketFactory
+      assertTrue(
+        factory is ByteLimitedSocketFactory,
+        "fetchClient($allowHttpRetry) uses ${factory.javaClass.name}",
+      )
     }
   }
 
