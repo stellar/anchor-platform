@@ -8,6 +8,9 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
@@ -19,6 +22,16 @@ import org.stellar.anchor.config.Secret;
 /** Logging utility functions. */
 @SuppressWarnings("unused")
 public class Log {
+  /**
+   * The longest exception message {@link #errorEx(String, Throwable)} writes, the same cap the SEP
+   * error answer uses. A request value inside an exception message is cut there.
+   */
+  static final int MAX_LOGGED_EXCEPTION_MESSAGE = 1000;
+
+  private static final String ELLIPSIS = "...";
+  private static final String CAUSE_CAPTION = "Caused by: ";
+  private static final String SUPPRESSED_CAPTION = "Suppressed: ";
+
   static final Gson gson;
 
   static {
@@ -144,9 +157,80 @@ public class Log {
     if (msg != null) {
       pw.println(msg);
     }
-    ex.printStackTrace(pw);
+    printStackTrace(ex, pw);
+    pw.flush();
     logger.error(sw.toString());
     Metrics.counter("logger", "type", "error").increment();
+  }
+
+  /**
+   * Writes the stack trace the way {@link Throwable#printStackTrace(PrintWriter)} does, with every
+   * exception message cut to {@link #MAX_LOGGED_EXCEPTION_MESSAGE} characters. When every message
+   * fits, the text is the same as {@code printStackTrace}'s.
+   */
+  static void printStackTrace(Throwable ex, PrintWriter pw) {
+    Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+    seen.add(ex);
+    pw.println(header(ex));
+    StackTraceElement[] trace = ex.getStackTrace();
+    for (StackTraceElement element : trace) {
+      pw.println("\tat " + element);
+    }
+    for (Throwable suppressed : ex.getSuppressed()) {
+      printEnclosed(suppressed, pw, trace, SUPPRESSED_CAPTION, "\t", seen);
+    }
+    Throwable cause = ex.getCause();
+    if (cause != null) {
+      printEnclosed(cause, pw, trace, CAUSE_CAPTION, "", seen);
+    }
+  }
+
+  private static void printEnclosed(
+      Throwable ex,
+      PrintWriter pw,
+      StackTraceElement[] enclosingTrace,
+      String caption,
+      String prefix,
+      Set<Throwable> seen) {
+    if (!seen.add(ex)) {
+      pw.println(prefix + caption + "[CIRCULAR REFERENCE: " + header(ex) + "]");
+      return;
+    }
+    StackTraceElement[] trace = ex.getStackTrace();
+    int m = trace.length - 1;
+    int n = enclosingTrace.length - 1;
+    while (m >= 0 && n >= 0 && trace[m].equals(enclosingTrace[n])) {
+      m--;
+      n--;
+    }
+    int framesInCommon = trace.length - 1 - m;
+    pw.println(prefix + caption + header(ex));
+    for (int i = 0; i <= m; i++) {
+      pw.println(prefix + "\tat " + trace[i]);
+    }
+    if (framesInCommon != 0) {
+      pw.println(prefix + "\t... " + framesInCommon + " more");
+    }
+    for (Throwable suppressed : ex.getSuppressed()) {
+      printEnclosed(suppressed, pw, trace, SUPPRESSED_CAPTION, prefix + "\t", seen);
+    }
+    Throwable cause = ex.getCause();
+    if (cause != null) {
+      printEnclosed(cause, pw, trace, CAUSE_CAPTION, prefix, seen);
+    }
+  }
+
+  /** {@link Throwable#toString()} with the message cut to the cap. */
+  private static String header(Throwable ex) {
+    String name = ex.getClass().getName();
+    String message = ex.getLocalizedMessage();
+    if (message == null) {
+      return name;
+    }
+    if (message.length() > MAX_LOGGED_EXCEPTION_MESSAGE) {
+      message = message.substring(0, MAX_LOGGED_EXCEPTION_MESSAGE - ELLIPSIS.length()) + ELLIPSIS;
+    }
+    return name + ": " + message;
   }
 
   /**
