@@ -135,7 +135,7 @@ public class Sep24Controller {
       HttpServletRequest request,
       @RequestParam(value = "asset_code") String assetCode,
       @RequestParam(required = false, value = "kind") String kind,
-      @RequestParam(required = false, value = "limit") Integer limit,
+      @RequestParam(required = false, value = "limit") String limit,
       @RequestParam(required = false, value = "paging_id") String pagingId,
       @RequestParam(required = false, value = "no_older_than") String noOlderThan,
       @RequestParam(required = false, value = "lang") String lang)
@@ -148,7 +148,8 @@ public class Sep24Controller {
         noOlderThan,
         pagingId);
     GetTransactionsRequest gtr =
-        GetTransactionsRequest.of(assetCode, kind, limit, noOlderThan, pagingId, lang);
+        GetTransactionsRequest.of(
+            assetCode, kind, SepRequestHelper.parseLimit(limit), noOlderThan, pagingId, lang);
     return getTransactions(request, gtr);
   }
 
