@@ -52,6 +52,8 @@ public class Sep45Service {
   private static final String KEY_WEB_AUTH_DOMAIN = "web_auth_domain";
   private static final String KEY_WEB_AUTH_DOMAIN_ACCOUNT = "web_auth_domain_account";
   private static final String KEY_NONCE = "nonce";
+  private static final String CLIENT_DOMAIN_IS_SERVER_KEY =
+      "client_domain must not use the server signing key";
   private final StellarNetworkConfig stellarNetworkConfig;
   private final SecretConfig secretConfig;
   private final Sep45Config sep45Config;
@@ -145,9 +147,10 @@ public class Sep45Service {
    * @param nonceId the id of the nonce to embed in the arguments
    * @return the arguments for the web_auth_verify function
    * @throws SepException if the client domain is invalid
+   * @throws BadRequestException if the client domain's signing key is the server's signing key
    */
   private SCVal[] createArgsFromRequest(ChallengeRequest request, String nonceId)
-      throws SepException {
+      throws SepException, BadRequestException {
     LinkedHashMap<String, String> argsMap = new LinkedHashMap<>();
     argsMap.put(KEY_ACCOUNT, request.getAccount());
     argsMap.put(KEY_HOME_DOMAIN, request.getHomeDomain());
@@ -164,6 +167,11 @@ public class Sep45Service {
       String clientDomainSigner =
           ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(
               request.getClientDomain(), allowHttpRetry);
+      // The server's signature must never stand in for the client domain's: with the same key,
+      // the contract asks the server's address twice and the server would sign both entries.
+      if (argsMap.get(KEY_WEB_AUTH_DOMAIN_ACCOUNT).equals(clientDomainSigner)) {
+        throw new BadRequestException(CLIENT_DOMAIN_IS_SERVER_KEY);
+      }
       argsMap.put(KEY_CLIENT_DOMAIN, request.getClientDomain());
       argsMap.put(KEY_CLIENT_DOMAIN_ACCOUNT, clientDomainSigner);
     }
@@ -434,6 +442,10 @@ public class Sep45Service {
 
     if (!sep45Config.getWebAuthDomain().equals(argsMap.get(KEY_WEB_AUTH_DOMAIN))) {
       throw new BadRequestException("Invalid web auth domain");
+    }
+
+    if (keyPair.getAccountId().equals(argsMap.get(KEY_CLIENT_DOMAIN_ACCOUNT))) {
+      throw new BadRequestException(CLIENT_DOMAIN_IS_SERVER_KEY);
     }
 
     if (argsMap.containsKey(KEY_CLIENT_DOMAIN)) {

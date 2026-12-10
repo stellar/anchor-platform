@@ -69,6 +69,11 @@ class Sep45ServiceTest {
 
   private val TEST_CONTRACT_ID = "CAYXY6QGTPOCZ676MLGT5JFESVROJ6OJF7VW3LLXMTC2RQIZTP5JYNEL"
 
+  // The server's signing key (the seed in setUp) and a client domain key that is not it.
+  private val SERVER_SIGNING_KEY = "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+  private val OTHER_CLIENT_DOMAIN_KEY = "GBDYDBJKQBJK4GY4V7FAONSFF2IBJSKNTBYJ65F5KCGBY2BIGPGGLJOH"
+  private val CLIENT_DOMAIN_IS_SERVER_KEY = "client_domain must not use the server signing key"
+
   @BeforeEach
   fun setUp() {
     stellarNetworkConfig = mockk()
@@ -221,7 +226,7 @@ class Sep45ServiceTest {
     every { sep45Config.clientAllowList } returns null
     every { sep45Config.allowedClientDomains } returns emptyList()
     every { ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(any(), any()) } returns
-      "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+      OTHER_CLIENT_DOMAIN_KEY
 
     val challengeRequest =
       ChallengeRequest.builder()
@@ -243,7 +248,7 @@ class Sep45ServiceTest {
     every { sep45Config.clientAllowList } returns null
     every { sep45Config.allowedClientDomains } returns listOf("wallet-server:8092")
     every { ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(any(), any()) } returns
-      "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+      OTHER_CLIENT_DOMAIN_KEY
 
     val challengeRequest =
       ChallengeRequest.builder()
@@ -1087,7 +1092,13 @@ class Sep45ServiceTest {
   private fun authEntriesWithClientDomain(
     clientDomain: String,
     clientDomainAccount: String,
-  ): ValidationRequest {
+  ): ValidationRequest =
+    authEntriesWithExtraArgs(
+      "client_domain" to clientDomain,
+      "client_domain_account" to clientDomainAccount,
+    )
+
+  private fun authEntriesWithExtraArgs(vararg extraArgs: Pair<String, String>): ValidationRequest {
     val signingKp =
       KeyPair.fromSecretSeed("SAX3AH622R2XT6DXWWSRIDCMMUCCMATBZ5U6XKJWDO7M2EJUBFC3AW5X")
     val network = Network(Network.TESTNET.networkPassphrase)
@@ -1097,18 +1108,9 @@ class Sep45ServiceTest {
       entries.map { entry ->
         val args = entry.rootInvocation.function.contractFn.args
         val kept = args[0].map.scMap.toMutableList()
-        kept.add(
-          SCMapEntry.builder()
-            .key(Scv.toSymbol("client_domain"))
-            .`val`(Scv.toString(clientDomain))
-            .build()
-        )
-        kept.add(
-          SCMapEntry.builder()
-            .key(Scv.toSymbol("client_domain_account"))
-            .`val`(Scv.toString(clientDomainAccount))
-            .build()
-        )
+        extraArgs.forEach { (key, value) ->
+          kept.add(SCMapEntry.builder().key(Scv.toSymbol(key)).`val`(Scv.toString(value)).build())
+        }
         args[0].map = SCMap(kept.sortedBy { it.key.sym.scSymbol.toString() }.toTypedArray())
         val isServerEntry =
           entry.credentials.address.address.discriminant == SCAddressType.SC_ADDRESS_TYPE_ACCOUNT &&
@@ -1158,11 +1160,7 @@ class Sep45ServiceTest {
     ClientDomainTomlFixtures.withTomlServer(
       ClientDomainTomlFixtures.reportDocument().toByteArray()
     ) { host ->
-      val request =
-        authEntriesWithClientDomain(
-          host,
-          "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
-        )
+      val request = authEntriesWithClientDomain(host, OTHER_CLIENT_DOMAIN_KEY)
 
       val tasksBefore = ClientDomainTomlFixtures.clientDomainCompletedTasks()
       val start = System.nanoTime()
@@ -1188,11 +1186,7 @@ class Sep45ServiceTest {
       ClientDomainTomlFixtures.reportDocument().toByteArray(),
       requests,
     ) { host ->
-      val request =
-        authEntriesWithClientDomain(
-          host,
-          "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
-        )
+      val request = authEntriesWithClientDomain(host, OTHER_CLIENT_DOMAIN_KEY)
 
       val ex =
         assertThrows(SepNotAuthorizedException::class.java) { sep45Service.validate(request) }
@@ -1241,11 +1235,7 @@ class Sep45ServiceTest {
     ClientDomainTomlFixtures.withTomlServer(
       ClientDomainTomlFixtures.inlineTableDocument().toByteArray()
     ) { host ->
-      val request =
-        authEntriesWithClientDomain(
-          host,
-          "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
-        )
+      val request = authEntriesWithClientDomain(host, OTHER_CLIENT_DOMAIN_KEY)
 
       val tasksBefore = ClientDomainTomlFixtures.clientDomainCompletedTasks()
       val start = System.nanoTime()
@@ -1260,5 +1250,59 @@ class Sep45ServiceTest {
       )
       verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
     }
+  }
+
+  // HackerOne #4289832: a client domain that publishes the server's own SIGNING_KEY would have
+  // its contract entry signed by the server.
+  @Test
+  @LockAndMockStatic([ClientDomainHelper::class])
+  fun `test getChallenge refuses a client_domain whose signing key is the server key`() {
+    every { sep45Config.clientAllowList } returns null
+    every { sep45Config.allowedClientDomains } returns emptyList()
+    every { ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(any(), any()) } returns
+      SERVER_SIGNING_KEY
+
+    val challengeRequest =
+      ChallengeRequest.builder()
+        .account(TEST_CONTRACT_ID)
+        .homeDomain("http://localhost:8080")
+        .clientDomain("localhost:8080")
+        .build()
+
+    val ex =
+      assertThrows(BadRequestException::class.java) { sep45Service.getChallenge(challengeRequest) }
+
+    assertEquals(CLIENT_DOMAIN_IS_SERVER_KEY, ex.message)
+    verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
+    verify(exactly = 0) { nonceManager.createWithId(any(), any()) }
+  }
+
+  @Test
+  @LockAndMockStatic([ClientDomainHelper::class])
+  fun `test validate refuses a client_domain_account equal to the server key without fetching`() {
+    every { sep45Config.clientAllowList } returns null
+    every { sep45Config.allowedClientDomains } returns emptyList()
+    every { ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(any(), any()) } returns
+      SERVER_SIGNING_KEY
+
+    val request = authEntriesWithClientDomain("house.example.com", SERVER_SIGNING_KEY)
+
+    val ex = assertThrows(BadRequestException::class.java) { sep45Service.validate(request) }
+
+    assertEquals(CLIENT_DOMAIN_IS_SERVER_KEY, ex.message)
+    verify(exactly = 0) { ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(any(), any()) }
+    verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
+    verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
+  }
+
+  @Test
+  fun `test validate refuses a client_domain_account equal to the server key without client_domain`() {
+    val request = authEntriesWithExtraArgs("client_domain_account" to SERVER_SIGNING_KEY)
+
+    val ex = assertThrows(BadRequestException::class.java) { sep45Service.validate(request) }
+
+    assertEquals(CLIENT_DOMAIN_IS_SERVER_KEY, ex.message)
+    verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
+    verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
   }
 }
