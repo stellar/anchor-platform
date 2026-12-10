@@ -13,6 +13,10 @@ import org.stellar.anchor.api.exception.BadRequestException;
  * paid again on every read, not once on the write. The request-body cap is not a bound on that
  * cost: a control character is stored as a six-character escape, and a 1 MiB value became a 6 MB
  * column that cost 43.8 MiB per load (HackerOne #4267842).
+ *
+ * <p>A NUL is refused too. Hibernate binds these columns as {@code jsonb}, which cannot hold
+ * U+0000: a row that holds one reads but can never be updated, and a payment matched to it held the
+ * payment observer for good (HackerOne #4287827).
  */
 public final class TransactionFieldsLimits {
   private TransactionFieldsLimits() {}
@@ -26,10 +30,14 @@ public final class TransactionFieldsLimits {
   /** Longest part of a key that is repeated in an error message or a log line. */
   static final int MAX_ECHOED_KEY_LENGTH = 64;
 
+  /** U+0000, which PostgreSQL {@code jsonb} and {@code text} refuse. */
+  private static final char NUL = '\u0000';
+
   /**
-   * Refuses a map with a value longer than {@link #MAX_VALUE_LENGTH} or with keys and values that
-   * add up to more than {@link #MAX_TOTAL_LENGTH} characters. Entries are checked in map order and
-   * the first one over a limit is reported. A null map, null key or null value counts as empty.
+   * Refuses a map with a key or value that contains U+0000, a value longer than {@link
+   * #MAX_VALUE_LENGTH}, or keys and values that add up to more than {@link #MAX_TOTAL_LENGTH}
+   * characters. Entries are checked in map order and the first one that breaks a rule is reported;
+   * within an entry the NUL checks come first. A null map, null key or null value counts as empty.
    *
    * @param name the request field the map came from, used in the message
    * @param fields the map to check
@@ -43,8 +51,20 @@ public final class TransactionFieldsLimits {
     long total = 0;
     for (Map.Entry<String, String> entry : fields.entrySet()) {
       String key = entry.getKey();
+      String value = entry.getValue();
+
+      if (key != null && key.indexOf(NUL) >= 0) {
+        infoF("{} has a key that contains a NUL character", name);
+        throw new BadRequestException(name + " key contains a NUL character");
+      }
+      if (value != null && value.indexOf(NUL) >= 0) {
+        infoF("{} value for [{}] contains a NUL character", name, echo(key));
+        throw new BadRequestException(
+            String.format("%s value for [%s] contains a NUL character", name, echo(key)));
+      }
+
       int keyLength = key == null ? 0 : key.length();
-      int valueLength = entry.getValue() == null ? 0 : entry.getValue().length();
+      int valueLength = value == null ? 0 : value.length();
 
       if (valueLength > MAX_VALUE_LENGTH) {
         infoF(

@@ -137,6 +137,61 @@ internal class TransactionFieldsLimitsTest {
     assertFalse(logged.flatten().any { it.toString().contains("SECRETVALUE") })
   }
 
+  // HackerOne #4287827: PostgreSQL jsonb refuses U+0000, so a stored NUL makes the row unwritable.
+  @Test
+  fun `a value holding a NUL is refused with the NUL value message`() {
+    val ex = assertThrows<BadRequestException> { check(mapOf("bank_account" to "123\u0000456")) }
+    assertEquals("fields.transaction value for [bank_account] contains a NUL character", ex.message)
+  }
+
+  @Test
+  fun `a NUL value is refused even when it is short and the map is far below the total`() {
+    val ex = assertThrows<BadRequestException> { check(mapOf("a" to "1", "b" to "\u0000")) }
+    assertEquals("fields.transaction value for [b] contains a NUL character", ex.message)
+  }
+
+  @Test
+  fun `a key holding a NUL is refused without echoing the key`() {
+    val ex = assertThrows<BadRequestException> { check(mapOf("bank\u0000account" to "123")) }
+    assertEquals("fields.transaction key contains a NUL character", ex.message)
+    assertFalse(ex.message!!.contains('\u0000'))
+  }
+
+  @Test
+  fun `the NUL messages use the name given by the caller`() {
+    val value =
+      assertThrows<BadRequestException> {
+        TransactionFieldsLimits.check("transaction", mapOf("dest" to "1\u00002"))
+      }
+    assertEquals("transaction value for [dest] contains a NUL character", value.message)
+    val key =
+      assertThrows<BadRequestException> {
+        TransactionFieldsLimits.check("transaction", mapOf("\u0000" to "1"))
+      }
+    assertEquals("transaction key contains a NUL character", key.message)
+  }
+
+  @Test
+  fun `U+0001, U+FFFD and the six characters of the escape are accepted`() {
+    assertDoesNotThrow {
+      check(mapOf("a" to "1\u00012", "b" to "1�2", "c" to "1\\u00002", "d\u0001" to "x"))
+    }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `the NUL refusal logs never carry the NUL`() {
+    val logged = mutableListOf<List<Any?>>()
+    every { Log.infoF(any(), *anyVararg()) } answers
+      {
+        @Suppress("UNCHECKED_CAST") logged.add((args[1] as Array<Any?>).toList())
+      }
+    assertThrows<BadRequestException> { check(mapOf("bank\u0000account" to "123")) }
+    assertThrows<BadRequestException> { check(mapOf("bank_account" to "123\u0000456")) }
+    assertEquals(2, logged.size)
+    assertFalse(logged.flatten().any { it.toString().contains('\u0000') })
+  }
+
   @Test
   fun `a null map, a null value and an empty map are accepted`() {
     assertDoesNotThrow { check(null) }
