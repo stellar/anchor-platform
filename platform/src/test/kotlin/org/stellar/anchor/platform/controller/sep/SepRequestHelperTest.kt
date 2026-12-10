@@ -100,6 +100,18 @@ class SepRequestHelperTest {
     assertNull(ex.cause)
   }
 
+  // The bound runs before parsing: a 12-character value that parses as an int is still refused,
+  // and a long run of zeros is not scanned.
+  @Test
+  fun `parseLimit refuses a 12-character value even when it parses as an int`() {
+    assertEquals(12, "000000000005".length)
+    for (value in listOf("000000000005", "0".repeat(100_000))) {
+      val ex = assertThrows<SepValidationException> { SepRequestHelper.parseLimit(value) }
+      assertEquals("The \"limit\" parameter is invalid.", ex.message)
+    }
+    assertEquals(5, SepRequestHelper.parseLimit("00000000005"))
+  }
+
   // S10LOG-22: the flag is true only for "true" in any case
   @Test
   fun `parseFlag reads an absent or empty flag as null`() {
@@ -114,7 +126,7 @@ class SepRequestHelperTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = ["false", "FALSE", "1", "yes", "on", "truee", "a"])
+  @ValueSource(strings = ["false", "FALSE", "1", "yes", "on", "truee", "a", " true", "true "])
   fun `parseFlag reads any other value as false`(value: String) {
     assertEquals(false, SepRequestHelper.parseFlag(value))
   }

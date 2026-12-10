@@ -490,6 +490,32 @@ class TypeMismatchHandlerTest {
   }
 
   @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `type mismatch of a value that is not a String logs only the name`() {
+    every { Log.getLogger() } returns logger
+    val parameter =
+      MethodParameter(
+        TypedParamController::class.java.getMethod("typed", Integer::class.java),
+        0,
+      )
+    val ex =
+      MethodArgumentTypeMismatchException(
+        listOf("x"),
+        Integer::class.java,
+        "limit",
+        parameter,
+        IllegalArgumentException("not a number"),
+      )
+
+    val response = SepControllerExceptionHandler().handleTypeMismatch(ex)
+
+    assertEquals("The \"limit\" parameter is invalid.", response.error)
+    assertEquals(listOf("Invalid request parameter: limit"), logger.debugLines)
+    assertTrue(logger.linesAt(Level.ERROR).isEmpty())
+    verify(exactly = 0) { Sentry.captureException(any()) }
+  }
+
+  @Test
   fun `type mismatch handler is annotated to produce HTTP 400`() {
     val method =
       AbstractControllerExceptionHandler::class
