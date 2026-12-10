@@ -25,11 +25,6 @@ public class SepRequestValidator {
   public static final String ERR_TOKEN_ACCOUNT_MISMATCH =
       "'account' does not match the one in the token";
 
-  /** A muxed M address, the longest Stellar account (G and C addresses have 56 characters). */
-  static final int MAX_ACCOUNT_LENGTH = 69;
-
-  static final String ERR_INVALID_ACCOUNT = "invalid account";
-
   @NonNull private final AssetService assetService;
   @NonNull private final ClientService clientService;
 
@@ -275,7 +270,6 @@ public class SepRequestValidator {
 
   public void validateDestinationAccount(String webAuthAccount, String destinationAccount)
       throws AnchorException {
-    refuseLongAccount(destinationAccount);
     String webAuthBase = webAuthAccount;
     try {
       if (SepHelper.accountType(webAuthAccount) == SepHelper.AccountType.Muxed) {
@@ -298,10 +292,7 @@ public class SepRequestValidator {
         destinationBase = new MuxedAccount(destinationAccount).getAccountId();
       } catch (RuntimeException ex) {
         Log.warnF(
-            "Failed to demux destination account {}, length={}: {}",
-            Log.shorter(destinationAccount),
-            destinationAccount.length(),
-            ex.getMessage());
+            "Failed to demux destination account {}: {}", destinationAccount, ex.getMessage());
       }
     }
     if (!destinationBase.equals(webAuthBase)) {
@@ -312,19 +303,16 @@ public class SepRequestValidator {
           && !clientConfig.getDestinationAccounts().isEmpty()) {
         if (!clientConfig.getDestinationAccounts().contains(destinationBase)) {
           Log.infoF(
-              "The request account:{} (length={}) for wallet:{} is not in the allowed destination"
-                  + " accounts list",
-              Log.shorter(destinationAccount),
-              destinationAccount.length(),
+              "The request account:{} for wallet:{} is not in the allowed destination accounts list",
+              destinationAccount,
               clientConfig.getName());
           throw new SepValidationException("Provided 'account' is not allowed");
         }
       } else {
         Log.infoF(
-            "The request account:{} (length={}) does not match the one in the token:{}",
-            Log.shorter(destinationAccount),
-            destinationAccount.length(),
-            Log.shorter(webAuthAccount));
+            "The request account:{} does not match the one in the token:{}",
+            destinationAccount,
+            webAuthAccount);
         throw new SepValidationException(ERR_TOKEN_ACCOUNT_MISMATCH);
       }
     }
@@ -338,7 +326,6 @@ public class SepRequestValidator {
    * @throws SepValidationException if the account is invalid
    */
   public void validateAccount(String account) throws AnchorException {
-    refuseLongAccount(account);
     try {
       switch (SepHelper.accountType(account)) {
         case Classic:
@@ -359,17 +346,6 @@ public class SepRequestValidator {
       }
     } catch (IllegalArgumentException ex) {
       throw new SepValidationException(String.format("invalid account %s", account), ex);
-    }
-  }
-
-  /**
-   * Refuses an account longer than any Stellar address before it is decoded or logged: the SDK's
-   * demux of a long M value and the log lines would copy the whole value.
-   */
-  private static void refuseLongAccount(String account) throws SepValidationException {
-    if (account != null && account.length() > MAX_ACCOUNT_LENGTH) {
-      Log.infoF("SEP request refused: account is too long, length={}", account.length());
-      throw new SepValidationException(ERR_INVALID_ACCOUNT);
     }
   }
 }
