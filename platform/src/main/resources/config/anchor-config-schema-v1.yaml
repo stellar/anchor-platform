@@ -71,6 +71,7 @@ platform_api.auth.type:
 platform_api.base_url:
 platform_server.context_path:
 platform_server.management_server_port:
+platform_server.max_connections:
 platform_server.max_form_body_size:
 platform_server.max_json_depth:
 platform_server.max_json_nodes:
