@@ -5,11 +5,15 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.slf4j.event.Level
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.api.exception.SepValidationException
+import org.stellar.anchor.api.sep.SepExceptionResponse
 import org.stellar.anchor.api.sep.sep10.ValidationRequest
 import org.stellar.anchor.sep10.Sep10Service
 import org.stellar.anchor.util.Log
@@ -66,5 +70,58 @@ class Sep10ControllerTest {
     val ownLines = logger.allLines.filter { it.startsWith("request:") }
     assertEquals(3, ownLines.size)
     assertFalse(logger.allLines.joinToString("\n").contains(challenge))
+  }
+
+  // ANCHOR-1643 (HackerOne #4289018): a SEP-10 400 is one short INFO line, never a stack trace.
+
+  private val rejectedPrefix = "SEP-10 request rejected: SepValidationException: "
+
+  private fun rejectedLines() = logger.linesAt(Level.INFO).filter { it.startsWith(rejectedPrefix) }
+
+  // S10LOG-12, S10LOG-13, S10LOG-14
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test handleSepValidationException logs a long message cut to 256 characters without a stack trace`() {
+    every { Log.getLogger() } returns logger
+    val message = "m".repeat(100_000)
+    assertEquals(100_000, message.length)
+
+    val response = controller.handleSepValidationException(SepValidationException(message))
+
+    assertTrue(logger.allLines.isNotEmpty())
+    assertTrue(logger.linesAt(Level.ERROR).isEmpty())
+    assertFalse(logger.allLines.any { it.contains("\tat ") })
+    val line = rejectedLines().single()
+    val logged = line.removePrefix(rejectedPrefix)
+    assertEquals(256, logged.length)
+    assertEquals(message.take(253) + "...", logged)
+    assertEquals(SepExceptionResponse(message).error, response.error)
+  }
+
+  // S10LOG-13 (L-025): a message of exactly 256 characters is logged whole
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test handleSepValidationException logs a 256-character message whole`() {
+    every { Log.getLogger() } returns logger
+    val message = "k".repeat(255) + "z"
+    assertEquals(256, message.length)
+
+    controller.handleSepValidationException(SepValidationException(message))
+
+    assertEquals(rejectedPrefix + message, rejectedLines().single())
+    assertTrue(logger.linesAt(Level.ERROR).isEmpty())
+  }
+
+  // S10LOG-13, S10LOG-14: a null message is logged as null and answered as before
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test handleSepValidationException logs a null message as null`() {
+    every { Log.getLogger() } returns logger
+
+    val response = controller.handleSepValidationException(SepValidationException(null))
+
+    assertEquals(rejectedPrefix + "null", rejectedLines().single())
+    assertTrue(logger.linesAt(Level.ERROR).isEmpty())
+    assertNull(response.error)
   }
 }
