@@ -1265,7 +1265,7 @@ class Sep45ServiceTest {
   // HackerOne #4290990: the reported client_domain of 18,400 combining marks, with the real
   // ClientDomainHelper, is refused by its length bound before it is parsed or pooled.
   private val overLongClientDomain: String =
-    ("́".repeat(9_200) + "̖".repeat(9_200)).also { assertEquals(18_400, it.length) }
+    ("\u0301".repeat(9_200) + "\u0316".repeat(9_200)).also { assertEquals(18_400, it.length) }
 
   // CDLEN-08
   @Test
@@ -1290,7 +1290,7 @@ class Sep45ServiceTest {
   // reporter used one entry) exceed the 50,000-character body cap; 8,000 marks still fit and are
   // far over the 259-character bound.
   private val overLongClientDomainInXdr: String =
-    ("́".repeat(4_000) + "̖".repeat(4_000)).also { assertEquals(8_000, it.length) }
+    ("\u0301".repeat(4_000) + "\u0316".repeat(4_000)).also { assertEquals(8_000, it.length) }
 
   // CDLEN-09
   @Test
