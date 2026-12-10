@@ -1398,4 +1398,97 @@ class Sep45ServiceTest {
     verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
     verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
   }
+
+  /** A copy of the server's entry, addressed to [account] instead. */
+  private fun entryFor(serverEntry: SorobanAuthorizationEntry, account: String) =
+    SorobanAuthorizationEntry.fromXdrBase64(serverEntry.toXdrBase64()).also {
+      it.credentials.address.address = Address(account).toSCAddress()
+    }
+
+  private fun argsOf(entry: SorobanAuthorizationEntry): Map<String, String> =
+    entry.rootInvocation.function.contractFn.args[0].map.scMap.associate {
+      it.key.sym.scSymbol.toString() to it.`val`.str.scString.toString()
+    }
+
+  @Test
+  @LockAndMockStatic([ClientDomainHelper::class])
+  fun `test getChallenge with a client_domain of its own key signs only the server entry`() {
+    every { sep45Config.clientAllowList } returns null
+    every { sep45Config.allowedClientDomains } returns emptyList()
+    every { ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(any(), any()) } returns
+      OTHER_CLIENT_DOMAIN_KEY
+    val json =
+      GsonUtils.getInstance().fromJson(jsonSimulateTransactionResponse, JsonObject::class.java)
+    val auth = json.getAsJsonArray("results")[0].asJsonObject.getAsJsonArray("auth")
+    val serverEntry =
+      auth.map { SorobanAuthorizationEntry.fromXdrBase64(it.asString) }.single { isServerEntry(it) }
+    val clientDomainXdr = entryFor(serverEntry, OTHER_CLIENT_DOMAIN_KEY).toXdrBase64()
+    auth.add(clientDomainXdr)
+    val simulated = slot<Transaction>()
+    every { stellarRpc.simulateTransaction(capture(simulated)) } returns
+      GsonUtils.getInstance().fromJson(json, SimulateTransactionResponse::class.java)
+
+    val response =
+      sep45Service.getChallenge(
+        ChallengeRequest.builder()
+          .account(TEST_CONTRACT_ID)
+          .homeDomain("http://localhost:8080")
+          .clientDomain("wallet.example.com")
+          .build()
+      )
+
+    val sentArgs =
+      (simulated.captured.operations[0] as InvokeHostFunctionOperation)
+        .hostFunction
+        .invokeContract
+        .args[0]
+        .map
+        .scMap
+        .associate { it.key.sym.scSymbol.toString() to it.`val`.str.scString.toString() }
+    assertEquals("wallet.example.com", sentArgs["client_domain"])
+    assertEquals(OTHER_CLIENT_DOMAIN_KEY, sentArgs["client_domain_account"])
+    assertEquals(SERVER_SIGNING_KEY, sentArgs["web_auth_domain_account"])
+
+    val entries =
+      SorobanAuthorizationEntries.fromXdrBase64(response.authorizationEntries)
+        .sorobanAuthorizationEntries
+    assertEquals(3, entries.size)
+    val signed = entries.filter { isSigned(it) }
+    assertEquals(1, signed.size)
+    assertTrue(isServerEntry(signed[0]))
+    assertEquals(clientDomainXdr, entries[2].toXdrBase64())
+  }
+
+  @Test
+  @LockAndMockStatic([ClientDomainHelper::class])
+  fun `test validate with a client_domain of its own key issues a token naming the client domain`() {
+    every { sep45Config.clientAllowList } returns null
+    every { sep45Config.allowedClientDomains } returns emptyList()
+    every { ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(any(), any()) } returns
+      OTHER_CLIENT_DOMAIN_KEY
+    val entries =
+      SorobanAuthorizationEntries.fromXdrBase64(
+          authEntriesWithClientDomain("wallet.example.com", OTHER_CLIENT_DOMAIN_KEY)
+            .authorizationEntries
+        )
+        .sorobanAuthorizationEntries
+    val clientDomainEntry = entryFor(entries.single { isServerEntry(it) }, OTHER_CLIENT_DOMAIN_KEY)
+    assertEquals(OTHER_CLIENT_DOMAIN_KEY, argsOf(clientDomainEntry)["client_domain_account"])
+    val request =
+      ValidationRequest.builder()
+        .authorizationEntries(
+          SorobanAuthorizationEntries((entries.toList() + clientDomainEntry).toTypedArray())
+            .toXdrBase64()
+        )
+        .build()
+    val encoded = slot<Sep45Jwt>()
+    every { jwtService.encode(capture(encoded)) } returns "header.payload.signature"
+
+    val response = sep45Service.validate(request)
+
+    assertEquals("header.payload.signature", response.token)
+    assertEquals("wallet.example.com", encoded.captured.clientDomain)
+    assertEquals(TEST_CONTRACT_ID, encoded.captured.sub)
+    verify(exactly = 1) { nonceManager.verifyAndUse(any()) }
+  }
 }
