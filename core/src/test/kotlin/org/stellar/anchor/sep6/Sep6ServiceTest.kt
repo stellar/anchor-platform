@@ -3186,4 +3186,83 @@ class Sep6ServiceTest {
     verify(exactly = 0) { txnStore.save(any()) }
     verify(exactly = 0) { exchangeAmountsCalculator.bindQuoteToTransaction(any(), any()) }
   }
+
+  // --- ANCHOR-1646 (#4289438): each SEP-6 route hands the client account, unchanged, to the
+  // validator's length bound and propagates its refusal
+
+  private val overLongAccount = "M" + "A".repeat(99_999)
+
+  private fun refuseOverLongAccount() {
+    assertEquals(100_000, overLongAccount.length)
+    every { requestValidator.validateDestinationAccount(token, overLongAccount) } throws
+      SepValidationException("account is too long.")
+  }
+
+  @Test
+  fun `test deposit passes an over-long account to the length bound`() {
+    refuseOverLongAccount()
+    val request =
+      StartDepositRequest.builder()
+        .assetCode(TEST_ASSET)
+        .account(overLongAccount)
+        .fundingMethod("bank_account")
+        .build()
+
+    val ex = assertThrows<SepValidationException> { sep6Service.deposit(token, request) }
+    assertEquals("account is too long.", ex.message)
+    verify(exactly = 1) { requestValidator.validateDestinationAccount(token, overLongAccount) }
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test depositExchange passes an over-long account to the length bound`() {
+    refuseOverLongAccount()
+    val request =
+      StartDepositExchangeRequest.builder()
+        .destinationAsset(TEST_ASSET)
+        .sourceAsset("iso4217:USD")
+        .amount("100")
+        .account(overLongAccount)
+        .fundingMethod("SWIFT")
+        .build()
+
+    val ex = assertThrows<SepValidationException> { sep6Service.depositExchange(token, request) }
+    assertEquals("account is too long.", ex.message)
+    verify(exactly = 1) { requestValidator.validateDestinationAccount(token, overLongAccount) }
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test withdraw passes an over-long account to the length bound`() {
+    refuseOverLongAccount()
+    val request =
+      StartWithdrawRequest.builder()
+        .assetCode(TEST_ASSET)
+        .account(overLongAccount)
+        .fundingMethod("bank_account")
+        .build()
+
+    val ex = assertThrows<SepValidationException> { sep6Service.withdraw(token, request) }
+    assertEquals("account is too long.", ex.message)
+    verify(exactly = 1) { requestValidator.validateDestinationAccount(token, overLongAccount) }
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test withdrawExchange passes an over-long account to the length bound`() {
+    refuseOverLongAccount()
+    val request =
+      StartWithdrawExchangeRequest.builder()
+        .sourceAsset(TEST_ASSET)
+        .destinationAsset("iso4217:USD")
+        .amount("100")
+        .account(overLongAccount)
+        .fundingMethod("bank_account")
+        .build()
+
+    val ex = assertThrows<SepValidationException> { sep6Service.withdrawExchange(token, request) }
+    assertEquals("account is too long.", ex.message)
+    verify(exactly = 1) { requestValidator.validateDestinationAccount(token, overLongAccount) }
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
 }
