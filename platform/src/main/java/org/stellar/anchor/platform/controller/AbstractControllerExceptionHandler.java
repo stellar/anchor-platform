@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.stellar.anchor.api.exception.*;
@@ -49,6 +50,23 @@ public abstract class AbstractControllerExceptionHandler {
     debugF("Missing server request parameters: {}", ex.getMessage());
     String name = ex.getParameterName();
     return new SepExceptionResponse(String.format("The \"%s\" parameter is missing.", name));
+  }
+
+  /**
+   * A request parameter that does not convert to its declared type is a client error. Spring puts
+   * the rejected value into the exception message and its cause, so neither is logged nor echoed:
+   * the answer names the parameter and the log line gives the length.
+   */
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+  public SepExceptionResponse handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+    String name = ex.getName();
+    if (ex.getValue() instanceof String) {
+      debugF("Invalid request parameter: {}, length={}", name, ((String) ex.getValue()).length());
+    } else {
+      debugF("Invalid request parameter: {}", name);
+    }
+    return new SepExceptionResponse(String.format("The \"%s\" parameter is invalid.", name));
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)

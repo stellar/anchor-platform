@@ -16,13 +16,25 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.slf4j.event.Level
+import org.springframework.core.MethodParameter
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.transaction.TransactionSystemException
 import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+import org.stellar.anchor.LockAndMockStatic
+import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.exception.BadRequestException
 import org.stellar.anchor.api.exception.SepCustomerInfoNeededException
 import org.stellar.anchor.api.exception.SepNotAuthorizedException
@@ -34,6 +46,7 @@ import org.stellar.anchor.api.exception.ServerErrorException
 import org.stellar.anchor.api.sep.SepExceptionResponse
 import org.stellar.anchor.platform.controller.observer.ObserverControllerExceptionHandler
 import org.stellar.anchor.platform.controller.platform.PlatformControllerExceptionHandler
+import org.stellar.anchor.platform.controller.sep.CapturingLogger
 import org.stellar.anchor.platform.controller.sep.SepControllerExceptionHandler
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.anchor.util.Log
@@ -422,5 +435,100 @@ class AbstractControllerExceptionHandlerTest {
 
     assertEquals(message, handler.handleBadRequest(BadRequestException(message)).error)
     assertEquals(message, handler.handleBadRequest(SepValidationException(message)).error)
+  }
+}
+
+/**
+ * S10LOG-18, S10LOG-19: a typed parameter that does not convert (#4289029) is answered 400 with a
+ * fixed text, without an ERROR line, a stack trace or Sentry; any other exception keeps the 500.
+ */
+@ExtendWith(LockAndMockTest::class)
+class TypeMismatchHandlerTest {
+  @RestController
+  class TypedParamController {
+    @GetMapping("/typed")
+    fun typed(@RequestParam(value = "limit", required = false) limit: Int?): String = "ok $limit"
+
+    @GetMapping("/broken") fun broken(): String = throw IllegalStateException("internal failure")
+  }
+
+  private val logger = CapturingLogger()
+  private val value = "a".repeat(100_000)
+
+  private fun mvc(): MockMvc =
+    MockMvcBuilders.standaloneSetup(TypedParamController())
+      .setControllerAdvice(SepControllerExceptionHandler())
+      .build()
+
+  private fun mismatch(): MethodArgumentTypeMismatchException {
+    val parameter =
+      MethodParameter(
+        TypedParamController::class.java.getMethod("typed", Integer::class.java),
+        0,
+      )
+    return MethodArgumentTypeMismatchException(
+      value,
+      Integer::class.java,
+      "limit",
+      parameter,
+      NumberFormatException("For input string: \"$value\""),
+    )
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `type mismatch answers a fixed text and logs only the name and the length`() {
+    every { Log.getLogger() } returns logger
+
+    val response = SepControllerExceptionHandler().handleTypeMismatch(mismatch())
+
+    assertEquals("The \"limit\" parameter is invalid.", response.error)
+    assertEquals(listOf("Invalid request parameter: limit, length=100000"), logger.debugLines)
+    assertTrue(logger.linesAt(Level.ERROR).isEmpty())
+    assertFalse(logger.allLines.any { it.contains("a".repeat(20)) })
+    verify(exactly = 0) { Sentry.captureException(any()) }
+  }
+
+  @Test
+  fun `type mismatch handler is annotated to produce HTTP 400`() {
+    val method =
+      AbstractControllerExceptionHandler::class
+        .java
+        .getMethod("handleTypeMismatch", MethodArgumentTypeMismatchException::class.java)
+
+    assertEquals(HttpStatus.BAD_REQUEST, method.getAnnotation(ResponseStatus::class.java).value)
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `a request whose typed parameter does not convert gets the 400`() {
+    every { Log.getLogger() } returns logger
+
+    val result = mvc().perform(get("/typed").param("limit", value)).andReturn()
+
+    assertEquals(400, result.response.status)
+    assertTrue(result.response.contentAsString.contains("The \\\"limit\\\" parameter is invalid."))
+    assertFalse(result.response.contentAsString.contains("a".repeat(20)))
+    assertTrue(logger.linesAt(Level.ERROR).isEmpty())
+    assertFalse(logger.allLines.any { it.contains("a".repeat(20)) })
+    verify(exactly = 0) { Sentry.captureException(any()) }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `a valid typed parameter and an internal error keep their answers`() {
+    every { Log.getLogger() } returns logger
+    every { Sentry.captureException(any()) } returns SentryId.EMPTY_ID
+
+    val ok = mvc().perform(get("/typed").param("limit", "5")).andReturn()
+    val broken = mvc().perform(get("/broken")).andReturn()
+
+    assertEquals(200, ok.response.status)
+    assertEquals("ok 5", ok.response.contentAsString)
+    assertEquals(500, broken.response.status)
+    val error = logger.linesAt(Level.ERROR).single()
+    assertTrue(error.startsWith("java.lang.IllegalStateException: internal failure"))
+    assertTrue(error.contains("\tat "))
+    verify(exactly = 1) { Sentry.captureException(any()) }
   }
 }
