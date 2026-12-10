@@ -607,8 +607,11 @@ class SepRequestValidatorTest {
   // --- ANCHOR-1646 (#4289438): an account longer than a muxed address is refused before it is
   // classified, decoded or logged
 
-  private val reportedAccount = "M" + "A".repeat(1_039_999)
-  private val undecodableMuxed = "M" + "A".repeat(68)
+  companion object {
+    // one shared copy: a per-instance property would allocate 1 MB for every test of the class
+    private val reportedAccount = "M" + "A".repeat(1_039_999)
+    private val undecodableMuxed = "M" + "A".repeat(68)
+  }
 
   private fun validMuxed(base: String): String =
     org.stellar.sdk.MuxedAccount(base, java.math.BigInteger.valueOf(42L)).address

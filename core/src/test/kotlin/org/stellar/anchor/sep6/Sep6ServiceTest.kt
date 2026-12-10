@@ -52,6 +52,8 @@ import org.stellar.anchor.util.SepRequestValidator
 
 class Sep6ServiceTest {
   companion object {
+    // ANCHOR-1646: one shared copy, not one per test instance
+    private val OVER_LONG_ACCOUNT = "M" + "A".repeat(99_999)
     val gson: Gson = GsonUtils.getInstance()
     val token = TestHelper.createWebAuthJwt(TEST_ACCOUNT, TEST_MEMO)
   }
@@ -3190,7 +3192,8 @@ class Sep6ServiceTest {
   // --- ANCHOR-1646 (#4289438): each SEP-6 route hands the client account, unchanged, to the
   // validator's length bound and propagates its refusal
 
-  private val overLongAccount = "M" + "A".repeat(99_999)
+  private val overLongAccount
+    get() = OVER_LONG_ACCOUNT
 
   private fun refuseOverLongAccount() {
     assertEquals(100_000, overLongAccount.length)
