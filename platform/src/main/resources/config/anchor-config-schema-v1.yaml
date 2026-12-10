@@ -55,6 +55,7 @@ metrics.enabled:
 metrics.prefix:
 payment_observer.context_path:
 payment_observer.management_server_port:
+payment_observer.max_connections:
 payment_observer.port:
 payment_observer.stellar.initial_event_backoff_time:
 payment_observer.stellar.initial_stream_backoff_time:
