@@ -54,9 +54,17 @@ class SepConnectionLimitTest {
     unmockkStatic(Calendar::class)
     val config = ConfigHelper.loadDefaultConfig()
     config.put("sep_server.port", "0", ConfigMap.ConfigSource.ENV)
+    // The limit goes through the operator's key, so the test depends on the adapter mapping it.
+    if (maxConnections != null) {
+      config.put(
+        "sep_server.max_connections",
+        maxConnections.toString(),
+        ConfigMap.ConfigSource.ENV
+      )
+    }
     val props = SepServerConfigAdapterAccess.springProps(config)
+    // The twin: no limit reaches Boot, so Tomcat keeps its own default.
     if (maxConnections == null) props.remove("server.tomcat.max-connections")
-    else props.setProperty("server.tomcat.max-connections", maxConnections.toString())
     // The actuator child context is not started here; the management port has its own test.
     props.remove("management.server.port")
 

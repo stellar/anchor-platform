@@ -5,6 +5,7 @@ import org.apache.catalina.connector.Connector
 import org.apache.coyote.AbstractProtocol
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
@@ -63,9 +64,8 @@ class ConnectionLimitAdapterTest {
     assertEquals(1000, maxConnectionsOf(adapter.props))
   }
 
-  @ParameterizedTest
-  @MethodSource("servers")
-  fun `without the property the connector keeps Tomcat's 8192`(server: Server) {
+  @Test
+  fun `without the property the connector keeps Tomcat's 8192`() {
     assertEquals(8192, maxConnectionsOf(Properties()))
   }
 
