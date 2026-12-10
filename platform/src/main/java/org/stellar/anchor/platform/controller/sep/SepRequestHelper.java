@@ -11,7 +11,23 @@ public class SepRequestHelper {
   /** The longest text of an {@code int}: {@code -2147483648}. */
   static final int MAX_LIMIT_LENGTH = 11;
 
+  /** The most characters of one request value a DEBUG line carries. */
+  static final int MAX_LOGGED_VALUE_LENGTH = 256;
+
+  private static final int LOGGED_PREFIX_LENGTH = 253;
+
   static final String INVALID_LIMIT = "The \"limit\" parameter is invalid.";
+
+  /**
+   * A request value for a DEBUG line: unchanged up to {@link #MAX_LOGGED_VALUE_LENGTH} characters,
+   * otherwise its start and its length, so a value the route refuses is not copied whole first.
+   */
+  public static String forLog(String value) {
+    if (value == null || value.length() <= MAX_LOGGED_VALUE_LENGTH) {
+      return value;
+    }
+    return value.substring(0, LOGGED_PREFIX_LENGTH) + "...(length=" + value.length() + ")";
+  }
 
   /**
    * Reads the {@code limit} request parameter. Spring would convert it before the controller runs

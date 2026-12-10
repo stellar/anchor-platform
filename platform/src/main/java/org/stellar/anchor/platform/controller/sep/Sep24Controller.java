@@ -140,16 +140,16 @@ public class Sep24Controller {
       @RequestParam(required = false, value = "no_older_than") String noOlderThan,
       @RequestParam(required = false, value = "lang") String lang)
       throws MalformedURLException, URISyntaxException, SepException {
+    Integer parsedLimit = SepRequestHelper.parseLimit(limit);
     debugF(
         "/transactions asset_code={} kind={} limit={} no_older_than={} paging_id={}",
-        assetCode,
-        kind,
-        limit,
-        noOlderThan,
-        pagingId);
+        SepRequestHelper.forLog(assetCode),
+        SepRequestHelper.forLog(kind),
+        parsedLimit,
+        SepRequestHelper.forLog(noOlderThan),
+        SepRequestHelper.forLog(pagingId));
     GetTransactionsRequest gtr =
-        GetTransactionsRequest.of(
-            assetCode, kind, SepRequestHelper.parseLimit(limit), noOlderThan, pagingId, lang);
+        GetTransactionsRequest.of(assetCode, kind, parsedLimit, noOlderThan, pagingId, lang);
     return getTransactions(request, gtr);
   }
 

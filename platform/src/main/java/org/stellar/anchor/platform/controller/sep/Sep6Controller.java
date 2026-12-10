@@ -1,5 +1,6 @@
 package org.stellar.anchor.platform.controller.sep;
 
+import static org.stellar.anchor.platform.controller.sep.SepRequestHelper.forLog;
 import static org.stellar.anchor.platform.controller.sep.SepRequestHelper.getClientIpAddress;
 import static org.stellar.anchor.platform.controller.sep.SepRequestHelper.parseFlag;
 import static org.stellar.anchor.platform.controller.sep.SepRequestHelper.parseLimit;
@@ -224,21 +225,22 @@ public class Sep6Controller {
       @RequestParam(required = false, value = "no_older_than") String noOlderThan,
       @RequestParam(required = false, value = "lang") String lang)
       throws SepException {
+    Integer parsedLimit = parseLimit(limit);
     debugF(
         "/transactions asset_code={} kind={} limit={} paging_id={} no_older_than={} lang={}",
-        assetCode,
-        kind,
-        limit,
-        pagingId,
-        noOlderThan,
-        lang);
+        forLog(assetCode),
+        forLog(kind),
+        parsedLimit,
+        forLog(pagingId),
+        forLog(noOlderThan),
+        forLog(lang));
     WebAuthJwt token = SepRequestHelper.getToken(request);
     GetTransactionsRequest getTransactionsRequest =
         GetTransactionsRequest.builder()
             .assetCode(assetCode)
             .account(account)
             .kind(kind)
-            .limit(parseLimit(limit))
+            .limit(parsedLimit)
             .pagingId(pagingId)
             .noOlderThan(noOlderThan)
             .lang(lang)

@@ -141,4 +141,17 @@ class SepRequestHelperTest {
     assertFalse(result!!)
     assertTrue(millis < 50, "took $millis ms")
   }
+
+  // S10LOG-27: a DEBUG line carries at most 256 characters of a value
+  @Test
+  fun `forLog keeps a value of up to 256 characters and cuts a longer one with its length`() {
+    assertNull(SepRequestHelper.forLog(null))
+    val exact = "b".repeat(256)
+    assertEquals(exact, SepRequestHelper.forLog(exact))
+    assertEquals("b".repeat(253) + "...(length=257)", SepRequestHelper.forLog("b".repeat(257)))
+    assertEquals(
+      "b".repeat(253) + "...(length=100000)",
+      SepRequestHelper.forLog("b".repeat(100_000))
+    )
+  }
 }

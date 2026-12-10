@@ -49,10 +49,10 @@ public class Sep10Controller {
       throws SepException, BadRequestException {
     debugF(
         "GET /auth account={} memo={} home_domain={}, client_domain={}",
-        account,
-        memo,
-        homeDomain,
-        clientDomain);
+        SepRequestHelper.forLog(account),
+        SepRequestHelper.forLog(memo),
+        SepRequestHelper.forLog(homeDomain),
+        SepRequestHelper.forLog(clientDomain));
     ChallengeRequest challengeRequest =
         ChallengeRequest.builder()
             .account(account)

@@ -124,4 +124,24 @@ class Sep10ControllerTest {
     assertTrue(logger.linesAt(Level.ERROR).isEmpty())
     assertNull(response.error)
   }
+
+  // S10LOG-27: the GET /auth DEBUG line cuts each value at 256 characters and gives its length
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test GET auth DEBUG line cuts long values and keeps normal ones`() {
+    every { Log.getLogger() } returns logger
+    val long = "z".repeat(100_000)
+
+    controller.createChallenge(long, long, long, long, null)
+    controller.createChallenge("GABC", "123", "example.com", "wallet.example.com", null)
+
+    val lines = logger.debugLines.filter { it.startsWith("GET /auth") }
+    assertEquals(2, lines.size)
+    assertEquals(4, Regex("""\.\.\.\(length=100000\)""").findAll(lines[0]).count())
+    assertFalse(lines[0].contains("z".repeat(254)))
+    assertEquals(
+      "GET /auth account=GABC memo=123 home_domain=example.com, client_domain=wallet.example.com",
+      lines[1],
+    )
+  }
 }
