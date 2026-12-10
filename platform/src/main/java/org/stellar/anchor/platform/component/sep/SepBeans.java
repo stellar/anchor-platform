@@ -203,6 +203,58 @@ public class SepBeans {
   }
 
   /**
+   * Bounds what Tomcat reads of a form-encoded POST ({@code getParameter} parses it from the
+   * connector's own buffer, past {@link RequestBodySizeLimitFilter}, chunked or not) and how many
+   * parameters it builds. It runs last: Boot's own customizer sets {@code maxPostSize} from {@code
+   * server.tomcat.max-http-form-post-size} (2 MiB) and would overwrite this one otherwise.
+   */
+  @Bean
+  public SepTomcatFormLimitsCustomizer sepTomcatFormLimitsCustomizer(
+      SepServerConfig sepServerConfig) throws InvalidConfigException {
+    long maxFormBodySize = sepServerConfig.getMaxFormBodySize();
+    if (maxFormBodySize <= 0 || maxFormBodySize > Integer.MAX_VALUE) {
+      throw new InvalidConfigException(
+          "sep_server.max_form_body_size must be a positive number of bytes, at most "
+              + Integer.MAX_VALUE);
+    }
+    int maxParameterCount = sepServerConfig.getMaxParameterCount();
+    if (maxParameterCount <= 0) {
+      throw new InvalidConfigException("sep_server.max_parameter_count must be a positive number");
+    }
+    return new SepTomcatFormLimitsCustomizer((int) maxFormBodySize, maxParameterCount);
+  }
+
+  public static class SepTomcatFormLimitsCustomizer
+      implements WebServerFactoryCustomizer<TomcatServletWebServerFactory>, Ordered {
+    private final int maxFormBodySize;
+    private final int maxParameterCount;
+
+    SepTomcatFormLimitsCustomizer(int maxFormBodySize, int maxParameterCount) {
+      this.maxFormBodySize = maxFormBodySize;
+      this.maxParameterCount = maxParameterCount;
+    }
+
+    @Override
+    public void customize(TomcatServletWebServerFactory factory) {
+      factory.addConnectorCustomizers(
+          connector -> {
+            connector.setMaxPostSize(maxFormBodySize);
+            connector.setMaxParameterCount(maxParameterCount);
+            // Tomcat 10.1.62 (gradle.properties) limits multipart parts apart from
+            // maxParameterCount
+            // (default 50; 10.1.19 had no such limit). Keep both on the same value so
+            // max_parameter_count bounds them.
+            connector.setMaxPartCount(maxParameterCount);
+          });
+    }
+
+    @Override
+    public int getOrder() {
+      return Ordered.LOWEST_PRECEDENCE;
+    }
+  }
+
+  /**
    * Register sep-10 token filter.
    *
    * @return Spring Filter Registration Bean

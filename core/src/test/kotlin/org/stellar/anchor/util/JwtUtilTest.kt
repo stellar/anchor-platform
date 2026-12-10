@@ -57,7 +57,10 @@ internal class JwtUtilTest {
     val allocated = threads.getThreadAllocatedBytes(thread) - before
 
     assertEquals("Compressed JWTs are not supported", ex.message)
-    assertTrue(allocated < 1_000_000, "refusal allocated $allocated bytes")
+    // Half the inflated size. What a refusal allocates depends on the state of the JVM: about
+    // 100 KB when this class runs alone, 0.4 to 1.1 MB after the rest of the module has run (about
+    // 1.06 MB on the CI runner). Inflating the 5,000,000-byte payload allocates at least that much.
+    assertTrue(allocated < 2_500_000, "refusal allocated $allocated bytes")
   }
 
   @ParameterizedTest
