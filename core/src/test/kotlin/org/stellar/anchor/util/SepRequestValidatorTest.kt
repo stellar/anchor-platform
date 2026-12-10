@@ -4,13 +4,22 @@ import io.mockk.MockKAnnotations
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
 import io.mockk.mockk
+import io.mockk.verify
 import java.math.BigDecimal
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
+import org.slf4j.Logger
+import org.slf4j.helpers.MessageFormatter
+import org.stellar.anchor.LockAndMockStatic
+import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.TestConstants.Companion.TEST_ASSET
 import org.stellar.anchor.TestHelper
 import org.stellar.anchor.api.asset.DepositWithdrawOperation
@@ -22,6 +31,7 @@ import org.stellar.anchor.asset.AssetService
 import org.stellar.anchor.client.ClientService
 import org.stellar.anchor.client.CustodialClient
 
+@ExtendWith(LockAndMockTest::class)
 class SepRequestValidatorTest {
   @MockK(relaxed = true) lateinit var assetService: AssetService
   @MockK(relaxed = true) lateinit var clientService: ClientService
@@ -593,5 +603,123 @@ class SepRequestValidatorTest {
     assertThrows<SepValidationException> {
       requestValidator.validateDestinationAccount(muxedWebAuth, muxedAttacker)
     }
+  }
+
+  // S10LOG-23..25 (#4289438): an account longer than a muxed address is refused before it is
+  // decoded or logged, and the log lines carry a masked account and its length.
+  private fun captureLines(): MutableList<String> {
+    val logger = mockk<Logger>(relaxed = true)
+    every { Log.getLogger() } returns logger
+    val lines = mutableListOf<String>()
+    every { logger.info(any<String>(), *anyVararg<Any>()) } answers
+      {
+        @Suppress("UNCHECKED_CAST")
+        lines.add(MessageFormatter.arrayFormat(firstArg(), args[1] as Array<Any?>).message)
+      }
+    every { logger.warn(any<String>(), *anyVararg<Any>()) } answers
+      {
+        @Suppress("UNCHECKED_CAST")
+        lines.add(MessageFormatter.arrayFormat(firstArg(), args[1] as Array<Any?>).message)
+      }
+    return lines
+  }
+
+  @ParameterizedTest
+  @CsvSource("M,70", "G,70", "C,70", "M,100001", "G,100001", "C,100001")
+  @LockAndMockStatic([Log::class])
+  fun `an account longer than 69 characters is refused before it is decoded`(
+    prefix: String,
+    length: Int,
+  ) {
+    val lines = captureLines()
+    val account = prefix + "A".repeat(length - 1)
+    assertEquals(length, account.length)
+    val token = TestHelper.createWebAuthJwt()
+
+    val destination =
+      assertThrows<SepValidationException> {
+        requestValidator.validateDestinationAccount(token, account)
+      }
+    val plain = assertThrows<SepValidationException> { requestValidator.validateAccount(account) }
+
+    assertEquals("invalid account", destination.message)
+    assertEquals("invalid account", plain.message)
+    verify(exactly = 0) { clientService.getClientConfigBySigningKey(any()) }
+    assertEquals(
+      listOf(
+        "SEP request refused: account is too long, length=$length",
+        "SEP request refused: account is too long, length=$length",
+      ),
+      lines,
+    )
+    assertFalse(lines.any { it.contains("A".repeat(20)) })
+  }
+
+  @Test
+  fun `a muxed account of exactly 69 characters and valid G and C accounts are accepted`() {
+    val token = TestHelper.createWebAuthJwt()
+    val muxed =
+      org.stellar.sdk
+        .MuxedAccount(token.account, java.math.BigInteger.valueOf(Long.MAX_VALUE))
+        .address
+    assertEquals(69, muxed.length)
+
+    requestValidator.validateDestinationAccount(token, muxed)
+    requestValidator.validateAccount(muxed)
+    requestValidator.validateAccount("GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+    requestValidator.validateAccount("CAASCQKVVBSLREPEUGPOTQZ4BC2NDBY2MW7B2LGIGFUPIY4Z3XUZRVTX")
+  }
+
+  @Test
+  fun `a short invalid account keeps its answer`() {
+    val token = TestHelper.createWebAuthJwt()
+    val ex =
+      assertThrows<SepValidationException> {
+        requestValidator.validateDestinationAccount(token, "not a valid account")
+      }
+    assertEquals("invalid account not a valid account", ex.message)
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `the demux and token mismatch lines carry a masked account and its length`() {
+    val lines = captureLines()
+    val token = TestHelper.createWebAuthJwt()
+    val account = "M" + "B".repeat(68)
+
+    val ex =
+      assertThrows<SepValidationException> {
+        requestValidator.validateDestinationAccount(token, account)
+      }
+
+    assertEquals(SepRequestValidator.ERR_TOKEN_ACCOUNT_MISMATCH, ex.message)
+    assertTrue(lines.any { it.startsWith("Failed to demux destination account") }, "$lines")
+    assertTrue(lines.any { it.contains("does not match the one in the token") }, "$lines")
+    assertTrue(lines.all { it.contains("length=69") }, "$lines")
+    assertFalse(lines.any { it.contains("B".repeat(20)) })
+    assertFalse(lines.any { it.contains(token.account.substring(10, 30)) })
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `the allow list line carries a masked account and its length`() {
+    val lines = captureLines()
+    val token = TestHelper.createWebAuthJwt()
+    val account = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val client =
+      CustodialClient.builder()
+        .name("test-client")
+        .destinationAccounts(setOf(token.account))
+        .build()
+    every { clientService.getClientConfigBySigningKey(token.account) } returns client
+
+    assertThrows<SepValidationException> {
+      requestValidator.validateDestinationAccount(token, account)
+    }
+
+    val line = lines.single()
+    assertTrue(line.contains("not in the allowed destination accounts list"), line)
+    assertTrue(line.contains("length=56"), line)
+    assertFalse(line.contains(account.substring(10, 30)), line)
   }
 }
