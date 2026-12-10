@@ -1,5 +1,6 @@
 package org.stellar.anchor.sep45
 
+import com.google.gson.JsonObject
 import io.mockk.*
 import java.lang.management.ManagementFactory
 import java.util.concurrent.atomic.AtomicInteger
@@ -48,6 +49,7 @@ import org.stellar.sdk.xdr.SCAddressType
 import org.stellar.sdk.xdr.SCMap
 import org.stellar.sdk.xdr.SCMapEntry
 import org.stellar.sdk.xdr.SCVal
+import org.stellar.sdk.xdr.SCValType
 import org.stellar.sdk.xdr.SorobanAuthorizationEntries
 import org.stellar.sdk.xdr.SorobanAuthorizationEntry
 import org.stellar.sdk.xdr.SorobanAuthorizedFunction
@@ -1304,5 +1306,75 @@ class Sep45ServiceTest {
     assertEquals(CLIENT_DOMAIN_IS_SERVER_KEY, ex.message)
     verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
     verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
+  }
+
+  private fun isServerEntry(entry: SorobanAuthorizationEntry): Boolean =
+    entry.credentials.discriminant == SorobanCredentialsType.SOROBAN_CREDENTIALS_ADDRESS &&
+      entry.credentials.address.address.discriminant == SCAddressType.SC_ADDRESS_TYPE_ACCOUNT &&
+      KeyPair.fromXdrPublicKey(entry.credentials.address.address.accountId.accountID).accountId ==
+        SERVER_SIGNING_KEY
+
+  private fun isSigned(entry: SorobanAuthorizationEntry): Boolean =
+    entry.credentials.discriminant == SorobanCredentialsType.SOROBAN_CREDENTIALS_ADDRESS &&
+      entry.credentials.address.signature.discriminant != SCValType.SCV_VOID
+
+  private fun simulatedAuth(): List<String> =
+    GsonUtils.getInstance()
+      .fromJson(jsonSimulateTransactionResponse, SimulateTransactionResponse::class.java)
+      .results[0]
+      .auth
+
+  @Test
+  fun `test getChallenge refuses a simulation answer with two entries for the server key`() {
+    val json =
+      GsonUtils.getInstance().fromJson(jsonSimulateTransactionResponse, JsonObject::class.java)
+    val auth = json.getAsJsonArray("results")[0].asJsonObject.getAsJsonArray("auth")
+    val serverXdr =
+      auth.map { it.asString }.single { isServerEntry(SorobanAuthorizationEntry.fromXdrBase64(it)) }
+    auth.add(serverXdr)
+    every { stellarRpc.simulateTransaction(any()) } returns
+      GsonUtils.getInstance().fromJson(json, SimulateTransactionResponse::class.java)
+
+    val challengeRequest =
+      ChallengeRequest.builder()
+        .account(TEST_CONTRACT_ID)
+        .homeDomain("http://localhost:8080")
+        .clientDomain(null)
+        .build()
+
+    val ex =
+      assertThrows(InternalServerErrorException::class.java) {
+        sep45Service.getChallenge(challengeRequest)
+      }
+
+    assertEquals("Failed to build the challenge", ex.message)
+    verify(exactly = 0) { nonceManager.createWithId(any(), any()) }
+  }
+
+  @Test
+  fun `test getChallenge signs only the server entry and leaves the others as simulated`() {
+    val simulated = simulatedAuth()
+    assertEquals(1, simulated.count { isServerEntry(SorobanAuthorizationEntry.fromXdrBase64(it)) })
+    assertTrue(simulated.size > 1)
+
+    val challengeRequest =
+      ChallengeRequest.builder()
+        .account(TEST_CONTRACT_ID)
+        .homeDomain("http://localhost:8080")
+        .clientDomain(null)
+        .build()
+
+    val response = sep45Service.getChallenge(challengeRequest)
+    val entries =
+      SorobanAuthorizationEntries.fromXdrBase64(response.authorizationEntries)
+        .sorobanAuthorizationEntries
+
+    assertEquals(simulated.size, entries.size)
+    val signed = entries.filter { isSigned(it) }
+    assertEquals(1, signed.size)
+    assertTrue(isServerEntry(signed[0]))
+    entries.forEachIndexed { i, entry ->
+      if (!isServerEntry(entry)) assertEquals(simulated[i], entry.toXdrBase64())
+    }
   }
 }

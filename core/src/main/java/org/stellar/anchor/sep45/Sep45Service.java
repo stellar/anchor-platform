@@ -107,18 +107,32 @@ public class Sep45Service {
       throw new InternalServerErrorException(SIMULATE_FAILED);
     } else {
 
-      // Find and sign the authorization entry belonging to the server
-      for (String xdr : simulateTransactionResponse.getResults().get(0).getAuth()) {
+      List<String> xdrs = simulateTransactionResponse.getResults().get(0).getAuth();
+      int serverEntryIndex = -1;
+      for (int i = 0; i < xdrs.size(); i++) {
         try {
-          SorobanAuthorizationEntry entry = SorobanAuthorizationEntry.fromXdrBase64(xdr);
+          SorobanAuthorizationEntry entry = SorobanAuthorizationEntry.fromXdrBase64(xdrs.get(i));
           if (hasAccountCredentials(entry) && matchesKeypairAccount(entry, signingKeypair)) {
-            long sequenceNumber = stellarRpc.getLatestLedger().getSequence().longValue();
-            entry = authorizeEntry(xdr, signingKeypair, sequenceNumber + 10, network);
+            // The server signs only the one entry of web_auth_domain_account: a second entry
+            // for its key would be another require_auth its signature must not satisfy.
+            if (serverEntryIndex != -1) {
+              throw new InternalServerErrorException("Failed to build the challenge");
+            }
+            serverEntryIndex = i;
           }
           authEntries.add(entry);
         } catch (IOException e) {
           throw new InternalServerErrorException("Failed to decode auth xdr");
         }
+      }
+
+      // Sign the authorization entry belonging to the server
+      if (serverEntryIndex != -1) {
+        long sequenceNumber = stellarRpc.getLatestLedger().getSequence().longValue();
+        authEntries.set(
+            serverEntryIndex,
+            authorizeEntry(
+                xdrs.get(serverEntryIndex), signingKeypair, sequenceNumber + 10, network));
       }
     }
 
