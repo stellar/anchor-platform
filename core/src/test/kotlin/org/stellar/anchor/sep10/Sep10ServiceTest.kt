@@ -1081,7 +1081,7 @@ internal class Sep10ServiceTest {
 
     val ex = assertThrows<SepValidationException> { sep10Service.createChallenge(cr) }
 
-    assertEquals("home_domain [evil.example/x.stellar.org] is not supported.", ex.message)
+    assertEquals("home_domain is not supported.", ex.message)
   }
 
   @Test
@@ -1100,7 +1100,7 @@ internal class Sep10ServiceTest {
 
       val ex = assertThrows<SepValidationException> { sep10Service.createChallenge(cr) }
 
-      assertEquals("home_domain [$homeDomain] is not supported.", ex.message)
+      assertEquals("home_domain is not supported.", ex.message)
     }
   }
 
@@ -1148,7 +1148,7 @@ internal class Sep10ServiceTest {
 
       val ex = assertThrows<SepValidationException> { sep10Service.createChallenge(cr) }
 
-      assertEquals("home_domain [$homeDomain] is not supported.", ex.message)
+      assertEquals("home_domain is not supported.", ex.message)
     }
   }
 
@@ -2289,13 +2289,13 @@ internal class Sep10ServiceTest {
   @ParameterizedTest
   @CsvSource(
     "memo, 21",
-    "memo, 1000000",
+    "memo, 100000",
     "home_domain, 301",
-    "home_domain, 1000000",
+    "home_domain, 100000",
     "client_domain, 301",
-    "client_domain, 1000000",
+    "client_domain, 100000",
     "account, 70",
-    "account, 1000000",
+    "account, 100000",
   )
   @LockAndMockStatic([Log::class])
   fun `test createChallenge refuses an over-long parameter before any validation`(
@@ -2412,6 +2412,121 @@ internal class Sep10ServiceTest {
       }
 
     assertEquals("Invalid account.", ex.message)
+  }
+
+  // S10LOG-07: a rejected memo is answered with a fixed text and logged by its length
+  @ParameterizedTest
+  @ValueSource(strings = ["ABC", "12AB", "-4289018", "-2147483648", "18446744073709551616"])
+  @LockAndMockStatic([Log::class])
+  fun `test createChallenge rejects a bad memo with a fixed text and logs its length`(
+    badMemo: String
+  ) {
+    val lines = captureInfoLines()
+
+    val ex =
+      assertThrows<SepValidationException> {
+        sep10Service.createChallenge(requestWith("memo", badMemo))
+      }
+
+    assertEquals("Invalid memo format. Only MEMO_ID is supported", ex.message)
+    assertTrue(lines.isNotEmpty())
+    assertTrue(
+      lines.any { it.contains("invalid memo format") && it.contains("length=${badMemo.length}") }
+    )
+    assertFalse(lines.any { it.contains(badMemo) })
+  }
+
+  // S10LOG-08: an unsupported home_domain is answered with a fixed text and logged by its length
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test createChallenge rejects an unsupported home_domain with a fixed text and logs its length`() {
+    val lines = captureInfoLines()
+    val homeDomain = "evil-4289018.example.com"
+
+    val ex =
+      assertThrows<SepValidationException> {
+        sep10Service.createChallenge(requestWith("home_domain", homeDomain))
+      }
+
+    assertEquals("home_domain is not supported.", ex.message)
+    assertTrue(lines.isNotEmpty())
+    assertTrue(
+      lines.any { it.contains("Bad home_domain") && it.contains("length=${homeDomain.length}") }
+    )
+    assertFalse(lines.any { it.contains(homeDomain) })
+  }
+
+  // S10LOG-09: an invalid account keeps its text and is logged by its length
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test createChallenge logs the length of an invalid account`() {
+    val lines = captureInfoLines()
+    val account = "x4289018".repeat(7) + "abcd"
+    assertEquals(60, account.length)
+
+    val ex =
+      assertThrows<SepValidationException> {
+        sep10Service.createChallenge(requestWith("account", account))
+      }
+
+    assertEquals("Invalid account.", ex.message)
+    assertTrue(lines.isNotEmpty())
+    assertTrue(
+      lines.any { it.contains("client wallet account is invalid") && it.contains("length=60") }
+    )
+    assertFalse(lines.any { it.contains(account) })
+  }
+
+  // S10LOG-10: a client_domain outside the allow list is logged by its length (attribution
+  // required)
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test createChallenge logs the length of a client_domain outside the allow list when attribution is required`() {
+    val lines = captureInfoLines()
+    every { sep10Config.isClientAttributionRequired } returns true
+    every { sep10Config.allowedClientDomains } returns listOf(TEST_CLIENT_DOMAIN)
+    val clientDomain = "attacker-4289018.example.com"
+
+    val ex =
+      assertThrows<SepNotAuthorizedException> {
+        sep10Service.createChallenge(requestWith("client_domain", clientDomain))
+      }
+
+    assertEquals("unable to process", ex.message)
+    assertTrue(lines.isNotEmpty())
+    assertTrue(
+      lines.any {
+        it.contains("not in the configured allow list") &&
+          it.contains("length=${clientDomain.length}")
+      }
+    )
+    assertFalse(lines.any { it.contains(clientDomain) })
+  }
+
+  // S10LOG-10: a client_domain outside an explicit allow list is logged by its length
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test createChallenge logs the length of a client_domain outside an explicit allow list`() {
+    val lines = captureInfoLines()
+    every { sep10Config.isClientAttributionRequired } returns false
+    every { sep10Config.clientAllowList } returns listOf("known-wallet")
+    every { sep10Config.allowedClientDomains } returns listOf("known-wallet.example.com")
+    val clientDomain = "attacker-4289018.example.com"
+
+    val ex =
+      assertThrows<SepNotAuthorizedException> {
+        sep10Service.createChallenge(requestWith("client_domain", clientDomain))
+      }
+
+    assertEquals("unable to process", ex.message)
+    assertTrue(lines.isNotEmpty())
+    assertTrue(
+      lines.any {
+        it.contains("not in the configured allow list") &&
+          it.contains("length=${clientDomain.length}")
+      }
+    )
+    assertFalse(lines.any { it.contains(clientDomain) })
   }
 }
 

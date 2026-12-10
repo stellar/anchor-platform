@@ -249,8 +249,9 @@ public class Sep10Service implements ISep10Service {
         return null;
       }
     } catch (NumberFormatException e) {
-      infoF("invalid memo format: {}. Only MEMO_ID is supported", request.getMemo());
-      throw new SepValidationException(format("Invalid memo format: %s", request.getMemo()));
+      infoF(
+          "invalid memo format, length={}. Only MEMO_ID is supported", request.getMemo().length());
+      throw new SepValidationException("Invalid memo format. Only MEMO_ID is supported");
     }
   }
 
@@ -276,8 +277,8 @@ public class Sep10Service implements ISep10Service {
       List<String> allowList = sep10Config.getAllowedClientDomains();
       if (!allowList.contains(request.getClientDomain())) {
         infoF(
-            "client_domain provided ({}) is not in the configured allow list",
-            request.getClientDomain());
+            "client_domain provided is not in the configured allow list, length={}",
+            request.getClientDomain().length());
         throw new SepNotAuthorizedException("unable to process");
       }
     } else if (!custodialWallet
@@ -287,8 +288,8 @@ public class Sep10Service implements ISep10Service {
       List<String> allowList = sep10Config.getAllowedClientDomains();
       if (!allowList.contains(request.getClientDomain())) {
         infoF(
-            "client_domain provided ({}) is not in the configured allow list",
-            request.getClientDomain());
+            "client_domain provided is not in the configured allow list, length={}",
+            request.getClientDomain().length());
         throw new SepNotAuthorizedException("unable to process");
       }
     }
@@ -426,8 +427,8 @@ public class Sep10Service implements ISep10Service {
       debugF("home_domain is not specified. Will use the default: {}", defaultHomeDomain);
       request.setHomeDomain(defaultHomeDomain);
     } else if (!ClientDomainHelper.isDomainNameMatch(sep10Config.getHomeDomains(), homeDomain)) {
-      infoF("Bad home_domain: {}", homeDomain);
-      throw new SepValidationException(format("home_domain [%s] is not supported.", homeDomain));
+      infoF("Bad home_domain, length={}", homeDomain.length());
+      throw new SepValidationException("home_domain is not supported.");
     }
   }
 
@@ -440,7 +441,7 @@ public class Sep10Service implements ISep10Service {
     try {
       KeyPair.fromAccountId(request.getAccount());
     } catch (IllegalArgumentException ex) {
-      infoF("client wallet account ({}) is invalid", request.getAccount());
+      infoF("client wallet account is invalid, length={}", request.getAccount().length());
       throw new SepValidationException("Invalid account.");
     }
   }
