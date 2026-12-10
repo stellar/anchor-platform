@@ -17,7 +17,7 @@ class ConnectionLimitConfigTest {
     ObjectMapper(YAMLFactory()).readTree(resource("anchor-config-default-values.yaml"))
 
   @ParameterizedTest
-  @ValueSource(strings = ["sep_server", "platform_server"])
+  @ValueSource(strings = ["sep_server", "platform_server", "payment_observer"])
   fun `max_connections defaults to 1000`(section: String) {
     val node = defaults[section]["max_connections"]
     assertTrue(node != null && node.isInt, "$section.max_connections is not an integer: $node")
@@ -25,7 +25,7 @@ class ConnectionLimitConfigTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = ["sep_server", "platform_server"])
+  @ValueSource(strings = ["sep_server", "platform_server", "payment_observer"])
   fun `the schema lists max_connections`(section: String) {
     val keys = resource("anchor-config-schema-v1.yaml").lines().map { it.trim() }.toSet()
     assertTrue(keys.contains("$section.max_connections:"), "schema is missing $section")
