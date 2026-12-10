@@ -281,12 +281,17 @@ sep_server:
   # Ex: trusted_proxies: [10.0.0.0/8, 2001:db8::/32]
   # Ex: trusted_proxies: 10.0.0.0/8,2001:db8::/32
   trusted_proxies:
-  # The maximum size, in bytes, of the body of a form-encoded (`application/x-www-form-urlencoded`) PUT, PATCH or
-  # DELETE request. A larger body is rejected with HTTP 413 before the web framework reads it, because the framework
-  # parses such a body into memory, about 30 times its size, before any authentication. The cap times 30 times the
-  # number of concurrent request threads (200 by default) must stay under the JVM heap.
-  # SEP-12 form fields are a few hundred bytes; binary fields are sent as multipart, which this limit does not cover.
+  # The maximum size, in bytes, of the body of a form-encoded (`application/x-www-form-urlencoded`) request. A larger
+  # body is not parsed: the web server (POST) or the web framework (PUT, PATCH, DELETE) refuses it before holding it in
+  # memory, chunked or not, and before any authentication. The parsed form costs several times its size, so this cap
+  # times the number of concurrent request threads (200 by default) must stay under the JVM heap.
+  # SEP-10 and SEP-45 forms and SEP-12 form fields are a few KiB; binary fields are sent as multipart, which this limit
+  # does not cover.
   max_form_body_size: 16384
+  # The maximum number of request parameters the web server reads (query string, form fields and multipart text
+  # fields) and the maximum number of multipart parts (text fields and files). Parameters past the limit are not
+  # read and a multipart request with more parts is refused. A SEP-12 request has about 45 fields.
+  max_parameter_count: 100
   # The maximum time, in seconds, a request body may take to arrive in full. A request whose body is still
   # incomplete when the time is up is cut off and its connection is closed; a rejected request is answered first.
   # The limit counts from when the server starts reading the body, not from each read, so a sender that trickles
