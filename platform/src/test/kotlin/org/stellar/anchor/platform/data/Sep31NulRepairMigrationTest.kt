@@ -46,7 +46,10 @@ class Sep31NulRepairMigrationTest {
     private val POISON_RIU =
       """{"transaction":{"bank\u0000account":{"description":"d\u0000e","choices":["a\u0000","b"],"optional":false}}}"""
     // Values holding the literal text \u0000 after one or two escaped backslashes: not a NUL.
-    private val ESCAPED_FIELDS = """{"note":"1\\u00002","other":"\\\\u0000"}"""
+    // Spaced
+    // the way jsonb writes a row after V37, so a repair that rewrites it in Gson's compact form
+    // shows.
+    private val ESCAPED_FIELDS = """{"note": "1\\u00002", "other": "\\\\u0000"}"""
     private val ESCAPED_RIU =
       """{"transaction":{"note":{"description":"see \\u0000","optional":true}}}"""
     private val CLEAN_FIELDS = """{"bank_account":"123456","type":"SWIFT"}"""
