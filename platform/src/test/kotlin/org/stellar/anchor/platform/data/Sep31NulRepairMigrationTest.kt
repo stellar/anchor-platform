@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import org.stellar.anchor.api.shared.StellarTransaction
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -30,6 +31,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer
  * the row reads and can never be updated. These tests run the project's Flyway migrations on a real
  * PostgreSQL, plant the rows at V36 as 5.0.0 stored them, migrate, and update the row through the
  * real entity. A control schema stops at V38 to show the update fails without V39. Needs Docker.
+ *
+ * HackerOne #4289472 (duplicate) reaches the same failed UPDATE through two other writes: the save
+ * `recordUnderpayment` makes for a 1-stroop payment (a Stellar transaction appended to the row),
+ * and `notify_transaction_error` / `notify_transaction_expired` (status `error` / `expired`).
  */
 @Testcontainers
 class Sep31NulRepairMigrationTest {
@@ -136,13 +141,17 @@ class Sep31NulRepairMigrationTest {
         .buildSessionFactory()
         .also { factories += it }
 
-    /** Loads the row through the entity, changes its status and commits; returns the failure. */
-    private fun updateThroughEntity(schema: String, id: String): Throwable? =
+    /** Loads the row through the entity, changes it and commits; returns the failure. */
+    private fun updateThroughEntity(
+      schema: String,
+      id: String,
+      change: (JdbcSep31Transaction) -> Unit = { it.status = "pending_anchor" },
+    ): Throwable? =
       sessionFactory(schema).openSession().use { session ->
         runCatching {
             val tx = session.beginTransaction()
             val txn = session.find(JdbcSep31Transaction::class.java, id)
-            txn.status = "pending_anchor"
+            change(txn)
             session.merge(txn)
             tx.commit()
           }
@@ -163,6 +172,16 @@ class Sep31NulRepairMigrationTest {
       )
 
     private fun json(text: String?) = JsonParser.parseString(text)
+
+    /** The write `recordUnderpayment` makes: the 1-stroop payment appended to the row. */
+    private val recordUnderpayment: (JdbcSep31Transaction) -> Unit = {
+      it.stellarTransactions =
+        listOf(StellarTransaction.builder().id("underpayment-hash").memo("poison").build())
+    }
+
+    private fun status(schema: String, id: String): String? =
+      jdbc(schema)
+        .queryForObject("SELECT status FROM sep31_transaction WHERE id = ?", String::class.java, id)
   }
 
   // NUL-06
@@ -246,6 +265,37 @@ class Sep31NulRepairMigrationTest {
 
     snapshot.forEach { (key, text) ->
       assertEquals(text, columnText(REPAIRED, key.first, key.second), "$key changed")
+    }
+  }
+
+  // NUL-15
+
+  @Test
+  fun `the underpayment save and the error and expired status writes fail without V39`() {
+    mapOf(
+        "underpayment" to recordUnderpayment,
+        "error" to { t: JdbcSep31Transaction -> t.status = "error" },
+        "expired" to { t: JdbcSep31Transaction -> t.status = "expired" },
+      )
+      .forEach { (name, change) ->
+        val failure = updateThroughEntity(CONTROL, "poison", change)
+        assertNotNull(failure, "the $name write on the control row committed")
+        assertTrue(
+          rootMessage(failure!!).contains("unsupported Unicode escape sequence"),
+          rootMessage(failure),
+        )
+      }
+  }
+
+  @Test
+  fun `after V39 the underpayment save and the error and expired status writes commit`() {
+    assertNull(updateThroughEntity(REPAIRED, "poison", recordUnderpayment))
+    assertTrue(
+      columnText(REPAIRED, "poison", "stellar_transactions")!!.contains("underpayment-hash"),
+    )
+    listOf("error", "expired").forEach { target ->
+      assertNull(updateThroughEntity(REPAIRED, "poison") { it.status = target }, target)
+      assertEquals(target, status(REPAIRED, "poison"))
     }
   }
 }
