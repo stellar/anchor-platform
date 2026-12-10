@@ -7,6 +7,7 @@ import io.jsonwebtoken.Jwts
 import io.mockk.*
 import io.mockk.impl.annotations.MockK
 import java.io.IOException
+import java.math.BigInteger
 import java.security.SecureRandom
 import java.time.Instant
 import java.util.Base64
@@ -15,6 +16,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.Clock
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -26,6 +29,8 @@ import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
+import org.slf4j.Logger
+import org.slf4j.helpers.MessageFormatter
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.TestConstants.Companion.TEST_ACCOUNT
@@ -2242,6 +2247,171 @@ internal class Sep10ServiceTest {
         "the fetch did not run on the bounded client_domain pool",
       )
     }
+  }
+
+  // ANCHOR-1643 (HackerOne #4289018): GET /auth parameters longer than any valid value are refused
+  // before they are validated, logged or copied into an exception message.
+
+  /** Sends every INFO line to the returned list, formatted as the real logger would write it. */
+  private fun captureInfoLines(): MutableList<String> {
+    val logger = mockk<Logger>(relaxed = true)
+    every { Log.getLogger() } returns logger
+    val lines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
+    every { logger.info(any<String>()) } answers { lines.add(firstArg()) }
+    every { logger.info(any<String>(), *anyVararg<Any>()) } answers
+      {
+        @Suppress("UNCHECKED_CAST")
+        lines.add(MessageFormatter.arrayFormat(firstArg(), args[1] as Array<Any?>).message)
+      }
+    return lines
+  }
+
+  private fun requestWith(param: String, value: String?): ChallengeRequest {
+    val cr =
+      ChallengeRequest.builder()
+        .account(TEST_ACCOUNT)
+        .memo(TEST_MEMO)
+        .homeDomain(TEST_HOME_DOMAIN)
+        .clientDomain(TEST_CLIENT_DOMAIN)
+        .build()
+    when (param) {
+      "memo" -> cr.memo = value
+      "home_domain" -> cr.homeDomain = value
+      "client_domain" -> cr.clientDomain = value
+      "account" -> cr.account = value
+      else -> throw IllegalArgumentException(param)
+    }
+    return cr
+  }
+
+  // S10LOG-01, S10LOG-02, S10LOG-03, S10LOG-04, S10LOG-06
+  @ParameterizedTest
+  @CsvSource(
+    "memo, 21",
+    "memo, 1000000",
+    "home_domain, 301",
+    "home_domain, 1000000",
+    "client_domain, 301",
+    "client_domain, 1000000",
+    "account, 70",
+    "account, 1000000",
+  )
+  @LockAndMockStatic([Log::class])
+  fun `test createChallenge refuses an over-long parameter before any validation`(
+    param: String,
+    length: Int,
+  ) {
+    val lines = captureInfoLines()
+    // digits for memo, so the refusal cannot come from the memo format check
+    val value = (if (param == "memo") "1" else "a").repeat(length)
+    assertEquals(length, value.length)
+    val service = spyk(sep10Service)
+
+    val ex =
+      assertThrows<SepValidationException> { service.createChallenge(requestWith(param, value)) }
+
+    assertEquals("$param is too long.", ex.message)
+    verify(exactly = 0) { service.preChallengeRequestValidation(any()) }
+    verify(exactly = 0) { service.validateChallengeRequestFormat(any()) }
+    assertTrue(lines.isNotEmpty())
+    assertTrue(lines.any { it.contains(param) && it.contains("length=$length") })
+    assertFalse(lines.any { it.contains(value.take(20)) })
+  }
+
+  // S10LOG-05 (L-025), edge case: the largest memo id is accepted
+  @Test
+  fun `test createChallenge accepts a 20-digit memo at the bound`() {
+    val memo = "18446744073709551615"
+    assertEquals(20, memo.length)
+    val cr =
+      ChallengeRequest.builder()
+        .account(TEST_ACCOUNT)
+        .memo(memo)
+        .homeDomain(TEST_HOME_DOMAIN)
+        .clientDomain(null)
+        .build()
+
+    val response = sep10Service.createChallenge(cr)
+
+    val txn = Transaction.fromEnvelopeXdr(response.transaction, TESTNET) as Transaction
+    assertEquals(MemoId(BigInteger(memo)), txn.memo)
+  }
+
+  // S10LOG-05 (L-025): a home_domain of exactly 300 characters reaches the home domain check
+  @Test
+  fun `test createChallenge passes a 300-character home_domain to the home domain check`() {
+    val homeDomain = "a".repeat(296) + ".org"
+    assertEquals(300, homeDomain.length)
+
+    val ex =
+      assertThrows<SepValidationException> {
+        sep10Service.createChallenge(requestWith("home_domain", homeDomain))
+      }
+
+    assertNotEquals("home_domain is too long.", ex.message)
+    assertTrue(ex.message!!.contains("is not supported."))
+  }
+
+  // S10LOG-05 (L-025): a client_domain of exactly 300 characters reaches the allow list check
+  @Test
+  fun `test createChallenge passes a 300-character client_domain to the allow list check`() {
+    every { sep10Config.isClientAttributionRequired } returns true
+    every { sep10Config.allowedClientDomains } returns listOf(TEST_CLIENT_DOMAIN)
+    val clientDomain = "a".repeat(296) + ".org"
+    assertEquals(300, clientDomain.length)
+
+    val ex =
+      assertThrows<SepNotAuthorizedException> {
+        sep10Service.createChallenge(requestWith("client_domain", clientDomain))
+      }
+
+    assertEquals("unable to process", ex.message)
+  }
+
+  // S10LOG-05 (L-025): an account of exactly 69 characters reaches the account check
+  @Test
+  fun `test createChallenge passes a 69-character account to the account check`() {
+    val account = "G".repeat(69)
+    assertEquals(69, account.length)
+
+    val ex =
+      assertThrows<SepValidationException> {
+        sep10Service.createChallenge(requestWith("account", account))
+      }
+
+    assertEquals("Invalid account.", ex.message)
+  }
+
+  // S10LOG-05, edge cases: absent optional parameters are not refused by the bound
+  @Test
+  fun `test createChallenge accepts absent memo, home_domain and client_domain`() {
+    val cr =
+      ChallengeRequest.builder()
+        .account(TEST_ACCOUNT)
+        .memo(null)
+        .homeDomain(null)
+        .clientDomain(null)
+        .build()
+
+    val response = sep10Service.createChallenge(cr)
+
+    val txn = Transaction.fromEnvelopeXdr(response.transaction, TESTNET) as Transaction
+    val op = txn.operations[0] as ManageDataOperation
+    assertEquals("$TEST_HOME_DOMAIN auth", op.name)
+    assertEquals(TEST_ACCOUNT, op.sourceAccount)
+    assertEquals(null, txn.memo.let { if (it is MemoNone) null else it })
+  }
+
+  // Edge case: an absent account is answered by the existing account check
+  @Test
+  fun `test createChallenge answers an absent account with the account check`() {
+    val ex =
+      assertThrows<SepValidationException> {
+        sep10Service.createChallenge(requestWith("account", null))
+      }
+
+    assertEquals("Invalid account.", ex.message)
   }
 }
 

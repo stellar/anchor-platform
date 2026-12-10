@@ -54,6 +54,18 @@ public class Sep10Service implements ISep10Service {
   // the challenge's own signed max_time or sep10Config.getAuthTimeout() (that's the other floor).
   private static final int SEP10_NONCE_CLAIM_MIN_RETENTION_SECONDS = 3600;
 
+  /** A memo id is a uint64: at most 20 digits ({@code 18446744073709551615}). */
+  private static final int MAX_MEMO_LENGTH = 20;
+
+  /**
+   * The longest home_domain or client_domain that is looked at: a 253-character host (the longest
+   * the matcher accepts), a scheme and ":port" come to 267. Same bound as SEP-45.
+   */
+  private static final int MAX_DOMAIN_LENGTH = 300;
+
+  /** A G address is 56 characters and a muxed M address 69; no longer string is an account. */
+  private static final int MAX_ACCOUNT_LENGTH = 69;
+
   final StellarNetworkConfig stellarNetworkConfig;
   final SecretConfig secretConfig;
   final Sep10Config sep10Config;
@@ -92,6 +104,8 @@ public class Sep10Service implements ISep10Service {
       throws SepException, BadRequestException {
     info("Creating SEP-10 challenge.");
 
+    // Refuse values longer than any valid one before they are validated, logged or copied
+    validateChallengeRequestLengths(request);
     // pre validation to be defined by the anchor
     preChallengeRequestValidation(request);
     // Basic request validation, including null, account format, etc
@@ -208,6 +222,21 @@ public class Sep10Service implements ISep10Service {
             (request.getClientDomain() == null) ? "" : request.getClientDomain(),
             (clientSigningKey == null) ? "" : clientSigningKey,
             memo);
+  }
+
+  void validateChallengeRequestLengths(ChallengeRequest request) throws SepValidationException {
+    refuseIfLonger("account", request.getAccount(), MAX_ACCOUNT_LENGTH);
+    refuseIfLonger("memo", request.getMemo(), MAX_MEMO_LENGTH);
+    refuseIfLonger("home_domain", request.getHomeDomain(), MAX_DOMAIN_LENGTH);
+    refuseIfLonger("client_domain", request.getClientDomain(), MAX_DOMAIN_LENGTH);
+  }
+
+  private static void refuseIfLonger(String name, String value, int max)
+      throws SepValidationException {
+    if (value != null && value.length() > max) {
+      infoF("SEP-10 challenge request refused: {} is too long, length={}", name, value.length());
+      throw new SepValidationException(name + " is too long.");
+    }
   }
 
   @Override
