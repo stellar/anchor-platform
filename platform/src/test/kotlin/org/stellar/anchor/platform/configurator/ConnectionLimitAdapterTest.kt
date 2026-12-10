@@ -30,6 +30,7 @@ class ConnectionLimitAdapterTest {
         Server("sep_server.max_connections") { SepServerConfigAdapter() },
         Server("platform_server.max_connections") { PlatformServerConfigAdapter() },
         Server("payment_observer.max_connections") { ObserverConfigAdapter() },
+        Server("event_processor.max_connections") { EventProcessorConfigAdapter() },
       )
 
     /** The connector's maxConnections after Boot's own Tomcat customizer has read [props]. */
