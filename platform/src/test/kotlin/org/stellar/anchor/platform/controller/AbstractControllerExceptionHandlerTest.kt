@@ -235,6 +235,77 @@ class AbstractControllerExceptionHandlerTest {
     }
   }
 
+  // S10LOG-26: Sentry gets the original exception when every message fits, otherwise a copy with
+  // the class names, the start of each message and the original frames.
+  private fun captured(ex: Throwable): Throwable {
+    mockkStatic(Log::class)
+    mockkStatic(Sentry::class)
+    try {
+      every { Log.errorEx(any<Throwable>()) } just Runs
+      val sent = mutableListOf<Throwable>()
+      every { Sentry.captureException(any()) } answers
+        {
+          sent.add(firstArg())
+          SentryId.EMPTY_ID
+        }
+      SepControllerExceptionHandler().handleInternalError(ex as Exception)
+      return sent.single()
+    } finally {
+      unmockkStatic(Sentry::class)
+      unmockkStatic(Log::class)
+    }
+  }
+
+  @Test
+  fun `sentry gets the same exception when its messages fit`() {
+    val ex = IllegalStateException("e".repeat(1000), IllegalArgumentException("short"))
+
+    assertTrue(captured(ex) === ex)
+  }
+
+  @Test
+  fun `sentry gets a bounded copy of an exception with an oversized message`() {
+    val cause = IllegalArgumentException("y".repeat(100_000))
+    val ex = IllegalStateException("x".repeat(100_000), cause)
+
+    val sent = captured(ex)
+
+    assertEquals("java.lang.IllegalStateException: " + "x".repeat(997) + "...", sent.message)
+    assertEquals(ex.stackTrace.toList(), sent.stackTrace.toList())
+    val sentCause = sent.cause!!
+    assertEquals(
+      "java.lang.IllegalArgumentException: " + "y".repeat(997) + "...",
+      sentCause.message
+    )
+    assertEquals(cause.stackTrace.toList(), sentCause.stackTrace.toList())
+    assertEquals(null, sentCause.cause)
+  }
+
+  @Test
+  fun `sentry gets a copy for a message of 1001 characters and keeps a null message as the class`() {
+    val ex = RuntimeException(null, IllegalStateException("a".repeat(1001)))
+
+    val sent = captured(ex)
+
+    assertEquals("java.lang.RuntimeException", sent.message)
+    assertEquals(
+      "java.lang.IllegalStateException: " + "a".repeat(997) + "...",
+      sent.cause!!.message
+    )
+  }
+
+  @Test
+  fun `sentry copy of a circular chain ends`() {
+    val a = IllegalStateException("x".repeat(5000))
+    val b = IllegalArgumentException("b", a)
+    a.initCause(b)
+
+    val sent = assertTimeoutPreemptively<Throwable>(Duration.ofSeconds(5)) { captured(a) }
+
+    assertEquals("java.lang.IllegalArgumentException: b", sent.cause!!.message)
+    assertEquals(null, sent.cause!!.cause)
+  }
+
   @Test
   fun `other exception keeps its message`() {
     val response =

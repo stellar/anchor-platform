@@ -37,6 +37,11 @@ import org.stellar.anchor.platform.utils.RpcUtil;
 public abstract class AbstractControllerExceptionHandler {
   static final String INTERNAL_ERROR_MESSAGE = "An internal error occurred.";
 
+  /** The longest exception message sent to Sentry, the same cap as the ERROR log line. */
+  static final int MAX_SENTRY_MESSAGE = 1000;
+
+  private static final String ELLIPSIS = "...";
+
   @ResponseStatus(HttpStatus.BAD_REQUEST)
   @ExceptionHandler({SepValidationException.class, BadRequestException.class})
   public SepExceptionResponse handleBadRequest(AnchorException ex) {
@@ -153,13 +158,52 @@ public abstract class AbstractControllerExceptionHandler {
   @ExceptionHandler({Exception.class})
   public SepExceptionResponse handleInternalError(Exception ex) {
     errorEx(ex);
-    captureException(ex);
+    captureException(forSentry(ex));
     // A persistence failure's message carries the driver error and the SQL statement. The
     // operator keeps it in the log and in Sentry; the caller gets a fixed text.
     if (hasPersistenceCause(ex)) {
       return new SepExceptionResponse(INTERNAL_ERROR_MESSAGE);
     }
     return new SepExceptionResponse(ex.getMessage());
+  }
+
+  /**
+   * The exception to send to Sentry: the original when every message in its cause chain fits in
+   * {@link #MAX_SENTRY_MESSAGE} characters, otherwise a copy with each class name, the start of
+   * each message and the original frames, so a request value inside a message is not sent whole.
+   */
+  static Throwable forSentry(Throwable ex) {
+    Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    boolean fits = true;
+    for (Throwable cause = ex; cause != null && visited.add(cause); cause = cause.getCause()) {
+      String message = cause.getMessage();
+      if (message != null && message.length() > MAX_SENTRY_MESSAGE) {
+        fits = false;
+        break;
+      }
+    }
+    if (fits) {
+      return ex;
+    }
+    return boundedCopy(ex, Collections.newSetFromMap(new IdentityHashMap<>()));
+  }
+
+  private static RuntimeException boundedCopy(Throwable ex, Set<Throwable> visited) {
+    visited.add(ex);
+    String message = ex.getMessage();
+    String header = ex.getClass().getName();
+    if (message != null) {
+      if (message.length() > MAX_SENTRY_MESSAGE) {
+        message = message.substring(0, MAX_SENTRY_MESSAGE - ELLIPSIS.length()) + ELLIPSIS;
+      }
+      header = header + ": " + message;
+    }
+    Throwable cause = ex.getCause();
+    RuntimeException copy =
+        new RuntimeException(
+            header, cause == null || visited.contains(cause) ? null : boundedCopy(cause, visited));
+    copy.setStackTrace(ex.getStackTrace());
+    return copy;
   }
 
   private static boolean hasPersistenceCause(Throwable ex) {
