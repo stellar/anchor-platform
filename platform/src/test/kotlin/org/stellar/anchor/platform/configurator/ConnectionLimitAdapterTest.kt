@@ -28,6 +28,7 @@ class ConnectionLimitAdapterTest {
     fun servers() =
       listOf(
         Server("sep_server.max_connections") { SepServerConfigAdapter() },
+        Server("platform_server.max_connections") { PlatformServerConfigAdapter() },
       )
 
     /** The connector's maxConnections after Boot's own Tomcat customizer has read [props]. */
