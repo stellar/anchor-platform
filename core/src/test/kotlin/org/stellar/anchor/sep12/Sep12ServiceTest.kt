@@ -6,20 +6,28 @@ import io.mockk.*
 import io.mockk.impl.annotations.MockK
 import java.time.Instant
 import kotlin.test.assertNotNull
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.NullSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
+import org.stellar.anchor.LockAndMockStatic
+import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.callback.*
 import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.api.exception.*
+import org.stellar.anchor.api.exception.SepNotAuthorizedException
+import org.stellar.anchor.api.exception.SepValidationException
 import org.stellar.anchor.api.platform.GetTransactionResponse
 import org.stellar.anchor.api.sep.sep12.Sep12CustomerRequestBase
 import org.stellar.anchor.api.sep.sep12.Sep12GetCustomerRequest
@@ -38,9 +46,12 @@ import org.stellar.anchor.client.ClientService
 import org.stellar.anchor.client.CustodialClient
 import org.stellar.anchor.client.NonCustodialClient
 import org.stellar.anchor.event.EventService
+import org.stellar.anchor.sep31.InMemoryCustomerIdOwnerStore
 import org.stellar.anchor.sep31.Sep31CustomerIdOwnerStore
+import org.stellar.anchor.util.Log
 import org.stellar.anchor.util.StringHelper.json
 
+@ExtendWith(LockAndMockTest::class)
 class Sep12ServiceTest {
   companion object {
     private const val TEST_ACCOUNT = "GBFZNZTFSI6TWLVAID7VOLCIFX2PMUOS2X7U6H4TNK4PAPSHPWMMUIZG"
@@ -53,6 +64,22 @@ class Sep12ServiceTest {
     private const val CLIENT_DOMAIN = "demo-wallet.stellar.org"
     private const val TEST_HOST_URL = "http://localhost:8080"
     private const val TEST_TRANSACTION_ID = "9a0a0f9c-3b1c-4f1e-8d3a-2b6f4f0e7c11"
+    /** Every String field of the SEP-12 PUT request and its superclass, with its wire name. */
+    @JvmStatic
+    fun stringFieldNames(): List<org.junit.jupiter.params.provider.Arguments> =
+      listOf(Sep12PutCustomerRequest::class.java, Sep12CustomerRequestBase::class.java)
+        .flatMap { it.declaredFields.toList() }
+        .filter {
+          it.type == String::class.java && !java.lang.reflect.Modifier.isStatic(it.modifiers)
+        }
+        .map {
+          org.junit.jupiter.params.provider.Arguments.of(
+            it,
+            it.getAnnotation(com.google.gson.annotations.SerializedName::class.java)?.value
+              ?: it.name,
+          )
+        }
+
     private const val wantedSep12GetCustomerResponse =
       """
 {
@@ -384,6 +411,206 @@ class Sep12ServiceTest {
     assertDoesNotThrow { sep12Service.validateGetOrPutRequest(request, jwtToken) }
   }
 
+  private val custodialSecondKey = "GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"
+
+  // Runs the SEP-31 `transaction_id` lookup against the real ownership comparison (an in-memory
+  // store with the JDBC store's semantics) so the tests assert who is refused, not which argument
+  // was passed to a mock.
+  private fun useInMemoryOwnerStore(): InMemoryCustomerIdOwnerStore {
+    val store = InMemoryCustomerIdOwnerStore()
+    sep12Service =
+      Sep12Service(customerIntegration, platformApiClient, eventService, store, clientService)
+    every { clientService.getClientConfigByName("vibrant") } returns
+      CustodialClient.builder()
+        .name("vibrant")
+        .signingKeys(setOf(TEST_ACCOUNT, custodialSecondKey))
+        .build()
+    every { customerIntegration.putCustomer(any()) } returns
+      PutCustomerResponse.builder().id("updated-id").status(Sep12Status.ACCEPTED.name).build()
+    return store
+  }
+
+  // The SEP-31 transaction of the given creator whose customer is `customerId`, as the platform API
+  // returns it.
+  private fun givenSep31TransactionOf(
+    creatorMemo: String?,
+    customerId: String,
+    role: String = "sep31-receiver",
+    creatorAccount: String = TEST_ACCOUNT,
+  ) {
+    val customer = StellarId.builder().id(customerId).build()
+    val customers =
+      if (role == "sep31-receiver") Customers.builder().receiver(customer).build()
+      else Customers.builder().sender(customer).build()
+    every { platformApiClient.getTransaction(any()) } returns
+      GetTransactionResponse.builder()
+        .creator(StellarId.builder().account(creatorAccount).memo(creatorMemo).build())
+        .customers(customers)
+        .build()
+  }
+
+  private fun custodialToken(memo: String?, account: String = TEST_ACCOUNT) =
+    createJwtToken(if (memo == null) account else "$account:$memo", "vibrant")
+
+  private fun transactionGet(role: String = "sep31-receiver") =
+    Sep12GetCustomerRequest.builder().transactionId(TEST_TRANSACTION_ID).type(role).build()
+
+  private fun transactionPut(role: String = "sep31-receiver") =
+    Sep12PutCustomerRequest.builder()
+      .transactionId(TEST_TRANSACTION_ID)
+      .type(role)
+      .firstName("Mallory")
+      .build()
+
+  @Test
+  fun `test get by transaction_id refuses a receiver owned by another end user of the same custodial client`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+    givenSep31TransactionOf("111", "customer-b")
+
+    val ex: SepException = assertThrows {
+      sep12Service.getCustomer(custodialToken("111"), transactionGet())
+    }
+
+    assertInstanceOf(SepNotAuthorizedException::class.java, ex)
+    assertEquals("not authorized for customer id", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(match { it.id == "customer-b" }) }
+  }
+
+  @Test
+  fun `test get by transaction_id refuses a sender owned by another end user of the same custodial client`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+    givenSep31TransactionOf("111", "customer-b", "sep31-sender")
+
+    val ex: SepException = assertThrows {
+      sep12Service.getCustomer(custodialToken("111"), transactionGet("sep31-sender"))
+    }
+
+    assertInstanceOf(SepNotAuthorizedException::class.java, ex)
+    assertEquals("not authorized for customer id", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(match { it.id == "customer-b" }) }
+  }
+
+  @Test
+  fun `test put by transaction_id refuses a receiver owned by another end user of the same custodial client`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+    givenSep31TransactionOf("111", "customer-b")
+
+    val ex: SepException = assertThrows {
+      sep12Service.putCustomer(custodialToken("111"), transactionPut())
+    }
+
+    assertInstanceOf(SepNotAuthorizedException::class.java, ex)
+    assertEquals("not authorized for customer id", ex.message)
+    verify(exactly = 0) { customerIntegration.putCustomer(any()) }
+  }
+
+  @Test
+  fun `test get and put by transaction_id accept a customer owned by the same custodial end user under every signing key`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+
+    for (account in listOf(TEST_ACCOUNT, custodialSecondKey)) {
+      givenSep31TransactionOf("222", "customer-b", creatorAccount = account)
+      assertDoesNotThrow {
+        sep12Service.getCustomer(custodialToken("222", account), transactionGet())
+      }
+      assertDoesNotThrow {
+        sep12Service.putCustomer(custodialToken("222", account), transactionPut())
+      }
+    }
+
+    verify(atLeast = 2) { customerIntegration.getCustomer(match { it.id == "customer-b" }) }
+    verify(exactly = 2) { customerIntegration.putCustomer(any()) }
+  }
+
+  @Test
+  fun `test get by transaction_id refuses a custodial end user without a memo on a customer owned under a memo`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+    givenSep31TransactionOf(null, "customer-b")
+
+    assertThrows<SepNotAuthorizedException> {
+      sep12Service.getCustomer(custodialToken(null), transactionGet())
+    }
+  }
+
+  @Test
+  fun `test get by transaction_id accepts a custodial end user without a memo on a customer it owns`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-c", "vibrant", null, false)
+    givenSep31TransactionOf(null, "customer-c")
+
+    assertDoesNotThrow { sep12Service.getCustomer(custodialToken(null), transactionGet()) }
+  }
+
+  @Test
+  fun `test get by transaction_id refuses a custodial caller on a customer owned by another custodial client`() {
+    val store = useInMemoryOwnerStore()
+    every { clientService.getClientConfigByName("other") } returns
+      CustodialClient.builder().name("other").signingKeys(setOf(TEST_ACCOUNT)).build()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+    givenSep31TransactionOf("222", "customer-b")
+
+    assertThrows<SepNotAuthorizedException> {
+      sep12Service.getCustomer(createJwtToken("$TEST_ACCOUNT:222", "other"), transactionGet())
+    }
+  }
+
+  @Test
+  fun `test get by transaction_id keeps accepting a customer owned under a different memo for a non-custodial client`() {
+    val store = useInMemoryOwnerStore()
+    every { clientService.getClientConfigByName("wallet") } returns
+      NonCustodialClient.builder().name("wallet").domains(setOf("wallet.org")).build()
+    store.verifyOrClaim("customer-b", "wallet:$TEST_ACCOUNT", "222", false)
+    givenSep31TransactionOf("111", "customer-b")
+
+    assertDoesNotThrow {
+      sep12Service.getCustomer(createJwtToken("$TEST_ACCOUNT:111", "wallet"), transactionGet())
+    }
+  }
+
+  @Test
+  fun `test get by transaction_id keeps accepting a different memo when the client registry fails`() {
+    val store = useInMemoryOwnerStore()
+    every { clientService.getClientConfigByName("vibrant") } throws RuntimeException("db down")
+    store.verifyOrClaim("customer-b", "vibrant:$TEST_ACCOUNT", "222", false)
+    givenSep31TransactionOf("111", "customer-b")
+
+    assertDoesNotThrow { sep12Service.getCustomer(custodialToken("111"), transactionGet()) }
+  }
+
+  @Test
+  fun `test a registry failure does not let get by transaction_id reach a custodial end user's customer`() {
+    val store = useInMemoryOwnerStore()
+    every { clientService.getClientConfigByName("vibrant") } throws RuntimeException("db down")
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+    givenSep31TransactionOf("111", "customer-b")
+
+    assertThrows<SepNotAuthorizedException> {
+      sep12Service.getCustomer(custodialToken("111"), transactionGet())
+    }
+  }
+
+  @Test
+  fun `test get by transaction_id decides key and memo rule from one registry lookup`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+    givenSep31TransactionOf("111", "customer-b")
+    // The registry answers the first lookup and fails afterwards.
+    every { clientService.getClientConfigByName("vibrant") } returnsMany
+      listOf(
+        CustodialClient.builder().name("vibrant").signingKeys(setOf(TEST_ACCOUNT)).build()
+      ) andThenThrows
+      RuntimeException("db down")
+
+    assertThrows<SepNotAuthorizedException> {
+      sep12Service.getCustomer(custodialToken("111"), transactionGet())
+    }
+  }
+
   @Test
   fun `test update request memo and memo type`() {
     val mockRequestBase = mockk<Sep12CustomerRequestBase>(relaxed = true)
@@ -435,6 +662,31 @@ class Sep12ServiceTest {
     }
     assertInstanceOf(SepValidationException::class.java, ex)
     assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test an invalid memo is not written to the log`() {
+    val loggedArgs = mutableListOf<Any?>()
+    every { Log.infoF(any(), *anyVararg()) } answers
+      {
+        loggedArgs.addAll((args[1] as Array<*>).toList())
+        Unit
+      }
+    val hugeMemo = "9".repeat(1_000_000)
+    val request = mockk<Sep12CustomerRequestBase>(relaxed = true)
+    every { request.memo } returns hugeMemo
+    every { request.memoType } returns "id"
+
+    assertThrows<SepValidationException> {
+      sep12Service.updateRequestMemoAndMemoType(request, createJwtToken(TEST_ACCOUNT))
+    }
+    assertThrows<SepNotAuthorizedException> {
+      sep12Service.validateRequestAndTokenMemos(request, createJwtToken("$TEST_ACCOUNT:$TEST_MEMO"))
+    }
+
+    assertTrue(loggedArgs.contains(hugeMemo.length))
+    assertFalse(loggedArgs.any { it.toString().contains("9".repeat(100)) })
   }
 
   @ParameterizedTest
@@ -607,6 +859,33 @@ class Sep12ServiceTest {
     assertDoesNotThrow { sep12Service.putCustomer(jwtToken, request) }
 
     verify(exactly = 0) { customerIdOwnerStore.verifyOrClaim(any(), any(), any()) }
+  }
+
+  @Test
+  fun `test put customer hands the callback the uploaded photo bytes unchanged`() {
+    val photo = ByteArray(1_000_000) { (it * 7).toByte() }
+    val forwarded = slot<PutCustomerRequest>()
+    every { customerIntegration.putCustomer(capture(forwarded)) } returns
+      PutCustomerResponse.builder().id("existing-id").status(Sep12Status.ACCEPTED.name).build()
+    every { customerIntegration.getCustomer(any()) } returns
+      GetCustomerResponse.builder().id("existing-id").build()
+
+    val request =
+      Sep12PutCustomerRequest.builder()
+        .id("existing-id")
+        .type("sep31-sender")
+        .firstName("Jane")
+        .photoIdFront(photo)
+        .build()
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+
+    assertDoesNotThrow { sep12Service.putCustomer(jwtToken, request) }
+
+    assertEquals("Jane", forwarded.captured.firstName)
+    assertEquals("existing-id", forwarded.captured.id)
+    assertEquals("sep31-sender", forwarded.captured.type)
+    assertArrayEquals(photo, forwarded.captured.photoIdFront)
+    assertNull(forwarded.captured.photoIdBack)
   }
 
   @Test
@@ -1753,7 +2032,7 @@ class Sep12ServiceTest {
     // succeeds if the request account is equals the token's, and the token memo is empty while the
     // request's is not
     jwtToken = createJwtToken(TEST_ACCOUNT)
-    assertDoesNotThrow { sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, "foo_bar", null) }
+    assertDoesNotThrow { sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, "654321", null) }
 
     // PART 3 - muxed account
     // throws exception if request is missing the memo
@@ -1772,6 +2051,330 @@ class Sep12ServiceTest {
 
     // succeeds if request account is equals the token's muxed account
     assertDoesNotThrow { sep12Service.deleteCustomer(jwtToken, TEST_MUXED_ACCOUNT, null, null) }
+  }
+
+  // CLK-01
+  @ParameterizedTest
+  @ValueSource(strings = ["id"])
+  @NullSource
+  fun `test delete refuses a 1 MB memo before any callback call`(memoType: String?) {
+    val memo = "\u0001".repeat(1_000_000)
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+    val refused = {
+      val ex =
+        assertThrows<SepValidationException> {
+          sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, memo, memoType)
+        }
+      assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+    }
+    refused() // warm up class loading
+    val allocated = allocatedBytes { refused() }
+
+    assertTrue(allocated < 1_048_576, "allocated $allocated bytes")
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIntegration.deleteCustomer(any()) }
+  }
+
+  // CLK-02
+  @Test
+  fun `test delete answers 403 before it validates the memo`() {
+    val memo = "\u0001".repeat(1_000_000)
+
+    val ex =
+      assertThrows<SepNotAuthorizedException> {
+        sep12Service.deleteCustomer(
+          createJwtToken("$TEST_ACCOUNT:$TEST_MEMO"),
+          TEST_ACCOUNT,
+          memo,
+          "id",
+        )
+      }
+
+    assertTrue(ex.message!!.length < 200, "message length ${ex.message!!.length}")
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+  }
+
+  // CLK-03
+  @ValueSource(strings = ["12345", "18446744073709551615"])
+  @ParameterizedTest
+  fun `test delete looks a valid id memo up as before`(memo: String) {
+    val slot = captureDeleteLookup()
+
+    sep12Service.deleteCustomer(createJwtToken(TEST_ACCOUNT), TEST_ACCOUNT, memo, "id")
+    assertEquals(
+      GetCustomerRequest.builder().account(TEST_ACCOUNT).memo(memo).memoType("id").build(),
+      slot.captured,
+    )
+
+    sep12Service.deleteCustomer(createJwtToken(TEST_ACCOUNT), TEST_ACCOUNT, memo, null)
+    assertEquals(
+      GetCustomerRequest.builder().account(TEST_ACCOUNT).memo(memo).memoType("id").build(),
+      slot.captured,
+    )
+  }
+
+  // CLK-04
+  @Test
+  fun `test delete 403 message cuts the memo at 64 characters`() {
+    val jwtToken = createJwtToken("$TEST_ACCOUNT:$TEST_MEMO")
+
+    val long = "7".repeat(65) + "tail"
+    val ex =
+      assertThrows<SepNotAuthorizedException> {
+        sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, long, null)
+      }
+    assertEquals(
+      "Not authorized to delete account [$TEST_ACCOUNT] with memo [${"7".repeat(64)}...]",
+      ex.message,
+    )
+
+    val exact = "7".repeat(64)
+    val exactEx =
+      assertThrows<SepNotAuthorizedException> {
+        sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, exact, null)
+      }
+    assertEquals(
+      "Not authorized to delete account [$TEST_ACCOUNT] with memo [$exact]",
+      exactEx.message,
+    )
+  }
+
+  // CLK-05
+  @ValueSource(strings = ["hash", "text"])
+  @ParameterizedTest
+  fun `test delete refuses a 1 MB memo of any memo type`(memoType: String) {
+    val ex =
+      assertThrows<SepValidationException> {
+        sep12Service.deleteCustomer(
+          createJwtToken(TEST_ACCOUNT),
+          TEST_ACCOUNT,
+          "A".repeat(1_000_000),
+          memoType,
+        )
+      }
+
+    assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+  }
+
+  // CLK-05: the memo is refused on its length, before MemoHelper decodes it. A 10 MB hash memo
+  // costs tens of MB to decode, so the allocation bound tells the ceiling from makeMemo.
+  @Test
+  fun `test a 10 MB hash memo is refused without being decoded`() {
+    val memo = "A".repeat(10_000_000)
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+    // PUT is refused earlier, by Sep9ValueLimits (1,024 characters for any string field), with its
+    // own message; DELETE and GET reach the memo checks of this service.
+    val refusals =
+      listOf<Pair<String, () -> Unit>>(
+        "Invalid 'memo' for 'memo_type'" to
+          {
+            sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, memo, "hash")
+          },
+        "Invalid 'memo' for 'memo_type'" to
+          {
+            sep12Service.getCustomer(
+              jwtToken,
+              Sep12GetCustomerRequest.builder().memo(memo).memoType("hash").build(),
+            )
+          },
+        "memo exceeds 1024 characters" to
+          {
+            sep12Service.putCustomer(
+              jwtToken,
+              Sep12PutCustomerRequest.builder().memo(memo).memoType("hash").build(),
+            )
+          },
+      )
+
+    refusals.forEach { (message, refuse) ->
+      val refused = {
+        val ex = assertThrows<SepValidationException> { refuse() }
+        assertEquals(message, ex.message)
+      }
+      refused() // warm up class loading
+      val allocated = allocatedBytes { refused() }
+      assertTrue(allocated < 1_048_576, "allocated $allocated bytes")
+    }
+  }
+
+  // CLK-06
+  @Test
+  fun `test delete refuses a memo type longer than 16 characters`() {
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+
+    val ex =
+      assertThrows<SepValidationException> {
+        sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, "12345", "x".repeat(17))
+      }
+    assertEquals("Invalid 'memo_type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+
+    // 16 characters pass the ceiling and fail as an unknown memo type
+    val unknown =
+      assertThrows<SepValidationException> {
+        sep12Service.deleteCustomer(jwtToken, TEST_ACCOUNT, "12345", "x".repeat(16))
+      }
+    assertEquals("Invalid 'memo' for 'memo_type'", unknown.message)
+  }
+
+  // CLK-07
+  @Test
+  fun `test delete drops the memo type when there is no memo`() {
+    val slot = captureDeleteLookup()
+
+    sep12Service.deleteCustomer(
+      createJwtToken(TEST_ACCOUNT),
+      TEST_ACCOUNT,
+      null,
+      "x".repeat(1_000_000),
+    )
+    assertEquals(GetCustomerRequest.builder().account(TEST_ACCOUNT).build(), slot.captured)
+
+    sep12Service.deleteCustomer(createJwtToken(TEST_ACCOUNT), TEST_ACCOUNT, "", "text")
+    assertEquals(GetCustomerRequest.builder().account(TEST_ACCOUNT).build(), slot.captured)
+  }
+
+  // CLK-08
+  @Test
+  fun `test put refuses a 1 MB type before any callback call`() {
+    val request = Sep12PutCustomerRequest.builder().type("\u0001".repeat(1_000_000)).build()
+
+    // Sep9ValueLimits refuses it first (1,024 characters); either way it is a 400 and no call
+    assertThrows<SepValidationException> {
+      sep12Service.putCustomer(createJwtToken(TEST_ACCOUNT), request)
+    }
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIntegration.putCustomer(any()) }
+
+    // between 65 and 1,024 characters the ceiling of this service applies
+    val ex =
+      assertThrows<SepValidationException> {
+        sep12Service.putCustomer(
+          createJwtToken(TEST_ACCOUNT),
+          Sep12PutCustomerRequest.builder().type("t".repeat(65)).build(),
+        )
+      }
+    assertEquals("Invalid 'type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIntegration.putCustomer(any()) }
+  }
+
+  // CLK-09
+  @Test
+  fun `test get bounds type at 64 characters`() {
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+
+    val ex =
+      assertThrows<SepValidationException> {
+        sep12Service.getCustomer(
+          jwtToken,
+          Sep12GetCustomerRequest.builder().type("t".repeat(65)).build()
+        )
+      }
+    assertEquals("Invalid 'type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+
+    assertDoesNotThrow {
+      sep12Service.getCustomer(
+        jwtToken,
+        Sep12GetCustomerRequest.builder().type("t".repeat(64)).build()
+      )
+      sep12Service.getCustomer(
+        jwtToken,
+        Sep12GetCustomerRequest.builder().type("sep31-sender").build()
+      )
+    }
+  }
+
+  // CLK-05, GET and PUT
+  @Test
+  fun `test get and put bound the memo at 64 characters and accept valid memos`() {
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+
+    val long = "1".repeat(65)
+    var ex =
+      assertThrows<SepValidationException> {
+        sep12Service.getCustomer(
+          jwtToken,
+          Sep12GetCustomerRequest.builder().memo(long).memoType("text").build(),
+        )
+      }
+    assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+    ex =
+      assertThrows<SepValidationException> {
+        sep12Service.putCustomer(
+          jwtToken,
+          Sep12PutCustomerRequest.builder().memo(long).memoType("text").build(),
+        )
+      }
+    assertEquals("Invalid 'memo' for 'memo_type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+
+    val hash = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    assertEquals(44, hash.length)
+    assertDoesNotThrow {
+      sep12Service.getCustomer(
+        jwtToken,
+        Sep12GetCustomerRequest.builder().memo(hash).memoType("hash").build(),
+      )
+      sep12Service.getCustomer(
+        jwtToken,
+        Sep12GetCustomerRequest.builder().memo("18446744073709551615").memoType("id").build(),
+      )
+    }
+  }
+
+  // CLK-06, GET and PUT
+  @Test
+  fun `test get and put refuse a memo type longer than 16 characters`() {
+    val jwtToken = createJwtToken(TEST_ACCOUNT)
+    val memoType = "x".repeat(1_000_000)
+
+    var ex =
+      assertThrows<SepValidationException> {
+        sep12Service.getCustomer(
+          jwtToken,
+          Sep12GetCustomerRequest.builder().memo("12345").memoType(memoType).build(),
+        )
+      }
+    assertEquals("Invalid 'memo_type'", ex.message)
+    // PUT: values over 1,024 characters are refused earlier by Sep9ValueLimits
+    ex =
+      assertThrows<SepValidationException> {
+        sep12Service.putCustomer(
+          jwtToken,
+          Sep12PutCustomerRequest.builder().memo("12345").memoType("x".repeat(1_000)).build(),
+        )
+      }
+    assertEquals("Invalid 'memo_type'", ex.message)
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+  }
+
+  // CLK-12
+  @Test
+  fun `test get ignores the memo type when the token carries a memo`() {
+    val slot = slot<GetCustomerRequest>()
+    every { customerIntegration.getCustomer(capture(slot)) } returns null
+
+    sep12Service.getCustomer(
+      createJwtToken("$TEST_ACCOUNT:$TEST_MEMO"),
+      Sep12GetCustomerRequest.builder().memo(TEST_MEMO).memoType("x".repeat(1_000)).build(),
+    )
+
+    assertEquals("id", slot.captured.memoType)
+    assertEquals(TEST_MEMO, slot.captured.memo)
+  }
+
+  private fun allocatedBytes(block: () -> Unit): Long {
+    val mx =
+      java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(mx != null && mx.isThreadAllocatedMemorySupported)
+    mx!!.isThreadAllocatedMemoryEnabled = true
+    val id = Thread.currentThread().id
+    val before = mx.getThreadAllocatedBytes(id)
+    block()
+    return mx.getThreadAllocatedBytes(id) - before
   }
 
   private fun captureDeleteLookup(): CapturingSlot<GetCustomerRequest> {
@@ -1849,9 +2452,9 @@ class Sep12ServiceTest {
       slot.captured,
     )
 
-    sep12Service.deleteCustomer(createJwtToken(TEST_ACCOUNT), TEST_ACCOUNT, "foo_bar", null)
+    sep12Service.deleteCustomer(createJwtToken(TEST_ACCOUNT), TEST_ACCOUNT, "654321", null)
     assertEquals(
-      GetCustomerRequest.builder().account(TEST_ACCOUNT).memo("foo_bar").memoType("id").build(),
+      GetCustomerRequest.builder().account(TEST_ACCOUNT).memo("654321").memoType("id").build(),
       slot.captured,
     )
   }
@@ -2144,6 +2747,94 @@ class Sep12ServiceTest {
     verify(exactly = 1) { customerIntegration.deleteCustomer(any()) }
     val wantDeleteCustomerId = "customer-id"
     assertEquals(wantDeleteCustomerId, deleteCustomerIdSlot.captured)
+  }
+
+  // HackerOne #4268606 (ANCHOR-1635): a String value is written again as the PUT /customer body,
+  // and Gson escapes each control character as six characters.
+  private fun putWithoutCallbackSideEffectsPossible(request: Sep12PutCustomerRequest) {
+    every { customerIdOwnerStore.isClaimed(any()) } returns true
+    sep12Service.putCustomer(createJwtToken(TEST_ACCOUNT), request)
+  }
+
+  private fun assertNothingWasCalled() {
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIntegration.putCustomer(any()) }
+    verify(exactly = 0) { eventSession.publish(any()) }
+    verify(exactly = 0) { customerIdOwnerStore.isClaimed(any()) }
+    verify(exactly = 0) { customerIdOwnerStore.verifyOrClaim(any(), any(), any()) }
+  }
+
+  @Test
+  fun `test put refuses a 1 MiB first_name of control characters before any callback, store or event`() {
+    val bean = java.lang.management.ManagementFactory.getThreadMXBean()
+    val sun = bean as? com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+      sun != null && sun.isThreadAllocatedMemorySupported
+    )
+    val request = Sep12PutCustomerRequest.builder().firstName("\u0001".repeat(1_048_576)).build()
+
+    val before = sun!!.getThreadAllocatedBytes(Thread.currentThread().id)
+    val ex = assertThrows<SepValidationException> { putWithoutCallbackSideEffectsPossible(request) }
+    val after = sun.getThreadAllocatedBytes(Thread.currentThread().id)
+
+    assertEquals("first_name exceeds 1024 characters", ex.message)
+    assertTrue(after - before < 1_048_576, "allocated ${after - before} bytes")
+    assertNothingWasCalled()
+  }
+
+  @Test
+  fun `test put forwards a first_name of exactly 1024 characters unchanged`() {
+    val forwarded = slot<PutCustomerRequest>()
+    every { customerIntegration.putCustomer(capture(forwarded)) } returns
+      PutCustomerResponse.builder().id("customer-id").build()
+    val value = "a".repeat(1024)
+
+    putWithoutCallbackSideEffectsPossible(
+      Sep12PutCustomerRequest.builder().firstName(value).build()
+    )
+
+    assertEquals(value, forwarded.captured.firstName)
+  }
+
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.MethodSource("stringFieldNames")
+  fun `test put refuses a 1025-character value in every String field and accepts 1024`(
+    field: java.lang.reflect.Field,
+    name: String,
+  ) {
+    field.isAccessible = true
+    val accepted =
+      Sep12PutCustomerRequest.builder().build().also { field.set(it, "a".repeat(1024)) }
+    every { customerIntegration.putCustomer(any()) } returns
+      PutCustomerResponse.builder().id("customer-id").build()
+    // 1024 characters is within the limit. Other validation may still refuse the value (an `id`
+    // or a date of that length is not valid), but never with the limit message.
+    try {
+      putWithoutCallbackSideEffectsPossible(accepted)
+    } catch (e: SepException) {
+      assertFalse(e.message!!.contains("exceeds 1024 characters"), e.message)
+    }
+    clearMocks(customerIntegration, eventSession, customerIdOwnerStore, answers = false)
+
+    val refused = Sep12PutCustomerRequest.builder().build().also { field.set(it, "a".repeat(1025)) }
+    val ex = assertThrows<SepValidationException> { putWithoutCallbackSideEffectsPossible(refused) }
+    assertEquals("$name exceeds 1024 characters", ex.message)
+    verify(exactly = 0) { customerIntegration.putCustomer(any()) }
+  }
+
+  @Test
+  fun `test put forwards a 100 KiB photo unchanged`() {
+    val forwarded = slot<PutCustomerRequest>()
+    every { customerIntegration.putCustomer(capture(forwarded)) } returns
+      PutCustomerResponse.builder().id("customer-id").build()
+    val photo = ByteArray(100 * 1024) { (it % 251).toByte() }
+    val request = Sep12PutCustomerRequest.builder().firstName("John").build()
+    request.photoIdFront = photo
+
+    putWithoutCallbackSideEffectsPossible(request)
+
+    assertTrue(photo.contentEquals(forwarded.captured.photoIdFront))
+    assertEquals("John", forwarded.captured.firstName)
   }
 
   private fun createJwtToken(subject: String, clientName: String? = null): WebAuthJwt {

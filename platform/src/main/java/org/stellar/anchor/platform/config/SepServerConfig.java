@@ -7,4 +7,10 @@ import lombok.Data;
 @Data
 public class SepServerConfig {
   List<String> trustedProxies = new ArrayList<>();
+  long maxFormBodySize;
+  long maxRequestBodySize;
+  int maxParameterCount;
+  int maxJsonNodes;
+  int maxJsonDepth;
+  long requestBodyReadTimeoutSeconds;
 }

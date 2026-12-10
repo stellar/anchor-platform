@@ -42,7 +42,8 @@ stellar_network:
   #   `rpc`: Use the Soroban RPC API to connect to the Stellar network.
   type: horizon
 
-  # The rpc server endpoint.
+  # The rpc server endpoint. It must use `https`; plain `http` is accepted only for `localhost`,
+  # `127.0.0.1` and `[::1]`. Any other `http` URL stops the platform at startup.
   # example:
   #   rpc_url: https://soroban-testnet.stellar.org
   rpc_url:
@@ -58,8 +59,15 @@ stellar_network:
       # The HTTP header name of the Bearer token.
       name: Authorization
 
-  # The horizon server endpoint.
+  # The horizon server endpoint. It must use `https`; plain `http` is accepted only for `localhost`,
+  # `127.0.0.1` and `[::1]`. Any other `http` URL stops the platform at startup.
   horizon_url: https://horizon-testnet.stellar.org
+
+  # The largest Horizon or RPC response body, in bytes, that the platform reads. A larger answer is refused without
+  # being read into memory, and the payment observers skip the operation it belongs to (counted in the
+  # `payment_observer.event_skipped` metric) instead of running out of heap. Must be positive.
+  # Default: 16 MiB.
+  max_response_bytes: 16777216
 
 ##############################
 # Callback API Configuration
@@ -203,8 +211,28 @@ platform_server:
   # The maximum size, in bytes, of a request body the Platform server accepts. Larger requests
   # are rejected with HTTP 413 before they are read into memory.
   max_request_body_size: 1048576
+  # The maximum size, in bytes, of the body of a form-encoded (`application/x-www-form-urlencoded`) PUT, PATCH or
+  # DELETE request. A larger body is rejected with HTTP 413 before the web framework reads it, because the framework
+  # parses such a body into memory, about 30 times its size, before any authentication. The cap times 30 times the
+  # number of concurrent request threads (200 by default) must stay under the JVM heap.
+  # No Platform API route reads a form: they take JSON or path variables only.
+  max_form_body_size: 16384
+  # The maximum time, in seconds, a request body may take to arrive in full. A request whose body is still
+  # incomplete when the time is up is cut off and its connection is closed; a rejected request is answered first.
+  # The limit counts from when the server starts reading the body, not from each read, so a sender that trickles
+  # bytes cannot hold a worker thread. A connection that sends nothing at all is still closed by the web server's
+  # own read timeout (60 seconds). Run the server behind a proxy that reads the whole request body before it
+  # contacts the server (the default of ingress-nginx and of most cloud load balancers).
+  request_body_read_timeout_seconds: 30
   # The maximum number of records a single PATCH /transactions request can update.
   max_patch_records: 1000
+  # The maximum number of JSON values (objects, arrays, strings, numbers, booleans, nulls) a
+  # request body on the Platform server may hold. A body is rejected with HTTP 400 as soon as it
+  # reads past the limit. Each value costs about 110 bytes of heap while the body is bound, so the
+  # worst case is this number x 110 bytes x the number of concurrent requests.
+  max_json_nodes: 50000
+  # The maximum nesting depth of a request body on the Platform server.
+  max_json_depth: 32
 
 ######################
 # Rate Limit Configuration
@@ -230,6 +258,19 @@ sep_server:
   # The management_server_port is the port used by Spring actuator.
   # https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html
   management_server_port: 9080
+  # The maximum size, in bytes, of a request body the SEP server accepts, including multipart
+  # uploads such as SEP-12 KYC documents. Oversized requests are rejected before the body is read
+  # into memory (HTTP 413, or 400 for an oversized multipart body). Raise this to allow larger
+  # KYC document uploads.
+  max_request_body_size: 1048576
+  # The maximum number of JSON values (objects, arrays, strings, numbers, booleans, nulls) a JSON
+  # request body on the SEP server may hold. A body is rejected with HTTP 400 as soon as it reads
+  # past the limit. Each value costs about 110 bytes of heap while the body is bound, so the worst
+  # case is this number x 110 bytes x the number of concurrent requests. Form and multipart bodies
+  # are not affected.
+  max_json_nodes: 5000
+  # The maximum nesting depth of a JSON request body on the SEP server.
+  max_json_depth: 32
   # The proxies whose `X-Forwarded-For` header the SEP server believes when it records the client IP address
   # (`request_client_ip_address`) of a SEP-6, SEP-24 or SEP-31 transaction. Each item is an IPv4 or IPv6
   # address or a CIDR range, compared against the TCP peer address of the request.
@@ -240,6 +281,24 @@ sep_server:
   # Ex: trusted_proxies: [10.0.0.0/8, 2001:db8::/32]
   # Ex: trusted_proxies: 10.0.0.0/8,2001:db8::/32
   trusted_proxies:
+  # The maximum size, in bytes, of the body of a form-encoded (`application/x-www-form-urlencoded`) request. A larger
+  # body is not parsed: the web server (POST) or the web framework (PUT, PATCH, DELETE) refuses it before holding it in
+  # memory, chunked or not, and before any authentication. The parsed form costs several times its size, so this cap
+  # times the number of concurrent request threads (200 by default) must stay under the JVM heap.
+  # SEP-10 and SEP-45 forms and SEP-12 form fields are a few KiB; binary fields are sent as multipart, which this limit
+  # does not cover.
+  max_form_body_size: 16384
+  # The maximum number of request parameters the web server reads (query string, form fields and multipart text
+  # fields) and the maximum number of multipart parts (text fields and files). Parameters past the limit are not
+  # read and a multipart request with more parts is refused. A SEP-12 request has about 45 fields.
+  max_parameter_count: 100
+  # The maximum time, in seconds, a request body may take to arrive in full. A request whose body is still
+  # incomplete when the time is up is cut off and its connection is closed; a rejected request is answered first.
+  # The limit counts from when the server starts reading the body, not from each read, so a sender that trickles
+  # bytes cannot hold a worker thread. A connection that sends nothing at all is still closed by the web server's
+  # own read timeout (60 seconds). Run the server behind a proxy that reads the whole request body before it
+  # contacts the server (the default of ingress-nginx and of most cloud load balancers).
+  request_body_read_timeout_seconds: 30
 
 ######################
 # SEP-1 Configuration
@@ -546,6 +605,12 @@ events:
   # Whether to enable event delivery. If false, the events will not be sent to the event publisher.
   enabled: false
 
+  # Event delivery is at-least-once. If the consumer loses its place in the queue (for example the
+  # Kafka commit of the event being handled fails), that one event is read and delivered again.
+  # A receiver tells a repeat by the event `id` and must not act on the same `id` twice.
+  # The Kafka consumer reads at most 50 records per poll, commits after each handled event, and
+  # allows 15 minutes between two polls.
+
   # The configuration of the event queue.
   queue:
     # The type of the queue.
@@ -688,8 +753,10 @@ clients:
   #
   # Option 4: Store clients in the database, managed via the /clients REST API.
   # Specify the type as 'db'. If value is also set to an existing file path, or an inline
-  # yaml/json string, its clients are imported into the database once on startup (existing
-  # database rows are left untouched). Leave value empty to skip the import.
+  # yaml/json string, its clients are imported into the database only on the first startup,
+  # while the client table is still empty. Once any client exists in the database the import
+  # is skipped on every later startup, so changes made through the /clients API are never
+  # overwritten. Leave value empty to skip the import.
   #
   # type: db
   # value: path/to/file.yaml
@@ -732,6 +799,35 @@ data:
   #        The previously created tables may need to be moved from the default to the new schema.
   schema:
 
+  # The TLS mode of the connection to the database. It applies to `postgres` and `aurora` and is used
+  # by every connection the Platform opens: the connection pool, the start-up check and the Flyway migrations.
+  # `ssl_mode` can be one of the following (the values of the PostgreSQL JDBC driver `sslmode`):
+  #     `disable`:     No TLS.
+  #     `allow`:       Try without TLS first, then with TLS. Does not verify the certificate.
+  #     `prefer`:      (default, and the driver's own default) Try TLS first, fall back to no TLS. Encrypts the
+  #                    connection but does not verify the certificate of the database server, so whoever answers
+  #                    at `data.server` receives the database password. A warning is logged at start-up.
+  #     `require`:     TLS only. Does not verify the certificate.
+  #     `verify-ca`:   TLS only; the certificate must be signed by the CA in `ssl_root_cert`. The host name is not
+  #                    checked, so any server with a certificate from the same CA is accepted. A warning is logged.
+  #     `verify-full`: TLS only; the certificate must be signed by the CA in `ssl_root_cert` and match the host name.
+  # Set `verify-full` and `ssl_root_cert` in production.
+  # For `h2` and `sqlite`, this is ignored.
+  # A `spring.datasource.url` or `spring.flyway.url` set outside this file (for example `SPRING_DATASOURCE_URL`)
+  # is refused for `postgres` and `aurora` when it differs from the URL built from the `data.*` values;
+  # set `ssl_mode` and `ssl_root_cert` here instead, whatever the spelling Spring accepts for the property
+  # (`URL`, `data-source`, an environment variable...). The same goes for `spring.datasource.hikari.jdbc-url`,
+  # `spring.datasource.hikari.data-source-class-name`, `spring.datasource.hikari.data-source-jndi` and for
+  # `currentSchema` and every `ssl*` key under `spring.datasource.hikari.data-source-properties`: with them the pool
+  # would not use the URL built from the `data.*` values, or the driver would give that URL priority over them, so
+  # they are refused too.
+  ssl_mode: prefer
+
+  # Path to the root certificate file (PEM) used by `verify-ca` and `verify-full` to check the database server.
+  # When it is empty, the PostgreSQL JDBC driver looks for its default root certificate (`~/.postgresql/root.crt`).
+  # For `h2` and `sqlite`, this is ignored.
+  ssl_root_cert:
+
   # Initial number of connections
   # For `sqlite`, set this to 1 to avoid database file lock exception
   initial_connection_pool_size: 1
@@ -771,3 +867,13 @@ rpc:
     outgoing_payment_sent: "Outgoing payment sent"
   ## Batch size limit
   batch_size_limit: 40
+  ## The maximum number of JSON values a JSON-RPC request body may hold. Checked while the body is
+  ## read, so it also bounds the memory a body can make the server build.
+  max_json_nodes: 10000
+  ## What to do with a payment that reaches the ledger at or after its firm quote's expiry
+  ## (SEP-6/24 withdrawals and SEP-31 transactions bound to a quote).
+  ## false: record the payment and put the transaction in the `error` status with a message that
+  ##        names the quote's expiry and the payment's ledger time. The business server continues
+  ##        it with `notify_transaction_recovery`.
+  ## true:  honor the payment at the quoted amounts, as before, and log a warning.
+  honor_late_quote_payments: false

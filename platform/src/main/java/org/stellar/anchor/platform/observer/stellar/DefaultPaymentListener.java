@@ -17,7 +17,9 @@ import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.transaction.CannotCreateTransactionException;
@@ -28,6 +30,8 @@ import org.stellar.anchor.api.exception.AnchorException;
 import org.stellar.anchor.api.exception.SepException;
 import org.stellar.anchor.api.platform.PlatformTransactionData.Sep;
 import org.stellar.anchor.api.sep.SepTransactionStatus;
+import org.stellar.anchor.api.shared.StellarPayment;
+import org.stellar.anchor.api.shared.StellarTransaction;
 import org.stellar.anchor.apiclient.PlatformApiClient;
 import org.stellar.anchor.asset.AssetService;
 import org.stellar.anchor.event.EventService;
@@ -56,6 +60,8 @@ public class DefaultPaymentListener implements PaymentListener {
    * payment's own input. The probe result is discarded, so a match would be harmless.
    */
   static final String LOOKUP_PROBE_MEMO = "anchor-platform-db-probe";
+
+  static final int MAX_RECORDED_UNDERPAYMENT_PAYMENTS = 100;
 
   final PaymentObservingAccountsManager paymentObservingAccountsManager;
   final JdbcSep31TransactionStore sep31TransactionStore;
@@ -823,15 +829,19 @@ public class DefaultPaymentListener implements PaymentListener {
         && accountType(ledgerPayment.getTo()) == Muxed;
   }
 
+  private static BigDecimal storedAmount(String amount) {
+    return isEmpty(amount) ? null : decimal(amount);
+  }
+
   boolean checkAssetAmountSufficient(
       LedgerTransaction ledgerTransaction,
       LedgerPayment ledgerPayment,
       JdbcSepTransaction sepTransaction,
-      boolean enforceAssetMatch)
+      boolean incomingPayment)
       throws IOException {
     String paymentAssetName = "stellar:" + getSep11AssetName(ledgerPayment.getAsset());
-    if (!sepTransaction.getAmountInAsset().equals(paymentAssetName)) {
-      if (enforceAssetMatch) {
+    if (!paymentAssetName.equals(sepTransaction.getAmountInAsset())) {
+      if (incomingPayment) {
         errorF(
             "Rejecting incoming payment for SEP-{} transaction: asset did not match. "
                 + "sepTxn.id={}, ledgerTxn.id={}, expected={}, received={}",
@@ -850,7 +860,20 @@ public class DefaultPaymentListener implements PaymentListener {
           sepTransaction.getAmountInAsset());
     }
 
-    BigDecimal expectedAmount = decimal(sepTransaction.getAmountExpected());
+    BigDecimal expectedAmount = storedAmount(sepTransaction.getAmountExpected());
+    if (expectedAmount == null && incomingPayment) {
+      expectedAmount = storedAmount(sepTransaction.getAmountIn());
+      if (expectedAmount == null) {
+        errorF(
+            "Rejecting incoming payment for SEP-{} transaction: neither amount_expected nor "
+                + "amount_in is set. sepTxn.id={}, ledgerTxn.id={}",
+            sepTransaction.getProtocol(),
+            sepTransaction.getId(),
+            ledgerTransaction.getHash());
+        Metrics.counter(AnchorMetrics.PAYMENT_OBSERVER_AMOUNT_INSUFFICIENT.toString()).increment();
+        return false;
+      }
+    }
     BigDecimal gotAmount = decimal(AssetHelper.fromXdrAmount(ledgerPayment.getAmount()));
     if (expectedAmount != null && gotAmount.compareTo(expectedAmount) < 0) {
       errorF(
@@ -885,9 +908,24 @@ public class DefaultPaymentListener implements PaymentListener {
    */
   private void recordUnderpayment(
       LedgerTransaction ledgerTransaction, JdbcSepTransaction sepTransaction) throws IOException {
-    // A redelivered payment is already in the list: it is not saved again, but the event is sent
-    // again, because the first delivery may have failed after the save.
-    if (!isRecorded(ledgerTransaction, sepTransaction)) {
+    // A redelivery of an already-recorded payment is published again, since the first delivery may
+    // have failed after the save. A different operation of the same recorded transaction is
+    // skipped.
+    if (isRecorded(ledgerTransaction, sepTransaction)) {
+      if (!paymentsAlreadyRecorded(ledgerTransaction, sepTransaction)) {
+        return;
+      }
+    } else {
+      if (recordedPaymentCount(sepTransaction) >= MAX_RECORDED_UNDERPAYMENT_PAYMENTS) {
+        warnF(
+            "Not recording underpayment for SEP-{} transaction {}: already at the {}-payment cap. ledgerTxn.id={}",
+            sepTransaction.getProtocol(),
+            sepTransaction.getId(),
+            MAX_RECORDED_UNDERPAYMENT_PAYMENTS,
+            ledgerTransaction.getHash());
+        Metrics.counter(AnchorMetrics.PAYMENT_OBSERVER_UNDERPAYMENT_CAPPED.toString()).increment();
+        return;
+      }
       try {
         PaymentHelper.recordStellarTransaction(sacToAssetMapper, ledgerTransaction, sepTransaction);
         switch (Sep.from(sepTransaction.getProtocol())) {
@@ -934,5 +972,38 @@ public class DefaultPaymentListener implements PaymentListener {
     return sepTransaction.getStellarTransactions() != null
         && sepTransaction.getStellarTransactions().stream()
             .anyMatch(tx -> Objects.equals(tx.getId(), ledgerTransaction.getHash()));
+  }
+
+  private static boolean paymentsAlreadyRecorded(
+      LedgerTransaction ledgerTransaction, JdbcSepTransaction sepTransaction) {
+    if (sepTransaction.getStellarTransactions() == null) {
+      return false;
+    }
+    StellarTransaction entry =
+        sepTransaction.getStellarTransactions().stream()
+            .filter(tx -> Objects.equals(tx.getId(), ledgerTransaction.getHash()))
+            .findFirst()
+            .orElse(null);
+    if (entry == null || entry.getPayments() == null) {
+      return false;
+    }
+    Set<String> recordedIds =
+        entry.getPayments().stream().map(StellarPayment::getId).collect(Collectors.toSet());
+    List<String> deliveredIds =
+        ledgerTransaction.getOperations().stream()
+            .map(PaymentHelper::getLedgerPayment)
+            .filter(Objects::nonNull)
+            .map(LedgerTransaction.LedgerPayment::getId)
+            .collect(Collectors.toList());
+    return !deliveredIds.isEmpty() && recordedIds.containsAll(deliveredIds);
+  }
+
+  private static int recordedPaymentCount(JdbcSepTransaction sepTransaction) {
+    if (sepTransaction.getStellarTransactions() == null) {
+      return 0;
+    }
+    return sepTransaction.getStellarTransactions().stream()
+        .mapToInt(tx -> tx.getPayments() == null ? 0 : tx.getPayments().size())
+        .sum();
   }
 }

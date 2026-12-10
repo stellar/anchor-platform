@@ -1,5 +1,8 @@
 package org.stellar.anchor.platform.component.share;
 
+import java.time.Clock;
+import org.hibernate.cfg.MappingSettings;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.stellar.anchor.auth.NonceStore;
@@ -16,6 +19,18 @@ public class DataBeans {
   @Bean
   FlywayChecksumCompatibilityCallback flywayChecksumCompatibilityCallback() {
     return new FlywayChecksumCompatibilityCallback();
+  }
+
+  /**
+   * Hibernate reads and writes every JSON column through one JVM-wide Jackson mapper that keeps
+   * each property name it parses until the process restarts. This replaces it, in every server that
+   * builds the JPA layer (all four scan this package), with one that keeps none; see {@link
+   * NonRetainingJsonFormatMapper}.
+   */
+  @Bean
+  HibernatePropertiesCustomizer jsonFormatMapperCustomizer() {
+    return properties ->
+        properties.put(MappingSettings.JSON_FORMAT_MAPPER, new NonRetainingJsonFormatMapper());
   }
 
   @Bean
@@ -70,6 +85,6 @@ public class DataBeans {
   // job being reachable in every supported topology rather than only some.
   @Bean
   public NonceCleanupJob nonceCleanupJob(NonceStore nonceStore) {
-    return new NonceCleanupJob(nonceStore);
+    return new NonceCleanupJob(nonceStore, Clock.systemUTC());
   }
 }

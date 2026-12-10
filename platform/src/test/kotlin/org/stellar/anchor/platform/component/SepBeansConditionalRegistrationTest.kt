@@ -1,5 +1,6 @@
 package org.stellar.anchor.platform.component
 
+import com.google.gson.Gson
 import io.mockk.every
 import io.mockk.mockk
 import java.time.Clock
@@ -29,6 +30,7 @@ import org.stellar.anchor.platform.component.sep.SepBeans
 import org.stellar.anchor.platform.config.CallbackApiConfig
 import org.stellar.anchor.platform.config.PropertySep24Config
 import org.stellar.anchor.platform.config.PropertySep31Config
+import org.stellar.anchor.platform.config.SepServerConfig
 import org.stellar.anchor.sep10.Sep10Service
 import org.stellar.anchor.sep24.Sep24TransactionStore
 import org.stellar.anchor.sep31.Sep31CustomerIdOwnerStore
@@ -36,6 +38,7 @@ import org.stellar.anchor.sep31.Sep31TransactionStore
 import org.stellar.anchor.sep38.Sep38QuoteStore
 import org.stellar.anchor.sep6.Sep6TransactionStore
 import org.stellar.anchor.util.ExchangeAmountsCalculator
+import org.stellar.anchor.util.GsonUtils
 import org.stellar.anchor.util.SepRequestValidator
 
 class SepBeansConditionalRegistrationTest {
@@ -122,6 +125,20 @@ class SepBeansConditionalRegistrationTest {
         Supplier { mockk<Sep31CustomerIdOwnerStore>(relaxed = true) },
       )
       .withBean(Clock::class.java, Supplier { Clock.systemUTC() })
+      .withBean(
+        SepServerConfig::class.java,
+        Supplier {
+          SepServerConfig().apply {
+            maxRequestBodySize = 1048576
+            maxJsonNodes = 5000
+            maxJsonDepth = 32
+            maxFormBodySize = 16384
+            maxParameterCount = 100
+            requestBodyReadTimeoutSeconds = 30
+          }
+        },
+      )
+      .withBean(Gson::class.java, Supplier { GsonUtils.getInstance() })
       .withPropertyValues(
         "sep10.enabled=false",
         "sep10.home_domains=example.com",
@@ -194,6 +211,27 @@ class SepBeansConditionalRegistrationTest {
         }
         assert(context.getBeanNamesForType(Sep10Service::class.java).size == 1) {
           "expected exactly one Sep10Service bean when only sep10 is enabled"
+        }
+      }
+  }
+
+  @Test
+  fun `context registers the connector form limits customizer`() {
+    baseRunner()
+      .withPropertyValues(
+        "sep6.enabled=false",
+        "sep24.enabled=false",
+        "sep31.enabled=false",
+        "sep10.enabled=false",
+      )
+      .run { context ->
+        assert(context.startupFailure == null) {
+          "context failed to start: ${context.startupFailure}"
+        }
+        assert(
+          context.getBeanNamesForType(SepBeans.SepTomcatFormLimitsCustomizer::class.java).size == 1
+        ) {
+          "expected exactly one SepTomcatFormLimitsCustomizer bean: without it the form limits never reach the connector"
         }
       }
   }

@@ -1,6 +1,6 @@
 [![License](https://badgen.net/badge/license/Apache%202/blue?icon=github&label=License)](https://github.com/stellar/anchor-platform/blob/develop/LICENSE)
 [![GitHub Version](https://badgen.net/github/release/stellar/anchor-platform?icon=github&label=Latest%20release)](https://github.com/stellar/anchor-platform/releases)
-[![Docker](https://badgen.net/badge/Latest%20Release/v5.0.1/blue?icon=docker)](https://hub.docker.com/r/stellar/anchor-platform/tags?page=1&name=5.0.1)
+[![Docker](https://badgen.net/badge/Latest%20Release/v5.0.2/blue?icon=docker)](https://hub.docker.com/r/stellar/anchor-platform/tags?page=1&name=5.0.2)
 ![Develop Branch](https://github.com/stellar/anchor-platform/actions/workflows/on_push_to_develop.yml/badge.svg?branch=develop)
 
 <div style="text-align: center">
@@ -94,6 +94,21 @@ started, create and fund a new account, then add a new asset with the following 
 | Issuer Public Key  | `GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP` |
 
 Now you can deposit and withdraw USDC using the Stellar Demo Wallet.
+
+## JVM options for the official image
+
+The image starts the platform with `scripts/docker-start.sh`, which runs `java $JVM_FLAGS -jar ...`, so extra JVM
+options go in the `JVM_FLAGS` environment variable.
+
+JDK 17 from 17.0.6 up to, but not including, 17.0.21.1 has CVE-2026-114938, a memory-safety flaw in the accelerated
+`java.util.Base64` decoder. Images are built on a fixed JDK. If you run an older image tag, or your own JDK below
+17.0.21.1, upgrade, and until then disable the accelerated decoder:
+
+```shell
+JVM_FLAGS=-XX:-UseBASE64Intrinsics
+```
+
+The option needs no other flag and takes effect on restart.
 
 ## References
 

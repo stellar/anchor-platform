@@ -3,6 +3,8 @@
 package org.stellar.anchor.sep31
 
 import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import io.mockk.*
 import io.mockk.impl.annotations.MockK
 import java.time.Clock
@@ -16,6 +18,8 @@ import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.slf4j.Logger
 import org.stellar.anchor.LockAndMockStatic
@@ -44,6 +48,7 @@ import org.stellar.anchor.asset.DefaultAssetService
 import org.stellar.anchor.auth.JwtService
 import org.stellar.anchor.client.ClientService
 import org.stellar.anchor.client.CustodialClient
+import org.stellar.anchor.client.NonCustodialClient
 import org.stellar.anchor.config.*
 import org.stellar.anchor.config.Sep31Config.PaymentType.STRICT_RECEIVE
 import org.stellar.anchor.config.Sep31Config.PaymentType.STRICT_SEND
@@ -450,6 +455,7 @@ class Sep31ServiceTest {
   fun `test updateFee does not log client IP or bank fields`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     Context.reset()
@@ -474,12 +480,187 @@ class Sep31ServiceTest {
     assertFalse(allLogged.contains("SWIFT"))
     // Non-PII diagnostics remain visible (AC2: asset code, destination asset, amount, quote id).
     assertTrue(allLogged.contains(request.assetCode))
-    assertTrue(allLogged.contains(request.senderId))
-    assertTrue(allLogged.contains(request.receiverId))
+    // ANCHOR-1624 (LOGV-05): the customer ids are not part of the logged view.
+    assertFalse(allLogged.contains(request.senderId))
+    assertFalse(allLogged.contains(request.receiverId))
     assertTrue(allLogged.contains(request.amount))
     assertTrue(allLogged.contains(request.destinationAsset))
     assertTrue(allLogged.contains(request.quoteId))
     assertTrue(allLogged.contains("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"))
+  }
+
+  private fun controlChars(length: Int): String = String(CharArray(length) { '\u0001' })
+
+  /** Runs updateFee with the request in the context and returns every line written at INFO. */
+  private fun updateFeeLines(): List<String> {
+    every { Log.getLogger() } returns logger
+    val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
+    every { logger.info(capture(loggedLines)) } answers {}
+    Context.reset()
+    Context.get().request = request
+    Context.get().webAuthJwt = TestHelper.createWebAuthJwt()
+    Context.get().asset = asset
+    every { sep31Config.paymentType } returns STRICT_SEND
+    every { rateIntegration.getRate(any()) } returns
+      GetRateResponse(GetRateResponse.Rate.builder().fee(fee).build())
+
+    sep31Service.updateFee()
+
+    assertTrue(loggedLines.isNotEmpty())
+    return loggedLines
+  }
+
+  // ANCHOR-1624 (HackerOne #4265236): LOGV-01, LOGV-05 at the call site.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee logs a view of the request and never the customer ids`() {
+    request.senderId = "SENDER-SENTINEL-7f3a"
+    request.receiverId = "RECEIVER-SENTINEL-91c2"
+    request.destinationAsset = stellarJPYC
+
+    val lines = updateFeeLines()
+
+    assertEquals(2, lines.size)
+    assertTrue(
+      lines[0].startsWith(
+        """Requesting fee for request:{"values":{"amount":"500","asset_code":"USDC","destination_asset":"$stellarJPYC"}}"""
+      ),
+      lines[0],
+    )
+    for (line in lines) {
+      assertFalse(line.contains("SENDER-SENTINEL-7f3a"))
+      assertFalse(line.contains("RECEIVER-SENTINEL-91c2"))
+      assertFalse(line.contains("sender_id"))
+      assertFalse(line.contains("receiver_id"))
+    }
+  }
+
+  // LOGV-06: the line written after the rate call carries the view and the fee, not the request.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee logs the view and the fee after the rate call`() {
+    request.senderId = "SENDER-SENTINEL-7f3a"
+    request.destinationAsset = stellarJPYC
+
+    val lines = updateFeeLines()
+
+    assertEquals(2, lines.size)
+    assertTrue(lines[1].startsWith("Fee for request:{"), lines[1])
+    assertTrue(
+      lines[1].contains(
+        """"request":{"values":{"amount":"500","asset_code":"USDC","destination_asset":"$stellarJPYC"}}"""
+      ),
+      lines[1],
+    )
+    assertTrue(lines[1].contains(""""fee":{"total":"2","asset":"${fee.asset}""""), lines[1])
+    assertFalse(lines[1].contains("SENDER-SENTINEL-7f3a"))
+  }
+
+  // LOGV-03 at the call site: the unbounded string is cut in what the helper writes.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee cuts a destination_asset of 1047000 characters in both lines`() {
+    val reporterValue = controlChars(1_047_000)
+    assertEquals(1_047_000, reporterValue.length)
+    request.destinationAsset = reporterValue
+
+    val lines = updateFeeLines()
+
+    assertEquals(2, lines.size)
+    val cut = "\\u0001".repeat(200) + "...(length 1047000)"
+    for (line in lines) {
+      assertTrue(line.contains(""""destination_asset":"$cut""""), "line of ${line.length} chars")
+      assertTrue(line.length < 12_000, "line of ${line.length} chars")
+    }
+  }
+
+  /**
+   * Allocation of one updateFee call after `fill` set the request, in bytes on the calling thread.
+   */
+  private fun updateFeeAllocation(fill: () -> Unit): Long {
+    val mx =
+      java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+      mx.isThreadAllocatedMemorySupported && mx.isThreadAllocatedMemoryEnabled
+    )
+    fill()
+    repeat(5) { updateFeeLines() }
+    val tid = Thread.currentThread().id
+    val before = mx.getThreadAllocatedBytes(tid)
+    updateFeeLines()
+    return mx.getThreadAllocatedBytes(tid) - before
+  }
+
+  // LOGV-02: the cost of the fee-request log line no longer depends on the size of sender_id. The
+  // measure is the allocation of updateFee with 1,047,000-character ids minus the allocation with
+  // short ids, so the fixed cost of the mocks cancels out. On 178343d3d the line serialized the
+  // request object: 37,722,528 B for sender_id alone.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee allocation does not grow with sender_id and receiver_id`() {
+    val reporterValue = controlChars(1_047_000)
+    assertEquals(1_047_000, reporterValue.length)
+    request.destinationAsset = stellarJPYC
+
+    val shortBytes = updateFeeAllocation {
+      request.senderId = "a".repeat(56)
+      request.receiverId = "b".repeat(56)
+    }
+    val reporterBytes = updateFeeAllocation {
+      request.senderId = reporterValue
+      request.receiverId = reporterValue
+    }
+
+    assertTrue(
+      reporterBytes - shortBytes < 64 * 1024,
+      "short ids $shortBytes B, reporter ids $reporterBytes B",
+    )
+  }
+
+  // LOGV-02, LOGV-03: every other free string of the request is bounded by the view. Two lines of
+  // five 200-character escaped values allocate about 75 KB; on 178343d3d the same request
+  // allocated about 190 MB per call (37.7 MB per string).
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee allocation does not grow with the other request strings`() {
+    val reporterValue = controlChars(1_047_000)
+    assertEquals(1_047_000, reporterValue.length)
+
+    fun fill(value: String) {
+      request.destinationAsset = value
+      request.assetIssuer = value
+      request.fundingMethod = value
+      request.lang = value
+      request.refundMemoType = value
+    }
+    val shortBytes = updateFeeAllocation { fill("a".repeat(56)) }
+    val reporterBytes = updateFeeAllocation { fill(reporterValue) }
+
+    assertTrue(
+      reporterBytes - shortBytes < 256 * 1024,
+      "short values $shortBytes B, reporter values $reporterBytes B",
+    )
+  }
+
+  // LOGV-14: the rate request is the one the request asked for, whatever the log line holds.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test updateFee sends the rate integration the full request values`() {
+    val longDestination = "x".repeat(5_000)
+    request.destinationAsset = longDestination
+    request.amount = "100"
+    val rateRequestSlot = slot<GetRateRequest>()
+    updateFeeLines()
+    every { rateIntegration.getRate(capture(rateRequestSlot)) } returns
+      GetRateResponse(GetRateResponse.Rate.builder().fee(fee).build())
+
+    sep31Service.updateFee()
+
+    assertEquals(asset.id, rateRequestSlot.captured.sellAsset)
+    assertEquals("100", rateRequestSlot.captured.sellAmount)
+    assertEquals(longDestination, rateRequestSlot.captured.buyAsset)
+    assertEquals(TestHelper.createWebAuthJwt().clientName, rateRequestSlot.captured.clientId)
   }
 
   @Test
@@ -718,6 +899,46 @@ class Sep31ServiceTest {
   }
 
   @Test
+  fun `test PATCH transaction refuses a fields value of 1025 characters and leaves the row as it was`() {
+    val token = TestHelper.createWebAuthJwt()
+    txn.status = "pending_transaction_info_update"
+    val fieldsBefore = HashMap(txn.fields)
+    every { txnStore.findByTransactionId("a2392add-87c9-42f0-a5c1-5f1728030b68") } returns txn
+
+    val request =
+      Sep31PatchTransactionRequest.builder()
+        .id(patchRequest.id)
+        .fields(Sep31TxnFields(hashMapOf("type" to "S".repeat(1025))))
+        .build()
+    val ex = assertThrows<BadRequestException> { sep31Service.patchTransaction(token, request) }
+
+    assertEquals("fields.transaction value for [type] exceeds 1024 characters", ex.message)
+    assertEquals(fieldsBefore, txn.fields)
+    assertEquals("pending_transaction_info_update", txn.status)
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { eventSession.publish(any()) }
+  }
+
+  @Test
+  fun `test PATCH transaction stores a fields value of exactly 1024 characters`() {
+    val token = TestHelper.createWebAuthJwt()
+    txn.status = "pending_transaction_info_update"
+    every { txnStore.findByTransactionId("a2392add-87c9-42f0-a5c1-5f1728030b68") } returns txn
+    every { txnStore.save(any()) } answers { firstArg() }
+
+    val value = "S".repeat(1024)
+    val request =
+      Sep31PatchTransactionRequest.builder()
+        .id(patchRequest.id)
+        .fields(Sep31TxnFields(hashMapOf("type" to value)))
+        .build()
+    sep31Service.patchTransaction(token, request)
+
+    assertEquals(value, txn.fields["type"])
+    assertEquals("pending_receiver", txn.status)
+  }
+
+  @Test
   fun `test PATCH transaction failure`() {
     val token = TestHelper.createWebAuthJwt()
 
@@ -768,6 +989,120 @@ class Sep31ServiceTest {
     val ex6 =
       assertThrows<BadRequestException> { sep31Service.patchTransaction(token, patchRequest) }
     assertEquals("transaction (id=${txn.id}) does not need update", ex6.message)
+  }
+
+  // ANCHOR-1612 (HackerOne #4261200): an over-long asset_code or asset_issuer was copied into a log
+  // line and the error message of the unknown-asset path.
+  private fun sep31ServiceWithSpiedAssets(): Pair<Sep31Service, AssetService> {
+    val spiedAssets = spyk(assetService)
+    val service =
+      Sep31Service(
+        languageConfig,
+        sep31Config,
+        txnStore,
+        quoteStore,
+        spiedAssets,
+        rateIntegration,
+        eventService,
+        Clock.systemUTC(),
+        exchangeAmountsCalculator,
+        customerIdOwnerStore,
+        customerIntegration,
+        clientService,
+      )
+    return Pair(service, spiedAssets)
+  }
+
+  private fun overLongAssetPostRequest(input: String): Sep31PostTransactionRequest {
+    val reporterValue = "stellar:" + "a:".repeat(470_000)
+    assertEquals(940_008, reporterValue.length)
+    val postTxRequest = Sep31PostTransactionRequest()
+    postTxRequest.assetCode = "USDC"
+    when (input) {
+      "code-201" -> postTxRequest.assetCode = "a".repeat(201)
+      "code-reporter" -> postTxRequest.assetCode = reporterValue
+      "issuer-201" -> postTxRequest.assetIssuer = "a".repeat(201)
+      else -> throw IllegalArgumentException(input)
+    }
+    return postTxRequest
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["code-201", "code-reporter", "issuer-201"])
+  fun `test POST transaction refuses an over-long asset before the lookup`(input: String) {
+    val (service, spiedAssets) = sep31ServiceWithSpiedAssets()
+
+    val ex =
+      assertThrows<BadRequestException> {
+        service.postTransaction(TestHelper.createWebAuthJwt(), overLongAssetPostRequest(input))
+      }
+
+    assertEquals("asset is not supported.", ex.message)
+    verify(exactly = 0) { spiedAssets.getAsset(any(), any()) }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["code-201", "code-reporter", "issuer-201"])
+  @LockAndMockStatic([Log::class])
+  fun `test POST transaction copies no part of an over-long asset into a log line`(input: String) {
+    val logged = mutableListOf<Any?>()
+    fun record(args: List<Any?>) {
+      logged.addAll(args.flatMap { if (it is Array<*>) it.toList() else listOf(it) })
+    }
+    every { Log.info(any<String>()) } answers
+      {
+        record(args)
+        Unit
+      }
+    every { Log.infoF(any(), *anyVararg()) } answers
+      {
+        record(args)
+        Unit
+      }
+    every { Log.debugF(any(), *anyVararg()) } answers
+      {
+        record(args)
+        Unit
+      }
+
+    val postTxRequest = overLongAssetPostRequest(input)
+    val overLong =
+      if (input.startsWith("code")) postTxRequest.assetCode else postTxRequest.assetIssuer
+    val ex =
+      assertThrows<BadRequestException> {
+        sep31Service.postTransaction(TestHelper.createWebAuthJwt(), postTxRequest)
+      }
+
+    assertTrue(logged.isNotEmpty())
+    assertTrue(logged.none { it is String && it.length > 200 }, "a logged value is over 200 chars")
+    assertTrue(
+      logged.none { it is String && it.contains(overLong.take(20)) },
+      "a logged value carries a part of the asset",
+    )
+    assertTrue(ex.message!!.length < 200)
+    assertFalse(ex.message!!.contains(overLong.take(20)))
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["code-200", "issuer-200"])
+  fun `test POST transaction looks up an asset parameter of exactly 200 characters`(input: String) {
+    val (service, spiedAssets) = sep31ServiceWithSpiedAssets()
+    val bound = "a".repeat(200)
+    assertEquals(200, bound.length)
+    val postTxRequest = Sep31PostTransactionRequest()
+    postTxRequest.assetCode = if (input == "code-200") bound else "USDC"
+    if (input == "issuer-200") postTxRequest.assetIssuer = bound
+    val expectedMessage =
+      if (input == "code-200") "asset $bound:null is not supported."
+      else "asset USDC:$bound is not supported."
+
+    val ex =
+      assertThrows<BadRequestException> {
+        service.postTransaction(TestHelper.createWebAuthJwt(), postTxRequest)
+      }
+
+    assertEquals(expectedMessage, ex.message)
+    verify(exactly = 1) { spiedAssets.getAsset(any(), any()) }
   }
 
   @Test
@@ -1081,7 +1416,14 @@ class Sep31ServiceTest {
             "enabled": true,
             "receive": {"min_amount": 1, "max_amount": 1000000, "methods": ["SEPA", "SWIFT"]},
             "quotes_supported": false,
-            "quotes_required": false
+            "quotes_required": false,
+            "fields": {
+              "transaction": {
+                "receiver_account_number": {"description": "bank account number", "optional": true},
+                "receiver_routing_number": {"description": "routing number", "optional": true},
+                "type": {"description": "type of deposit to make", "optional": true}
+              }
+            }
           }
         }
       ]
@@ -1089,14 +1431,40 @@ class Sep31ServiceTest {
     """
       .trimIndent()
 
-  private fun useNoSep12AssetService() {
+  /**
+   * `noSep12AssetJson` with `fields.transaction` replaced by exactly [keys], all optional: for
+   * tests of the size limits, whose requests carry many keys that the POST key check must let
+   * through.
+   */
+  private fun noSep12AssetJsonAdvertising(keys: Collection<String>): String {
+    val root = JsonParser.parseString(noSep12AssetJson).asJsonObject
+    val transaction = JsonObject()
+    for (key in keys) {
+      transaction.add(
+        key,
+        JsonObject().apply {
+          addProperty("description", "d")
+          addProperty("optional", true)
+        }
+      )
+    }
+    root
+      .getAsJsonArray("items")[0]
+      .asJsonObject
+      .getAsJsonObject("sep31")
+      .getAsJsonObject("fields")
+      .add("transaction", transaction)
+    return root.toString()
+  }
+
+  private fun useNoSep12AssetService(assetJson: String = noSep12AssetJson) {
     sep31Service =
       Sep31Service(
         languageConfig,
         sep31Config,
         txnStore,
         quoteStore,
-        DefaultAssetService.fromJsonContent(noSep12AssetJson),
+        DefaultAssetService.fromJsonContent(assetJson),
         rateIntegration,
         eventService,
         Clock.systemUTC(),
@@ -1279,7 +1647,7 @@ class Sep31ServiceTest {
     }
 
     verify(exactly = 2) {
-      customerIdOwnerStore.verifyOrClaim("shared-receiver-id", "vibrant", null, true)
+      customerIdOwnerStore.verifyOrClaim("shared-receiver-id", "vibrant", null, false)
     }
     verify(exactly = 0) {
       customerIdOwnerStore.verifyOrClaim(any(), match { it.startsWith("vibrant:") }, any(), any())
@@ -1366,6 +1734,223 @@ class Sep31ServiceTest {
       customerIdOwnerStore.verifyOrClaim("sub-user-b-id", subUserB.ownerKey, "99", true)
     }
     assertNotEquals(subUserA.ownerKey, subUserB.ownerKey)
+  }
+
+  private val custodialSecondKey = "GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"
+
+  // Runs postTransaction against the real ownership comparison (an in-memory store with the JDBC
+  // store's semantics) so the tests assert who is refused instead of which argument was passed.
+  private fun useInMemoryOwnerStore(): InMemoryCustomerIdOwnerStore {
+    val store = InMemoryCustomerIdOwnerStore()
+    sep31Service =
+      Sep31Service(
+        languageConfig,
+        sep31Config,
+        txnStore,
+        quoteStore,
+        DefaultAssetService.fromJsonContent(noSep12AssetJson),
+        rateIntegration,
+        eventService,
+        Clock.systemUTC(),
+        exchangeAmountsCalculator,
+        store,
+        customerIntegration,
+        clientService,
+      )
+    every { rateIntegration.getRate(any()) } returns
+      GetRateResponse(
+        GetRateResponse.Rate.builder()
+          .fee(
+            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+          )
+          .build()
+      )
+    every { txnStore.save(any()) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+    every { clientService.getClientConfigByName("vibrant") } returns
+      CustodialClient.builder()
+        .name("vibrant")
+        .signingKeys(setOf(TestHelper.TEST_ACCOUNT, custodialSecondKey))
+        .build()
+    return store
+  }
+
+  private fun clientToken(
+    clientName: String,
+    memo: String?,
+    account: String = TestHelper.TEST_ACCOUNT,
+  ) =
+    TestHelper.createWebAuthJwt(account = account, accountMemo = memo).also {
+      it.clientName = clientName
+    }
+
+  @Test
+  fun `test postTransaction refuses a receiver_id owned by another end user of the same custodial client`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+
+    val ex: AnchorException = assertThrows {
+      sep31Service.postTransaction(
+        clientToken("vibrant", "111"),
+        ownershipTestRequest(receiverId = "customer-b"),
+      )
+    }
+
+    assertInstanceOf(SepNotAuthorizedException::class.java, ex)
+    assertEquals("sender_id/receiver_id does not belong to the authenticated client", ex.message)
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test postTransaction refuses a sender_id owned by another end user of the same custodial client`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+
+    val ex: AnchorException = assertThrows {
+      sep31Service.postTransaction(
+        clientToken("vibrant", "111"),
+        ownershipTestRequest(senderId = "customer-b"),
+      )
+    }
+
+    assertInstanceOf(SepNotAuthorizedException::class.java, ex)
+    assertEquals("sender_id/receiver_id does not belong to the authenticated client", ex.message)
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test postTransaction accepts a customer id owned by the same custodial end user under every signing key`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+
+    for (account in listOf(TestHelper.TEST_ACCOUNT, custodialSecondKey)) {
+      assertDoesNotThrow {
+        sep31Service.postTransaction(
+          clientToken("vibrant", "222", account),
+          ownershipTestRequest(receiverId = "customer-b"),
+        )
+      }
+    }
+  }
+
+  @Test
+  fun `test postTransaction refuses a custodial end user without a memo on a customer id owned under a memo`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+
+    assertThrows<SepNotAuthorizedException> {
+      sep31Service.postTransaction(
+        clientToken("vibrant", null),
+        ownershipTestRequest(receiverId = "customer-b"),
+      )
+    }
+  }
+
+  @Test
+  fun `test postTransaction accepts a custodial end user without a memo on a customer id it owns`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-c", "vibrant", null, false)
+
+    assertDoesNotThrow {
+      sep31Service.postTransaction(
+        clientToken("vibrant", null),
+        ownershipTestRequest(receiverId = "customer-c"),
+      )
+    }
+  }
+
+  @Test
+  fun `test postTransaction accepts a custodial muxed end user on a customer id owned under its muxed id`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-m", "vibrant", "42", false)
+    val muxedToken =
+      TestHelper.createMuxedWebAuthJwt(muxedId = 42L).also { it.clientName = "vibrant" }
+
+    assertDoesNotThrow {
+      sep31Service.postTransaction(muxedToken, ownershipTestRequest(receiverId = "customer-m"))
+    }
+  }
+
+  @Test
+  fun `test postTransaction refuses a custodial caller on a customer id owned by another custodial client`() {
+    val store = useInMemoryOwnerStore()
+    every { clientService.getClientConfigByName("other") } returns
+      CustodialClient.builder().name("other").signingKeys(setOf(TestHelper.TEST_ACCOUNT)).build()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+
+    assertThrows<SepNotAuthorizedException> {
+      sep31Service.postTransaction(
+        clientToken("other", "222"),
+        ownershipTestRequest(receiverId = "customer-b"),
+      )
+    }
+  }
+
+  @Test
+  fun `test postTransaction keeps accepting a customer id owned under a different memo for a non-custodial client`() {
+    val store = useInMemoryOwnerStore()
+    every { clientService.getClientConfigByName("wallet") } returns
+      NonCustodialClient.builder().name("wallet").domains(setOf("wallet.org")).build()
+    store.verifyOrClaim("customer-b", "wallet:${TestHelper.TEST_ACCOUNT}", "222", false)
+
+    assertDoesNotThrow {
+      sep31Service.postTransaction(
+        clientToken("wallet", "111"),
+        ownershipTestRequest(receiverId = "customer-b"),
+      )
+    }
+  }
+
+  @Test
+  fun `test postTransaction keeps accepting a customer id owned under a different memo when the client registry fails`() {
+    val store = useInMemoryOwnerStore()
+    every { clientService.getClientConfigByName("vibrant") } throws RuntimeException("db down")
+    store.verifyOrClaim("customer-b", "vibrant:${TestHelper.TEST_ACCOUNT}", "222", false)
+
+    assertDoesNotThrow {
+      sep31Service.postTransaction(
+        clientToken("vibrant", "111"),
+        ownershipTestRequest(receiverId = "customer-b"),
+      )
+    }
+  }
+
+  @Test
+  fun `test postTransaction does not let a registry failure reach a custodial end user's customer id`() {
+    val store = useInMemoryOwnerStore()
+    every { clientService.getClientConfigByName("vibrant") } throws RuntimeException("db down")
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+
+    assertThrows<SepNotAuthorizedException> {
+      sep31Service.postTransaction(
+        clientToken("vibrant", "111"),
+        ownershipTestRequest(receiverId = "customer-b"),
+      )
+    }
+  }
+
+  @Test
+  fun `test postTransaction decides key and memo rule from one registry lookup`() {
+    val store = useInMemoryOwnerStore()
+    store.verifyOrClaim("customer-b", "vibrant", "222", false)
+    // The registry answers the first lookup and fails afterwards.
+    every { clientService.getClientConfigByName("vibrant") } returnsMany
+      listOf(
+        CustodialClient.builder()
+          .name("vibrant")
+          .signingKeys(setOf(TestHelper.TEST_ACCOUNT))
+          .build()
+      ) andThenThrows
+      RuntimeException("db down")
+
+    assertThrows<SepNotAuthorizedException> {
+      sep31Service.postTransaction(
+        clientToken("vibrant", "111"),
+        ownershipTestRequest(receiverId = "customer-b"),
+      )
+    }
   }
 
   @Test
@@ -1476,6 +2061,148 @@ class Sep31ServiceTest {
     assertDoesNotThrow { sep31Service.postTransaction(jwtToken, postTxRequest) }
 
     assertEquals(listOf(FeeDescription("Sell fee", null, "2")), txnSlot.captured.feeDetails.details)
+  }
+
+  // HackerOne #4267842: fields.transaction is stored in a JSON column parsed on every load of the
+  // row, so a 1 MiB value of 0x01 (6 MB once escaped) cost 43.8 MiB per GET of that row.
+  @Test
+  fun `test postTransaction refuses a 1 MiB fields value before any callback or store write`() {
+    useNoSep12AssetService()
+    val postTxRequest =
+      ownershipTestRequest().apply {
+        fields = Sep31TxnFields(hashMapOf("receiver_account_number" to "\u0001".repeat(1_048_576)))
+      }
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    val refuse = {
+      assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
+    }
+    refuse() // loads the classes on the path, so the measured call counts only the request
+
+    var ex: BadRequestException? = null
+    val allocated = allocatedBytes { ex = refuse() }
+
+    assertEquals(
+      "fields.transaction value for [receiver_account_number] exceeds 1024 characters",
+      ex!!.message,
+    )
+    assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes")
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { rateIntegration.getRate(any()) }
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+  }
+
+  @Test
+  fun `test postTransaction stores a fields value of exactly 1024 characters unchanged`() {
+    useNoSep12AssetService()
+    val value = "1".repeat(1024)
+    val postTxRequest =
+      ownershipTestRequest().apply {
+        fields = Sep31TxnFields(hashMapOf("receiver_account_number" to value))
+      }
+    val txnSlot = slot<Sep31Transaction>()
+    every { txnStore.save(capture(txnSlot)) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    assertDoesNotThrow { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    assertEquals(value, txnSlot.captured.fields["receiver_account_number"])
+  }
+
+  @Test
+  fun `test postTransaction refuses a fields value of 1025 characters`() {
+    useNoSep12AssetService()
+    val postTxRequest =
+      ownershipTestRequest().apply {
+        fields = Sep31TxnFields(hashMapOf("receiver_account_number" to "1".repeat(1025)))
+      }
+
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    val ex =
+      assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    assertEquals(
+      "fields.transaction value for [receiver_account_number] exceeds 1024 characters",
+      ex.message,
+    )
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test postTransaction accepts fields whose keys and values add up to exactly 8192 characters`() {
+    val fields = fieldsOfTotalLength(8192)
+    useNoSep12AssetService(noSep12AssetJsonAdvertising(fields.keys))
+    val postTxRequest = ownershipTestRequest().apply { this.fields = Sep31TxnFields(fields) }
+    val txnSlot = slot<Sep31Transaction>()
+    every { txnStore.save(capture(txnSlot)) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    assertDoesNotThrow { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    assertEquals(fields, txnSlot.captured.fields)
+  }
+
+  @Test
+  fun `test postTransaction refuses fields whose keys and values add up to 8193 characters`() {
+    val fields = fieldsOfTotalLength(8193)
+    useNoSep12AssetService(noSep12AssetJsonAdvertising(fields.keys))
+    val postTxRequest = ownershipTestRequest().apply { this.fields = Sep31TxnFields(fields) }
+
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    val ex =
+      assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    assertEquals("fields.transaction exceeds 8192 characters in total", ex.message)
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test postTransaction refuses 1 MiB of short fields keys with short values`() {
+    useNoSep12AssetService()
+    val fields = LinkedHashMap<String, String>()
+    var i = 0
+    while (fields.size * 20 < 1_048_576) fields["k%09d".format(i++)] = "v".repeat(10)
+    val postTxRequest = ownershipTestRequest().apply { this.fields = Sep31TxnFields(fields) }
+
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    val ex =
+      assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    // None of these keys is advertised, so the key check refuses the first one before the size
+    // limit is reached; the size limit on advertised keys is covered by the 8192/8193 tests.
+    assertEquals("[k000000000] is not an expected field", ex.message)
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { rateIntegration.getRate(any()) }
+  }
+
+  /** A map whose key lengths and value lengths add up to [total], every value within 1024. */
+  private fun fieldsOfTotalLength(total: Int): HashMap<String, String> {
+    val fields = HashMap<String, String>()
+    var remaining = total
+    var i = 0
+    while (remaining > 1024) {
+      fields["f%03d".format(i++)] = "v".repeat(1020)
+      remaining -= 1024
+    }
+    fields["z"] = "v".repeat(remaining - 1)
+    assertEquals(total, fields.entries.sumOf { it.key.length + it.value.length })
+    return fields
+  }
+
+  private fun allocatedBytes(block: () -> Unit): Long {
+    val mx =
+      java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+    org.junit.jupiter.api.Assumptions.assumeTrue(mx != null && mx.isThreadAllocatedMemorySupported)
+    mx!!.isThreadAllocatedMemoryEnabled = true
+    val id = Thread.currentThread().id
+    val before = mx.getThreadAllocatedBytes(id)
+    block()
+    return mx.getThreadAllocatedBytes(id) - before
   }
 
   @Test
@@ -2252,6 +2979,7 @@ class Sep31ServiceTest {
   fun `test validate required fields`() {
     every { Log.getLogger() } returns logger
     val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
     every { logger.info(capture(loggedLines)) } answers {}
 
     Context.reset()
@@ -2318,6 +3046,82 @@ class Sep31ServiceTest {
     assertFalse(allLogged.contains("requestClientIpAddress"))
     assertFalse(allLogged.contains("\"transaction\""))
     assertTrue(allLogged.contains(request.assetCode))
+  }
+
+  // ANCHOR-1624 (HackerOne #4265236): LOGV-10, 11, 12 and LOGV-03 on the four failing validations.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test validate required fields logs a bounded view of the request on each failure`() {
+    every { Log.getLogger() } returns logger
+    val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
+    every { logger.info(capture(loggedLines)) } answers {}
+    val reporterValue = controlChars(1_047_000)
+    assertEquals(1_047_000, reporterValue.length)
+    val cut = "\\u0001".repeat(200) + "...(length 1047000)"
+    val view = """{"values":{"amount":"500","asset_code":"USDC","destination_asset":"$cut"}}"""
+
+    Context.reset()
+    request.senderId = "SENDER-SENTINEL-7f3a"
+    request.receiverId = "RECEIVER-SENTINEL-91c2"
+    request.destinationAsset = reporterValue
+    Context.get().request = request
+    assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+
+    val assetInfo = assetService.getAsset("USDC") as StellarAssetInfo
+    val originalId = assetInfo.id
+    Context.get().asset = assetInfo
+    assetInfo.id = "stellar:BAD:issuer"
+    assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+
+    assetInfo.id = originalId
+    assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+
+    Context.get().transactionFields = mapOf("receiver_routing_number" to "123", "type" to "SWIFT")
+    assertThrows<Sep31MissingFieldException> { sep31Service.validateRequiredFields() }
+
+    assertEquals(
+      listOf(
+        "Missing asset information for request:$view",
+        "Asset has no fields definition for request:$view",
+        "'fields' field must have one 'transaction' field for request:$view",
+        """Missing required transaction fields for request:{"missingFields":["receiver_account_number"],"request":$view}""",
+      ),
+      loggedLines,
+    )
+    for (line in loggedLines) {
+      assertFalse(line.contains("SENDER-SENTINEL-7f3a"))
+      assertFalse(line.contains("RECEIVER-SENTINEL-91c2"))
+      assertTrue(line.length < 12_000, "line of ${line.length} chars")
+    }
+  }
+
+  // LOGV-13: the PATCH flow reaches validateRequiredFields with no request in the context.
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test validate required fields logs an empty view when the context has no request`() {
+    every { Log.getLogger() } returns logger
+    val loggedLines = mutableListOf<String>()
+    every { logger.isInfoEnabled } returns true
+    every { logger.info(capture(loggedLines)) } answers {}
+
+    Context.reset()
+    assertNull(Context.get().request)
+    val ex1 = assertThrows<BadRequestException> { sep31Service.validateRequiredFields() }
+    assertEquals("Missing asset information.", ex1.message)
+
+    Context.get().asset = assetService.getAsset("USDC") as StellarAssetInfo
+    Context.get().transactionFields = mapOf("receiver_routing_number" to "123", "type" to "SWIFT")
+    val ex2 = assertThrows<Sep31MissingFieldException> { sep31Service.validateRequiredFields() }
+    assertEquals(setOf("receiver_account_number"), ex2.missingFields.transaction.keys)
+
+    assertEquals(
+      listOf(
+        """Missing asset information for request:{"values":{}}""",
+        """Missing required transaction fields for request:{"missingFields":["receiver_account_number"],"request":{"values":{}}}""",
+      ),
+      loggedLines,
+    )
   }
 
   @Test
@@ -2695,5 +3499,373 @@ class Sep31ServiceTest {
       }
 
     assertEquals("funding_method(SEPA) does not match quote buy delivery method(sepa)", ex.message)
+  }
+
+  // --- fields.transaction keys: only the names the asset advertises are accepted (ANCHOR-1604) ---
+
+  private val noFieldsAssetJson =
+    """
+    {
+      "items": [
+        {
+          "id": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+          "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+          "significant_decimals": 2,
+          "sep31": {
+            "enabled": true,
+            "receive": {"min_amount": 1, "max_amount": 1000000, "methods": ["SEPA", "SWIFT"]},
+            "quotes_supported": false,
+            "quotes_required": false
+          }
+        }
+      ]
+    }
+    """
+      .trimIndent()
+
+  private fun useNoFieldsAssetService() {
+    sep31Service =
+      Sep31Service(
+        languageConfig,
+        sep31Config,
+        txnStore,
+        quoteStore,
+        DefaultAssetService.fromJsonContent(noFieldsAssetJson),
+        rateIntegration,
+        eventService,
+        Clock.systemUTC(),
+        exchangeAmountsCalculator,
+        customerIdOwnerStore,
+        customerIntegration,
+        clientService,
+      )
+  }
+
+  /** The USDC of `useQuotesNotSupportedAssetService` advertises exactly these three keys. */
+  private fun requestWithFields(fields: Map<String, String>) =
+    ownershipTestRequest(senderId = "sender-customer-id", receiverId = "receiver-customer-id")
+      .apply { this.fields = Sep31TxnFields(LinkedHashMap(fields)) }
+
+  private fun assertRejectedWithoutSideEffects(request: Sep31PostTransactionRequest): String {
+    val ex =
+      assertThrows<BadRequestException> {
+        sep31Service.postTransaction(TestHelper.createWebAuthJwt(), request)
+      }
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { rateIntegration.getRate(any()) }
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+    verify(exactly = 0) { customerIdOwnerStore.verifyOrClaim(any(), any(), any(), any()) }
+    verify(exactly = 0) { quoteStore.findByQuoteId(any()) }
+    return ex.message!!
+  }
+
+  @Test
+  fun `test POST transaction rejects a fields transaction key the asset does not advertise`() {
+    useQuotesNotSupportedAssetService()
+    val request =
+      requestWithFields(
+        linkedMapOf(
+          "receiver_account_number" to "1",
+          "not_advertised" to "x",
+          "another_unknown" to "y",
+        )
+      )
+
+    assertEquals(
+      "[not_advertised] is not an expected field",
+      assertRejectedWithoutSideEffects(request)
+    )
+  }
+
+  @Test
+  fun `test POST transaction echoes at most 64 characters of an unknown key`() {
+    useQuotesNotSupportedAssetService()
+    val request = requestWithFields(mapOf("k".repeat(100_000) to "x"))
+
+    val message = assertRejectedWithoutSideEffects(request)
+
+    assertEquals("[${"k".repeat(64)}...] is not an expected field", message)
+  }
+
+  @Test
+  fun `test POST transaction echoes an unknown key of exactly 64 characters whole`() {
+    useQuotesNotSupportedAssetService()
+    val request = requestWithFields(mapOf("k".repeat(64) to "x"))
+
+    assertEquals(
+      "[${"k".repeat(64)}] is not an expected field",
+      assertRejectedWithoutSideEffects(request)
+    )
+  }
+
+  @Test
+  fun `test POST transaction treats a key differing only by case or whitespace as unknown`() {
+    useQuotesNotSupportedAssetService()
+
+    assertEquals(
+      "[Type] is not an expected field",
+      assertRejectedWithoutSideEffects(requestWithFields(mapOf("Type" to "SWIFT")))
+    )
+    assertEquals(
+      "[ type] is not an expected field",
+      assertRejectedWithoutSideEffects(requestWithFields(mapOf(" type" to "SWIFT")))
+    )
+  }
+
+  @Test
+  fun `test POST transaction reports the unknown key before a missing required key`() {
+    // test_assets.json USDC requires receiver_routing_number and receiver_account_number.
+    val request = Sep31PostTransactionRequest()
+    request.amount = "100"
+    request.assetCode = "USDC"
+    request.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    request.fundingMethod = "SEPA"
+    request.fields = Sep31TxnFields(hashMapOf("not_advertised" to "x"))
+
+    assertEquals(
+      "[not_advertised] is not an expected field",
+      assertRejectedWithoutSideEffects(request)
+    )
+  }
+
+  @Test
+  fun `test POST transaction rejects any key when the asset advertises no fields`() {
+    useNoFieldsAssetService()
+    val request = requestWithFields(mapOf("receiver_account_number" to "1"))
+
+    assertEquals(
+      "[receiver_account_number] is not an expected field",
+      assertRejectedWithoutSideEffects(request)
+    )
+  }
+
+  @Test
+  fun `test POST transaction accepts an empty fields map when the asset advertises no fields`() {
+    useNoFieldsAssetService()
+    every { rateIntegration.getRate(any()) } returns
+      GetRateResponse(
+        GetRateResponse.Rate.builder()
+          .fee(
+            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+          )
+          .build()
+      )
+    val request = ownershipTestRequest().apply { fields = Sep31TxnFields(hashMapOf()) }
+    val txnSlot = slot<Sep31Transaction>()
+    every { txnStore.save(capture(txnSlot)) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+
+    assertDoesNotThrow {
+      sep31Service.postTransaction(
+        TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO),
+        request
+      )
+    }
+
+    assertEquals(emptyMap<String, String>(), txnSlot.captured.fields)
+  }
+
+  @Test
+  fun `test POST transaction stores the advertised keys with the values sent`() {
+    useQuotesNotSupportedAssetService()
+    val sent =
+      linkedMapOf(
+        "receiver_account_number" to "a".repeat(300),
+        "receiver_routing_number" to "r0123",
+        "type" to "SWIFT",
+      )
+    val request =
+      ownershipTestRequest(senderId = "sender-customer-id", receiverId = "receiver-customer-id")
+        .apply { fields = Sep31TxnFields(LinkedHashMap(sent)) }
+    val txnSlot = slot<Sep31Transaction>()
+    every { txnStore.save(capture(txnSlot)) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+
+    assertDoesNotThrow {
+      sep31Service.postTransaction(
+        TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO),
+        request
+      )
+    }
+
+    assertEquals(sent, txnSlot.captured.fields)
+  }
+
+  @Test
+  fun `test PATCH transaction still accepts a transaction whose stored fields hold a legacy key`() {
+    // Rows stored before the POST check existed may carry keys the asset never advertised; the
+    // PATCH merge and its required-field check must keep working on them.
+    val token = TestHelper.createWebAuthJwt()
+    txn.status = "pending_transaction_info_update"
+    txn.fields["legacy_unadvertised_${"k".repeat(1000)}"] = "x"
+    every { txnStore.findByTransactionId("a2392add-87c9-42f0-a5c1-5f1728030b68") } returns txn
+    every { txnStore.save(any()) } answers { firstArg() }
+
+    sep31Service.patchTransaction(token, patchRequest)
+
+    assertEquals("SEPA", txn.fields["type"])
+    assertEquals("pending_receiver", txn.status)
+  }
+
+  // --- verifier follow-ups (ANCHOR-1604): edge cases of the key check ---
+
+  @Test
+  fun `test POST transaction accepts advertised keys of 64 and 100 characters`() {
+    // The 64 characters bound only what an unknown key echoes; an advertised key is never cut or
+    // refused for its length.
+    val key64 = "a".repeat(64)
+    val key100 = "b".repeat(100)
+    val assetJson =
+      noFieldsAssetJson.replace(
+        """"quotes_required": false""",
+        """"quotes_required": false,
+          "fields": {"transaction": {
+            "$key64": {"description": "64 characters", "optional": true},
+            "$key100": {"description": "100 characters", "optional": true}
+          }}"""
+      )
+    sep31Service =
+      Sep31Service(
+        languageConfig,
+        sep31Config,
+        txnStore,
+        quoteStore,
+        DefaultAssetService.fromJsonContent(assetJson),
+        rateIntegration,
+        eventService,
+        Clock.systemUTC(),
+        exchangeAmountsCalculator,
+        customerIdOwnerStore,
+        customerIntegration,
+        clientService,
+      )
+    every { rateIntegration.getRate(any()) } returns
+      GetRateResponse(
+        GetRateResponse.Rate.builder()
+          .fee(
+            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+          )
+          .build()
+      )
+    val sent = linkedMapOf(key64 to "x", key100 to "y")
+    val request = ownershipTestRequest().apply { fields = Sep31TxnFields(LinkedHashMap(sent)) }
+    val txnSlot = slot<Sep31Transaction>()
+    every { txnStore.save(capture(txnSlot)) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+
+    assertDoesNotThrow {
+      sep31Service.postTransaction(
+        TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO),
+        request
+      )
+    }
+
+    assertEquals(sent, txnSlot.captured.fields)
+  }
+
+  @Test
+  fun `test POST transaction rejects an unknown key before the quote is looked up`() {
+    // test_assets.json USDC supports quotes, so a quote_id would reach quoteStore if the key check
+    // did not run first.
+    val request = Sep31PostTransactionRequest()
+    request.amount = "100"
+    request.assetCode = "USDC"
+    request.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    request.fundingMethod = "SEPA"
+    request.quoteId = "q-never-looked-up"
+    request.fields = Sep31TxnFields(hashMapOf("not_advertised" to "x"))
+
+    assertEquals(
+      "[not_advertised] is not an expected field",
+      assertRejectedWithoutSideEffects(request)
+    )
+  }
+
+  @Test
+  fun `test POST transaction with 10000 unknown keys is rejected on the first`() {
+    useQuotesNotSupportedAssetService()
+    val fields = linkedMapOf<String, String>()
+    for (i in 0 until 10_000) fields["unknown_$i"] = "x"
+
+    assertEquals(
+      "[unknown_0] is not an expected field",
+      assertRejectedWithoutSideEffects(requestWithFields(fields))
+    )
+  }
+
+  // --- ANCHOR-1604: the per-request context must not outlive the request ---
+
+  @Test
+  fun `test POST transaction leaves no context on the thread after an accepted request`() {
+    useQuotesNotSupportedAssetService()
+    val request =
+      requestWithFields(linkedMapOf("receiver_account_number" to "1", "type" to "SWIFT"))
+    every { txnStore.save(any()) } answers
+      {
+        firstArg<Sep31Transaction>().also { it.id = "ABC-123" }
+      }
+    Context.reset()
+
+    sep31Service.postTransaction(
+      TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO),
+      request
+    )
+
+    assertFalse(Context.isPresent())
+  }
+
+  @Test
+  fun `test POST transaction leaves no context on the thread after a rejected request`() {
+    useQuotesNotSupportedAssetService()
+    val request = requestWithFields(mapOf("k".repeat(1_000) to "x"))
+    Context.reset()
+
+    assertRejectedWithoutSideEffects(request)
+
+    assertFalse(Context.isPresent())
+  }
+
+  @Test
+  fun `test POST transaction leaves no context on the thread after an unexpected exception`() {
+    useQuotesNotSupportedAssetService()
+    val request =
+      requestWithFields(linkedMapOf("receiver_account_number" to "1", "type" to "SWIFT"))
+    every { txnStore.save(any()) } throws IllegalStateException("store down")
+    Context.reset()
+
+    assertThrows<IllegalStateException> {
+      sep31Service.postTransaction(
+        TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO),
+        request
+      )
+    }
+
+    assertFalse(Context.isPresent())
+  }
+
+  @Test
+  fun `test PATCH transaction leaves no context on the thread after success and failure`() {
+    val token = TestHelper.createWebAuthJwt()
+    txn.status = "pending_transaction_info_update"
+    every { txnStore.findByTransactionId("a2392add-87c9-42f0-a5c1-5f1728030b68") } returns txn
+    every { txnStore.save(any()) } answers { firstArg() }
+    Context.reset()
+
+    sep31Service.patchTransaction(token, patchRequest)
+    assertFalse(Context.isPresent(), "after a successful PATCH")
+
+    // The status is no longer pending_transaction_info_update, so this one is refused.
+    assertThrows<BadRequestException> { sep31Service.patchTransaction(token, patchRequest) }
+    assertFalse(Context.isPresent(), "after a refused PATCH")
+
+    // Refused before the context is even created.
+    assertThrows<SepNotAuthorizedException> { sep31Service.patchTransaction(null, patchRequest) }
+    assertFalse(Context.isPresent(), "after a PATCH without a token")
   }
 }

@@ -691,6 +691,28 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
   }
 
   @Test
+  fun `test POST sep31 transactions rejects a fields key the asset does not advertise`() {
+    val fields = fieldsOfSerializedLength(255).apply { put("not_advertised", "x") }
+
+    val ex = assertThrows<SepValidationException> { postWithFields(fields) }
+
+    assertTrue(ex.message!!.contains("[not_advertised] is not an expected field"), ex.message)
+  }
+
+  @Test
+  fun `test POST sep31 transactions rejects a 100000-character fields key without echoing it`() {
+    // HackerOne #4252491: each new key of this size stayed in Hibernate's JSON mapper until
+    // restart.
+    val longKey = "k".repeat(100_000)
+    val fields = fieldsOfSerializedLength(255).apply { put(longKey, "x") }
+
+    val ex = assertThrows<SepValidationException> { postWithFields(fields) }
+
+    assertTrue(ex.message!!.contains("[${"k".repeat(64)}...] is not an expected field"), ex.message)
+    assertFalse(ex.message!!.contains("k".repeat(65)), "the 400 must not echo the whole key")
+  }
+
+  @Test
   fun `test non-ASCII fields round trip`() {
     val fields = fieldsOfSerializedLength(300)
     fields["receiver_account_number"] = "José Ñandú 東京都 \uD83D\uDE80 ".repeat(20)
@@ -698,6 +720,38 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
     val posted = postWithFields(fields)
 
     assertEquals(fields, platformApiClient.getTransaction(posted.id).fields)
+  }
+
+  @Test
+  fun `test POST sep31 transactions persists a fields value of exactly 1024 characters`() {
+    val fields =
+      hashMapOf(
+        "receiver_routing_number" to "r0123",
+        "receiver_account_number" to "a".repeat(1024),
+        "type" to "SWIFT"
+      )
+
+    val posted = postWithFields(fields)
+
+    assertEquals(fields, platformApiClient.getTransaction(posted.id).fields)
+  }
+
+  @Test
+  fun `test POST sep31 transactions refuses a fields value of 1025 characters as a 400`() {
+    // HackerOne #4267842: an unbounded value is parsed again on every load of the row.
+    val fields =
+      hashMapOf(
+        "receiver_routing_number" to "r0123",
+        "receiver_account_number" to "a".repeat(1025),
+        "type" to "SWIFT"
+      )
+
+    val ex = assertThrows<SepValidationException> { postWithFields(fields) }
+    assertTrue(
+      ex.message!!.contains(
+        "fields.transaction value for [receiver_account_number] exceeds 1024 characters"
+      )
+    )
   }
 
   @Test
@@ -795,11 +849,20 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
   fun `test quotes_required rejects a transaction with no quote_id`() {
     // preValidateQuote's quote_id check runs before any SEP-12 customer check, so mock
     // sender/receiver ids are enough -- no real customer needs to be registered.
+    val txnRequest = srtTxnRequest()
+    txnRequest.quoteId = null
+    val ex = assertThrows<SepValidationException> { sep31Client.postTransaction(txnRequest) }
+    // The refusal must be the missing quote, not the fields check.
+    assertTrue(ex.message!!.contains("quotes_required is set to true; quote id cannot be empty"))
+  }
+
+  /** SRT advertises no `fields` in /info, so a request for it carries an empty `transaction`. */
+  private fun srtTxnRequest(): Sep31PostTransactionRequest {
     val txnRequest = gson.fromJson(postTxnRequest, Sep31PostTransactionRequest::class.java)
     txnRequest.assetCode = "SRT"
     txnRequest.assetIssuer = srtAssetIssuer
-    txnRequest.quoteId = null
-    assertThrows<SepValidationException> { sep31Client.postTransaction(txnRequest) }
+    txnRequest.fields = Sep31TxnFields(hashMapOf())
+    return txnRequest
   }
 
   @Test
@@ -807,9 +870,7 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
     val (senderCustomer, receiverCustomer) = mkCustomers()
     val quote = sep38Client.postQuote("stellar:SRT:$srtAssetIssuer", "10", "iso4217:USD")
 
-    val txnRequest = gson.fromJson(postTxnRequest, Sep31PostTransactionRequest::class.java)
-    txnRequest.assetCode = "SRT"
-    txnRequest.assetIssuer = srtAssetIssuer
+    val txnRequest = srtTxnRequest()
     txnRequest.senderId = senderCustomer.id
     txnRequest.receiverId = receiverCustomer.id
     txnRequest.quoteId = quote.id
