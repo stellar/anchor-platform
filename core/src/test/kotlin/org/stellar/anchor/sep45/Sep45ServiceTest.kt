@@ -1261,4 +1261,54 @@ class Sep45ServiceTest {
       verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
     }
   }
+
+  // HackerOne #4290990: the reported client_domain of 18,400 combining marks, with the real
+  // ClientDomainHelper, is refused by its length bound before it is parsed or pooled.
+  private val overLongClientDomain: String =
+    ("́".repeat(9_200) + "̖".repeat(9_200)).also { assertEquals(18_400, it.length) }
+
+  // CDLEN-08
+  @Test
+  fun `test getChallenge refuses an over-long client_domain before it is fetched`() {
+    every { sep45Config.clientAllowList } returns null
+    every { sep45Config.allowedClientDomains } returns emptyList()
+    val challengeRequest =
+      ChallengeRequest.builder()
+        .account(TEST_CONTRACT_ID)
+        .homeDomain("http://localhost:8080")
+        .clientDomain(overLongClientDomain)
+        .build()
+
+    val ex = assertThrows(SepException::class.java) { sep45Service.getChallenge(challengeRequest) }
+
+    assertEquals("client_domain is too long.", ex.message)
+    verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
+    verify(exactly = 0) { nonceManager.createWithId(any(), any()) }
+  }
+
+  // The fixture carries two entries and the client_domain is added to both, so 18,400 marks (the
+  // reporter used one entry) exceed the 50,000-character body cap; 8,000 marks still fit and are
+  // far over the 259-character bound.
+  private val overLongClientDomainInXdr: String =
+    ("́".repeat(4_000) + "̖".repeat(4_000)).also { assertEquals(8_000, it.length) }
+
+  // CDLEN-09
+  @Test
+  fun `test validate refuses an over-long client_domain before signature, simulation and nonce`() {
+    every { sep45Config.clientAllowList } returns null
+    every { sep45Config.allowedClientDomains } returns emptyList()
+    val request =
+      authEntriesWithClientDomain(
+        overLongClientDomainInXdr,
+        "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+      )
+
+    assertTrue(request.authorizationEntries.length <= 50_000)
+    val ex = assertThrows(SepException::class.java) { sep45Service.validate(request) }
+
+    assertEquals("client_domain is too long.", ex.message)
+    verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
+    verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
+    verify(exactly = 0) { jwtService.encode<Sep45Jwt>(any()) }
+  }
 }
