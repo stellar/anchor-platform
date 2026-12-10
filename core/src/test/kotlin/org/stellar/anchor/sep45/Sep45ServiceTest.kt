@@ -1377,4 +1377,25 @@ class Sep45ServiceTest {
       if (!isServerEntry(entry)) assertEquals(simulated[i], entry.toXdrBase64())
     }
   }
+
+  @Test
+  fun `test validate refuses entries with two signed entries for the server key`() {
+    val entries =
+      SorobanAuthorizationEntries.fromXdrBase64(validationRequest().authorizationEntries)
+        .sorobanAuthorizationEntries
+    val serverEntry = entries.single { isServerEntry(it) }
+    assertTrue(isSigned(serverEntry))
+    val request =
+      ValidationRequest.builder()
+        .authorizationEntries(
+          SorobanAuthorizationEntries((entries.toList() + serverEntry).toTypedArray()).toXdrBase64()
+        )
+        .build()
+
+    val ex = assertThrows(BadRequestException::class.java) { sep45Service.validate(request) }
+
+    assertEquals("Invalid number of server authorization entries", ex.message)
+    verify(exactly = 0) { stellarRpc.simulateTransaction(any()) }
+    verify(exactly = 0) { nonceManager.verifyAndUse(any()) }
+  }
 }

@@ -246,6 +246,7 @@ public class Sep45Service {
 
     // Verify that all entries have the same arguments and that the arguments are valid
     SCVal[] firstEntryArgs = {};
+    int serverEntries = 0;
     for (SorobanAuthorizationEntry entry : authEntries.getSorobanAuthorizationEntries()) {
       if (firstEntryArgs.length == 0) {
         firstEntryArgs = entry.getRootInvocation().getFunction().getContractFn().getArgs();
@@ -260,7 +261,13 @@ public class Sep45Service {
       // If the entry is signed by the server, verify the signature
       if (hasAccountCredentials(entry) && matchesKeypairAccount(entry, signingKeypair)) {
         verifyServerSignature(entry, signingKeypair);
+        serverEntries++;
       }
+    }
+    // The server signs one entry; a second one would let its signature satisfy another
+    // require_auth for its key.
+    if (serverEntries > 1) {
+      throw new BadRequestException("Invalid number of server authorization entries");
     }
 
     Map<String, String> argsMap = extractArgs(firstEntryArgs[0].getMap().getSCMap());
