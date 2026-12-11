@@ -27,9 +27,15 @@ internal object SepListTestSupport {
         .build()
     }
 
-  /** The `stellar_transactions` JSON of one attack row (about 0.85 MB). */
+  /**
+   * The `stellar_transactions` JSON of one attack row (about 0.85 MB), with the property names
+   * Hibernate's Jackson mapper writes and reads (`memoType`, `createdAt`).
+   */
   val heavyStellarTransactionsJson: String by lazy {
-    GsonUtils.getInstance().toJson(heavyStellarTransactions())
+    GsonUtils.getInstance()
+      .toJson(heavyStellarTransactions())
+      .replace("\"memo_type\"", "\"memoType\"")
+      .replace("\"created_at\"", "\"createdAt\"")
   }
 
   /**
