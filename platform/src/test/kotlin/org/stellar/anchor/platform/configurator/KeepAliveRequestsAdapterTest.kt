@@ -33,6 +33,7 @@ class KeepAliveRequestsAdapterTest {
     fun servers() =
       listOf(
         Server("sep_server.max_keep_alive_requests") { SepServerConfigAdapter() },
+        Server("platform_server.max_keep_alive_requests") { PlatformServerConfigAdapter() },
       )
 
     /**

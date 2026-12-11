@@ -220,6 +220,10 @@ platform_server:
   # port. Each open connection holds up to about 220 KB of heap while it waits for a request; see
   # `sep_server.max_connections` for how to size it.
   max_connections: 500
+  # The maximum number of requests the Platform server answers on one connection before it closes it,
+  # on its port and on its management port. 1 keeps a client that sends many requests and reads no
+  # answer from holding the workers; see `sep_server.max_keep_alive_requests`.
+  max_keep_alive_requests: 1
   # The maximum size, in bytes, of a request body the Platform server accepts. Larger requests
   # are rejected with HTTP 413 before they are read into memory.
   max_request_body_size: 1048576

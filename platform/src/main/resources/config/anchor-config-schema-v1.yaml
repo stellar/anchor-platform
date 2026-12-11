@@ -77,6 +77,7 @@ platform_server.max_connections:
 platform_server.max_form_body_size:
 platform_server.max_json_depth:
 platform_server.max_json_nodes:
+platform_server.max_keep_alive_requests:
 platform_server.max_patch_records:
 platform_server.max_request_body_size:
 platform_server.port:
