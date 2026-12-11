@@ -302,6 +302,19 @@ class SepTransactionAnswerGoldenTest {
     assertGolden("sep24_deposit_refunds_empty_payments", sep24Answer(row, fields))
   }
 
+  // The amounts differ, so an answer that swaps or drops them differs from the golden
+  @Test
+  fun `sep24 deposit with refunds that hold an empty payments list and distinct amounts`() {
+    val row =
+      sep24Row("deposit") {
+        put(
+          "refunds",
+          mapOf("amount_refunded" to "3", "amount_fee" to "1", "payments" to listOf<Any>()),
+        )
+      }
+    assertGolden("sep24_deposit_refunds_empty_payments_distinct_amounts", sep24Answer(row, fields))
+  }
+
   @Test
   fun `sep24 deposit with refunded stored true and no refunds`() {
     val row = sep24Row("deposit") { put("refunded", true) }
