@@ -52,10 +52,11 @@ class ClientLookupMoreInfoUrlConstructorTest {
   /** The constructor under test, the transaction it builds a URL for and how it reads the token. */
   private inner class Case(
     val constructor: SimpleMoreInfoUrlConstructor,
-    val txn: (domain: String?) -> SepTransaction,
+    val txn: (domain: String?, account: String) -> SepTransaction,
     val clientNameOf: (url: String) -> String?,
   ) {
-    fun construct(domain: String?) = constructor.construct(txn(domain), "en")
+    fun construct(domain: String?, account: String = ACCOUNT) =
+      constructor.construct(txn(domain, account), "en")
   }
 
   private fun tokenOf(url: String) =
@@ -65,10 +66,10 @@ class ClientLookupMoreInfoUrlConstructorTest {
     listOf(
       Case(
         Sep24MoreInfoUrlConstructor(assetService, clientService, config, jwtService),
-        { domain ->
+        { domain, account ->
           JdbcSep24Transaction().apply {
             transactionId = "txn_24"
-            webAuthAccount = ACCOUNT
+            webAuthAccount = account
             clientDomain = domain
           }
         },
@@ -79,10 +80,10 @@ class ClientLookupMoreInfoUrlConstructorTest {
       ),
       Case(
         Sep6MoreInfoUrlConstructor(assetService, clientService, config, jwtService),
-        { domain ->
+        { domain, account ->
           JdbcSep6Transaction().apply {
             transactionId = "txn_6"
-            webAuthAccount = ACCOUNT
+            webAuthAccount = account
             clientDomain = domain
           }
         },
@@ -176,5 +177,24 @@ class ClientLookupMoreInfoUrlConstructorTest {
       bindNewRequest()
       assertEquals("after", case.clientNameOf(case.construct("lobstr.co")))
     }
+  }
+
+  @Test
+  fun `two accounts of the same domain in one request each get their own client`() {
+    val other = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    every { clientService.getClientConfigByDomainAndAccount("lobstr.co", ACCOUNT) } returns
+      client("first")
+    every { clientService.getClientConfigByDomainAndAccount("lobstr.co", other) } returns
+      client("second")
+    for (case in cases()) {
+      bindNewRequest()
+      val names =
+        listOf(ACCOUNT, other, ACCOUNT, other).map {
+          case.clientNameOf(case.construct("lobstr.co", it))
+        }
+      assertEquals(listOf("first", "second", "first", "second"), names)
+    }
+    verify(exactly = 2) { clientService.getClientConfigByDomainAndAccount("lobstr.co", ACCOUNT) }
+    verify(exactly = 2) { clientService.getClientConfigByDomainAndAccount("lobstr.co", other) }
   }
 }
