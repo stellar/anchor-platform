@@ -112,11 +112,18 @@ public class StellarRpcPaymentObserver extends AbstractPaymentObserver {
   public HealthCheckResult check() {
     HealthCheckStatus status =
         switch (this.status) {
-          case RUNNING -> GREEN;
+          case RUNNING -> holdHealth(consecutiveHolds);
           case STARTING -> YELLOW;
           default -> RED;
         };
     return SPOHealthCheckResult.builder().name(getName()).status(status).build();
+  }
+
+  /** The health of a running observer that has held the same event {@code holds} times in a row. */
+  private static HealthCheckStatus holdHealth(int holds) {
+    if (holds >= HOLD_FAILED_LIMIT) return RED;
+    if (holds >= HOLD_DEGRADED_LIMIT) return YELLOW;
+    return GREEN;
   }
 
   /*****************************************
@@ -142,6 +149,24 @@ public class StellarRpcPaymentObserver extends AbstractPaymentObserver {
   Instant retryNotBefore = Instant.EPOCH;
 
   long holdBackoffSeconds = HOLD_BACKOFF_INITIAL_SECONDS;
+
+  /**
+   * Consecutive holds of the same event after which {@link #check()} answers YELLOW. With the 1, 2,
+   * 4, 8, 16 s waits this is about 31 s, so a short database or RPC blip recovers before it.
+   */
+  static final int HOLD_DEGRADED_LIMIT = 5;
+
+  /**
+   * Consecutive holds of the same event after which {@link #check()} answers RED, about 8 minutes
+   * of waiting. The event is still retried: a transfer to an observed account is a credit, so it is
+   * never skipped (HackerOne #4287827).
+   */
+  static final int HOLD_FAILED_LIMIT = 20;
+
+  /** How many polls in a row held {@link #heldEventId}; written on the scheduler thread only. */
+  volatile int consecutiveHolds = 0;
+
+  String heldEventId = null;
 
   void fetchEvents() {
     if (Instant.now().isBefore(retryNotBefore)) {
@@ -224,6 +249,7 @@ public class StellarRpcPaymentObserver extends AbstractPaymentObserver {
             ex.toString());
         retryNotBefore = Instant.now().plusSeconds(holdBackoffSeconds);
         holdBackoffSeconds = Math.min(holdBackoffSeconds * 2, HOLD_BACKOFF_MAX_SECONDS);
+        recordHold(event);
         return i == 0 ? null : events.get(i - 1).getId();
       } catch (Exception ex) {
         errorF(
@@ -239,6 +265,31 @@ public class StellarRpcPaymentObserver extends AbstractPaymentObserver {
   private void clearHold() {
     retryNotBefore = Instant.EPOCH;
     holdBackoffSeconds = HOLD_BACKOFF_INITIAL_SECONDS;
+    heldEventId = null;
+    consecutiveHolds = 0;
+  }
+
+  /**
+   * Counts the polls that held the same event. A hold on another event means the observer moved
+   * forward, so the count starts again at 1. The health changes at {@link #HOLD_DEGRADED_LIMIT} and
+   * {@link #HOLD_FAILED_LIMIT}; the status does not, so the status watcher does not restart the
+   * observer, which could not help.
+   */
+  private void recordHold(EventInfo event) {
+    if (event.getId() != null && event.getId().equals(heldEventId)) {
+      consecutiveHolds++;
+    } else {
+      heldEventId = event.getId();
+      consecutiveHolds = 1;
+    }
+    Metrics.counter(AnchorMetrics.PAYMENT_OBSERVER_EVENT_HELD.toString()).increment();
+    if (consecutiveHolds == HOLD_DEGRADED_LIMIT || consecutiveHolds == HOLD_FAILED_LIMIT) {
+      errorF(
+          "Transfer event of transaction {} was held {} times in a row; observer health is {}",
+          event.getTransactionHash(),
+          consecutiveHolds,
+          holdHealth(consecutiveHolds).name());
+    }
   }
 
   void processTransferEvent(ShouldProcessResult result) throws IOException, AnchorException {
