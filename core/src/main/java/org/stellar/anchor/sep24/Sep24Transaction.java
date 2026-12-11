@@ -214,6 +214,16 @@ public interface Sep24Transaction extends SepTransaction {
 
   Boolean getRefunded();
 
+  /**
+   * The stored estimate of the seconds until the transaction completes, as the string the column
+   * holds. Only the database entity keeps one.
+   *
+   * @return the <code>status_eta</code> field of the SEP-24 transaction history, or null.
+   */
+  default String getStatusEta() {
+    return null;
+  }
+
   void setRefunded(Boolean refunded);
 
   Sep24Refunds getRefunds();

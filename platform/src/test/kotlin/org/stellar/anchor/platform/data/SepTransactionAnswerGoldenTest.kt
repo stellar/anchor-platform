@@ -3,14 +3,18 @@ package org.stellar.anchor.platform.data
 import com.google.gson.JsonElement
 import com.google.gson.JsonParser
 import io.mockk.MockKAnnotations
+import io.mockk.every
 import io.mockk.impl.annotations.MockK
 import java.util.TreeMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
 import org.springframework.web.util.UriComponentsBuilder
+import org.stellar.anchor.LockAndMockStatic
+import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.asset.DefaultAssetService
 import org.stellar.anchor.auth.JwtService
 import org.stellar.anchor.auth.MoreInfoUrlJwt.Sep24MoreInfoUrlJwt
@@ -20,10 +24,12 @@ import org.stellar.anchor.config.SecretConfig
 import org.stellar.anchor.platform.config.MoreInfoUrlConfig
 import org.stellar.anchor.platform.service.Sep24MoreInfoUrlConstructor
 import org.stellar.anchor.platform.service.Sep6MoreInfoUrlConstructor
+import org.stellar.anchor.platform.utils.CapturingLogger
 import org.stellar.anchor.platform.utils.setupMock
 import org.stellar.anchor.sep24.Sep24Helper
 import org.stellar.anchor.sep6.Sep6TransactionUtils
 import org.stellar.anchor.util.GsonUtils
+import org.stellar.anchor.util.Log
 
 /**
  * ANCHOR-1669 (HackerOne #4294093, #4294201), SEPLIST-12. The answers the SEP-24 and SEP-6
@@ -32,6 +38,7 @@ import org.stellar.anchor.util.GsonUtils
  * `more_info_url` replaced by `<token>`) and the claims of that token without `exp`, which depends
  * on the clock.
  */
+@ExtendWith(LockAndMockTest::class)
 @Execution(ExecutionMode.SAME_THREAD)
 class SepTransactionAnswerGoldenTest {
   companion object {
@@ -66,7 +73,13 @@ class SepTransactionAnswerGoldenTest {
   private fun sep24Row(
     kind: String,
     change: MutableMap<String, Any?>.() -> Unit = {}
-  ): JdbcSep24Transaction {
+  ): JdbcSep24Transaction = sep24Row(kind, JdbcSep24Transaction::class.java, change)
+
+  private fun <T : JdbcSep24Transaction> sep24Row(
+    kind: String,
+    type: Class<T>,
+    change: MutableMap<String, Any?>.() -> Unit = {}
+  ): T {
     val row = linkedMapOf<String, Any?>()
     row["id"] = "123"
     row["version"] = 3
@@ -121,7 +134,7 @@ class SepTransactionAnswerGoldenTest {
     row["refund_memo_type"] = "text"
     row["quote_id"] = "quote_1"
     row.change()
-    return gson.fromJson(gson.toJson(row), JdbcSep24Transaction::class.java)
+    return gson.fromJson(gson.toJson(row), type)
   }
 
   private fun sep24Payment(id: String, amount: String, fee: String) =
@@ -329,6 +342,54 @@ class SepTransactionAnswerGoldenTest {
     assertEquals(com.google.gson.JsonSyntaxException::class.java, ex::class.java)
   }
 
+  // SEPLIST-05: the answer is built without serialising the transaction to JSON
+  @Test
+  fun `sep24 answer is built without serialising the transaction`() {
+    val row =
+      sep24Row("deposit", UnserializableSep24Transaction::class.java) { put("status_eta", "30") }
+    // the row cannot go through Gson: the old round trip failed on it
+    org.junit.jupiter.api.assertThrows<UnsupportedOperationException> { gson.toJson(row) }
+
+    val expected = sep24Answer(sep24Row("deposit") { put("status_eta", "30") }, fields)
+    assertEquals(expected, sep24Answer(row, fields))
+  }
+
+  // SEPLIST-15: no line per row, at any level
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `sep24 conversion writes no log line per row`() {
+    val logger = CapturingLogger()
+    every { Log.getLogger() } returns logger
+
+    sep24Answer(sep24Row("deposit"), fields)
+    sep24Answer(sep24Row("withdrawal"), fields)
+
+    assertEquals(emptyList<String>(), logger.allLines)
+  }
+
+  // SEPLIST-15: the refund payment count is still logged, only for rows that have refunds
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `sep24 conversion logs only the refund payment count`() {
+    val logger = CapturingLogger()
+    every { Log.getLogger() } returns logger
+    val row =
+      sep24Row("deposit") {
+        put(
+          "refunds",
+          mapOf(
+            "amount_refunded" to "30",
+            "amount_fee" to "1",
+            "payments" to listOf(sep24Payment("r1", "30", "1")),
+          ),
+        )
+      }
+
+    sep24Answer(row, fields)
+
+    assertEquals(listOf("1 refund payments found"), logger.allLines)
+  }
+
   // ---- SEP-6 ------------------------------------------------------------------------------
 
   private fun sep6Amount(amount: String) =
@@ -372,4 +433,9 @@ class SepTransactionAnswerGoldenTest {
       sep6Answer(sep6Row("deposit-exchange"), emptyList()),
     )
   }
+}
+
+/** A stored row Gson cannot serialise: `Class` fields are refused by Gson's writer. */
+class UnserializableSep24Transaction : JdbcSep24Transaction() {
+  @Suppress("unused") val unserializable: Class<*> = String::class.java
 }
