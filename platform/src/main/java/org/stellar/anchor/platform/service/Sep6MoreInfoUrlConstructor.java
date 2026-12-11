@@ -41,8 +41,7 @@ public class Sep6MoreInfoUrlConstructor extends SimpleMoreInfoUrlConstructor {
   @SneakyThrows
   public MoreInfoUrlJwt getBaseToken(
       String clientDomain, String webAuthAccount, String webAuthAccountMemo, String transactionId) {
-    ClientConfig clientConfig =
-        clientsService.getClientConfigByDomainAndAccount(clientDomain, webAuthAccount);
+    ClientConfig clientConfig = findClient(clientDomain, webAuthAccount);
     return new Sep6MoreInfoUrlJwt(
         UrlConstructorHelper.getAccount(webAuthAccount, webAuthAccountMemo),
         transactionId,
