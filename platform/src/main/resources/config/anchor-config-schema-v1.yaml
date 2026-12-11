@@ -144,6 +144,7 @@ sep_server.max_connections:
 sep_server.max_form_body_size:
 sep_server.max_json_depth:
 sep_server.max_json_nodes:
+sep_server.max_keep_alive_requests:
 sep_server.max_parameter_count:
 sep_server.max_request_body_size:
 sep_server.port:
