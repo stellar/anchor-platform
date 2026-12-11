@@ -12,9 +12,9 @@ class TransactionQueryLimitsTest {
   }
 
   @Test
-  fun `the existing list limits are unchanged`() {
+  fun `a list request returns at most 100 rows and a request without limit returns 100`() {
     assertEquals(100, TransactionQueryLimits.DEFAULT_LIMIT)
-    assertEquals(1000, TransactionQueryLimits.MAX_LIMIT)
+    assertEquals(100, TransactionQueryLimits.MAX_LIMIT)
   }
 
   @Test

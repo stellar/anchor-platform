@@ -4,6 +4,7 @@ import static org.stellar.anchor.util.TransactionQueryLimits.DEFAULT_LIMIT;
 import static org.stellar.anchor.util.TransactionQueryLimits.MAX_LIMIT;
 import static org.stellar.anchor.util.TransactionQueryLimits.exceedsCursorLimit;
 
+import jakarta.persistence.Tuple;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -101,15 +102,17 @@ public class JdbcSep6TransactionStore implements Sep6TransactionStore {
 
     if (accountMemo == null) {
       return new ArrayList<>(
-          transactionRepo.findTransactionsWithFilters(
-              accountId,
-              request.getAssetCode(),
-              request.getKind(),
-              noOlderThan,
-              olderThan,
-              pageable));
+          TransactionListRows.toTransactions(
+              transactionRepo.findTransactionsWithFilters(
+                  accountId,
+                  request.getAssetCode(),
+                  request.getKind(),
+                  noOlderThan,
+                  olderThan,
+                  pageable),
+              JdbcSep6Transaction::new));
     } else {
-      List<JdbcSep6Transaction> txns =
+      List<Tuple> txns =
           transactionRepo.findTransactionsWithMemoAndFilters(
               accountId,
               accountMemo,
@@ -118,7 +121,7 @@ public class JdbcSep6TransactionStore implements Sep6TransactionStore {
               noOlderThan,
               olderThan,
               pageable);
-      return new ArrayList<>(txns);
+      return new ArrayList<>(TransactionListRows.toTransactions(txns, JdbcSep6Transaction::new));
     }
   }
 

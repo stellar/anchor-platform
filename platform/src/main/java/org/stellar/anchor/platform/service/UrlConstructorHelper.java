@@ -28,6 +28,11 @@ public class UrlConstructorHelper {
       Map<String, String> data,
       SepTransaction txn,
       List<String> txnFields) {
+    // With no fields there is nothing to extract; building the Platform API response of the
+    // transaction (a copy of every attribute) would only be thrown away.
+    if (txnFields == null || txnFields.isEmpty()) {
+      return;
+    }
     if (txn instanceof JdbcSepTransaction) {
       // if the txn is not a JbcSepTransaction, we can't extract the fields
       GetTransactionResponse platformTxn =

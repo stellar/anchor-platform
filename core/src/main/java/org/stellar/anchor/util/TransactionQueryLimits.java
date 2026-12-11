@@ -15,8 +15,12 @@ public final class TransactionQueryLimits {
   /** Default number of transactions returned when no limit is specified. */
   public static final int DEFAULT_LIMIT = 100;
 
-  /** Maximum number of transactions that can be returned in a single query. */
-  public static final int MAX_LIMIT = 1000;
+  /**
+   * Maximum number of transactions that can be returned in a single query. A {@code limit} above it
+   * is clamped to it. Every listed row costs a conversion and a signed {@code more_info_url}, so
+   * one request is not allowed to ask for more than a default page (HackerOne #4294093, #4294201).
+   */
+  public static final int MAX_LIMIT = 100;
 
   /**
    * Longest {@code paging_id} or {@code no_older_than} a listing request may carry. The transaction
