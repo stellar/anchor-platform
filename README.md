@@ -1,3 +1,20 @@
+> [!WARNING]
+> **The Anchor Platform is deprecated.**
+>
+> This project is no longer under active development and will reach end-of-life (EOL) **no earlier than
+> the end of Q1 2027**. We will announce a firm EOL date here and on the
+> [releases page](https://github.com/stellar/anchor-platform/releases) at least **60 days** in advance.
+>
+> **Until EOL:**
+> - We will only ship fixes for **critical** security vulnerabilities, as determined by the Stellar Development
+>   Foundation.
+> - We are not accepting new features or feature requests.
+>
+> **At EOL:**
+> - This repository will be archived and become read-only.
+> - Existing releases and Docker images will remain available, but will no longer receive updates of any kind,
+>   including security fixes.
+
 [![License](https://badgen.net/badge/license/Apache%202/blue?icon=github&label=License)](https://github.com/stellar/anchor-platform/blob/develop/LICENSE)
 [![GitHub Version](https://badgen.net/github/release/stellar/anchor-platform?icon=github&label=Latest%20release)](https://github.com/stellar/anchor-platform/releases)
 [![Docker](https://badgen.net/badge/Latest%20Release/v5.0.2/blue?icon=docker)](https://hub.docker.com/r/stellar/anchor-platform/tags?page=1&name=5.0.2)
