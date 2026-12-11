@@ -43,6 +43,27 @@ public abstract class SpringConfigAdapter {
     set(to, value);
   }
 
+  /**
+   * Refuses a value that is not an integer or not positive. Used for limits where Tomcat reads zero
+   * or a negative number as "no limit". A missing key is left to {@link #copy}, which refuses it.
+   */
+  protected static void requirePositiveInt(ConfigMap config, String key)
+      throws InvalidConfigException {
+    String value = config.getString(key);
+    if (value == null) {
+      return;
+    }
+    int parsed;
+    try {
+      parsed = Integer.parseInt(value.trim());
+    } catch (NumberFormatException e) {
+      parsed = 0;
+    }
+    if (parsed <= 0) {
+      throw new InvalidConfigException(key + " must be a positive number");
+    }
+  }
+
   protected String get(String name) {
     return props.getProperty(name);
   }
