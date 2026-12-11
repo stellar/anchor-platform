@@ -41,9 +41,9 @@ anchor, allowing businesses to focus on the core business logic necessary to pro
 ## Reporting Security Vulnerabilities
 
 > [!NOTE]
-> Please do not report security vulnerabilities through public GitHub issues. Submit them through our HackerOne
-> program using the report format described in [SECURITY.md](SECURITY.md). Reports that don't follow it are sent back
-> for a rewrite before triage.
+> Please do not report security vulnerabilities through public GitHub issues. Report them privately through
+> [GitHub private vulnerability reporting](https://github.com/stellar/anchor-platform/security/advisories/new).
+> See [SECURITY.md](SECURITY.md) for details.
 
 ## Getting Started
 
