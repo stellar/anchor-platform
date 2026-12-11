@@ -18,7 +18,7 @@ import org.flywaydb.core.api.migration.Context;
 
 /**
  * Replaces U+0000 with U+FFFD in the SEP-31 {@code fields} and {@code required_info_updates}
- * columns (HackerOne #4287827).
+ * columns (HackerOne #4287827), or with {@code ?} when the database encoding is not UTF8.
  *
  * <p>Before V37 both columns were Gson text in {@code VARCHAR(255)}, so a NUL was stored as the six
  * characters {@code \u0000}. V37 casts them to {@code json}, which keeps the escape, but Hibernate
@@ -28,6 +28,10 @@ import org.flywaydb.core.api.migration.Context;
  *
  * <p>The repair parses the JSON, because a text replace cannot tell a NUL escape from an escaped
  * backslash followed by {@code u0000}. A row whose tree holds no NUL is not written.
+ *
+ * <p>U+FFFD shows the value was corrupted without making it look valid. A database in another
+ * encoding (LATIN1, for example) can hold the escape too but cannot store U+FFFD, and writing it
+ * there would fail the migration and stop the server from starting, so {@code ?} is used instead.
  */
 public class V39__replace_nul_in_sep31_json_columns extends BaseJavaMigration {
 
@@ -36,18 +40,40 @@ public class V39__replace_nul_in_sep31_json_columns extends BaseJavaMigration {
   /** The six characters of the JSON escape, used to find candidate rows. */
   private static final String NUL_ESCAPE = "\\u0000";
 
+  /** The database encoding whose rows get U+FFFD; every other encoding gets {@link #FALLBACK}. */
+  private static final String UTF8 = "UTF8";
+
+  public static final char REPLACEMENT = '\uFFFD';
+  public static final char FALLBACK = '?';
+
   private static final Gson GSON =
       new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
 
   @Override
   public void migrate(Context context) throws Exception {
     Connection connection = context.getConnection();
+    char replacement = replacementFor(serverEncoding(connection));
     for (String column : COLUMNS) {
-      repairColumn(connection, column);
+      repairColumn(connection, column, replacement);
     }
   }
 
-  private static void repairColumn(Connection connection, String column) throws Exception {
+  private static String serverEncoding(Connection connection) throws Exception {
+    try (PreparedStatement statement =
+            connection.prepareStatement("SELECT current_setting('server_encoding')");
+        ResultSet rs = statement.executeQuery()) {
+      rs.next();
+      return rs.getString(1);
+    }
+  }
+
+  /** U+FFFD on a UTF8 database, {@code ?} on any other, where U+FFFD cannot be stored. */
+  public static char replacementFor(String serverEncoding) {
+    return UTF8.equalsIgnoreCase(serverEncoding) ? REPLACEMENT : FALLBACK;
+  }
+
+  private static void repairColumn(Connection connection, String column, char replacement)
+      throws Exception {
     List<String[]> updates = new ArrayList<>();
     String select =
         "SELECT id, "
@@ -60,7 +86,7 @@ public class V39__replace_nul_in_sep31_json_columns extends BaseJavaMigration {
       try (ResultSet rs = statement.executeQuery()) {
         while (rs.next()) {
           JsonElement tree = JsonParser.parseString(rs.getString(2));
-          JsonElement repaired = replaceNul(tree);
+          JsonElement repaired = replaceNul(tree, replacement);
           if (!repaired.equals(tree)) {
             updates.add(new String[] {GSON.toJson(repaired), rs.getString(1)});
           }
@@ -78,29 +104,30 @@ public class V39__replace_nul_in_sep31_json_columns extends BaseJavaMigration {
     }
   }
 
-  /** Returns a copy of the tree with U+0000 replaced by U+FFFD in every string and object key. */
-  static JsonElement replaceNul(JsonElement element) {
+  /** Returns a copy of the tree with U+0000 replaced in every string and object key. */
+  static JsonElement replaceNul(JsonElement element, char replacement) {
     if (element.isJsonObject()) {
       JsonObject copy = new JsonObject();
       for (Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
-        copy.add(replaceNul(entry.getKey()), replaceNul(entry.getValue()));
+        copy.add(
+            replaceNul(entry.getKey(), replacement), replaceNul(entry.getValue(), replacement));
       }
       return copy;
     }
     if (element.isJsonArray()) {
       JsonArray copy = new JsonArray();
       for (JsonElement item : element.getAsJsonArray()) {
-        copy.add(replaceNul(item));
+        copy.add(replaceNul(item, replacement));
       }
       return copy;
     }
     if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
-      return new JsonPrimitive(replaceNul(element.getAsString()));
+      return new JsonPrimitive(replaceNul(element.getAsString(), replacement));
     }
     return element;
   }
 
-  private static String replaceNul(String text) {
-    return text.replace('\u0000', '�');
+  private static String replaceNul(String text, char replacement) {
+    return text.replace('\u0000', replacement);
   }
 }
