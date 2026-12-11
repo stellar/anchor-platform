@@ -96,7 +96,17 @@ public abstract class AbstractControllerExceptionHandler {
         return handleArrayLimit(limit);
       }
     }
-    debugF("Spring is unable to read HTTP message: {}", ex.getMessage());
+    // The message carries what the parser read (Gson's path names the member), so only its kind and
+    // length are logged.
+    Throwable root = ex;
+    while (root.getCause() != null && root.getCause() != root) {
+      root = root.getCause();
+    }
+    String message = ex.getMessage();
+    debugF(
+        "Spring is unable to read HTTP message: {}, length={}",
+        root.getClass().getSimpleName(),
+        message == null ? 0 : message.length());
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(new SepExceptionResponse("Your request body is wrong in some way."));
   }

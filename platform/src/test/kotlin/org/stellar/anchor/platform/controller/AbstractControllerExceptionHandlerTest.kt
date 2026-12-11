@@ -629,3 +629,44 @@ class TypeMismatchHandlerTest {
     verify(exactly = 1) { Sentry.captureException(any()) }
   }
 }
+
+/** S10LOG-29 (#4292231): an unreadable body is logged by its cause class and length. */
+@ExtendWith(LockAndMockTest::class)
+class UnreadableBodyHandlerTest {
+  private val logger = CapturingLogger()
+  private val name = "a".repeat(100_000)
+
+  @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `an unreadable body logs the cause class and the length, not the message`() {
+    every { Log.getLogger() } returns logger
+    val gson =
+      com.google.gson.JsonSyntaxException(
+        com.google.gson.stream.MalformedJsonException(
+          "Invalid escape sequence at line 1 column 100008 path \$.$name"
+        )
+      )
+    val ex =
+      org.springframework.http.converter.HttpMessageNotReadableException(
+        "JSON parse error: ${gson.message}",
+        gson,
+        org.springframework.mock.http.MockHttpInputMessage(ByteArray(0)),
+      )
+
+    val response = SepControllerExceptionHandler().handleRandomException(ex)
+
+    assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
+    assertEquals(
+      "Your request body is wrong in some way.",
+      (response.body as org.stellar.anchor.api.sep.SepExceptionResponse).error,
+    )
+    assertEquals(
+      listOf(
+        "Spring is unable to read HTTP message: MalformedJsonException, length=${ex.message!!.length}"
+      ),
+      logger.debugLines,
+    )
+    assertTrue(ex.message!!.length > 100_000)
+    assertFalse(logger.allLines.any { it.contains("a".repeat(20)) })
+  }
+}
