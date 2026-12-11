@@ -13,13 +13,27 @@ FROM ubuntu:24.04
 # (CVE-2026-114938 affects earlier builds).
 ARG TEMURIN_RELEASE=jdk-17.0.21.1+2
 ARG TARGETARCH=amd64
+# Lowest libbrotli1 the image may ship (CVE-2026-111497, "Node2Shell", fixed in USN-8956-1).
+# curl pulls libbrotli1 in through libcurl4t64.
+ARG LIBBROTLI1_MIN_VERSION=1.1.0-2ubuntu0.1
 
 RUN bash -c 'echo "Building for arch: $TARGETARCH"'
 
-# Install curl and ca-certificates
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Install curl and ca-certificates, and apply the Ubuntu security updates published at build time
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && apt-get install -y --no-install-recommends \
     curl ca-certificates tar unzip \
  && rm -rf /var/lib/apt/lists/*
+
+# Refuse to build an image that ships a vulnerable libbrotli1
+RUN installed="$(dpkg-query -W -f='${db:Status-Abbrev}${Version}' libbrotli1 2>/dev/null | sed -n 's/^ii *//p')"; \
+    if [ -z "$installed" ]; then \
+      echo "libbrotli1 is absent, CVE-2026-111497 check skipped"; \
+    elif dpkg --compare-versions "$installed" ge "$LIBBROTLI1_MIN_VERSION"; then \
+      echo "libbrotli1 $installed >= $LIBBROTLI1_MIN_VERSION (CVE-2026-111497 fixed)"; \
+    else \
+      echo "libbrotli1 $installed is older than $LIBBROTLI1_MIN_VERSION, which fixes CVE-2026-111497" >&2; \
+      exit 1; \
+    fi
 
 # ---- Install Temurin JDK 17 (version set by TEMURIN_RELEASE above) ----
 RUN JDK_VER="$(echo "${TEMURIN_RELEASE#jdk-}" | tr '+' '_')" && \
