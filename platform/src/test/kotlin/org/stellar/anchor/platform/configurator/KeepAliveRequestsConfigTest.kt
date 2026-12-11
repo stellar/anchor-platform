@@ -19,7 +19,7 @@ class KeepAliveRequestsConfigTest {
     ObjectMapper(YAMLFactory()).readTree(resource("anchor-config-default-values.yaml"))
 
   @ParameterizedTest
-  @ValueSource(strings = ["sep_server", "platform_server"])
+  @ValueSource(strings = ["sep_server", "platform_server", "payment_observer"])
   fun `max_keep_alive_requests defaults to 1`(section: String) {
     val node = defaults[section]["max_keep_alive_requests"]
     assertTrue(
@@ -30,7 +30,7 @@ class KeepAliveRequestsConfigTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = ["sep_server", "platform_server"])
+  @ValueSource(strings = ["sep_server", "platform_server", "payment_observer"])
   fun `the schema lists max_keep_alive_requests`(section: String) {
     val keys = resource("anchor-config-schema-v1.yaml").lines().map { it.trim() }.toSet()
     assertTrue(keys.contains("$section.max_keep_alive_requests:"), "schema is missing $section")

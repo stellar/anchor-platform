@@ -34,6 +34,7 @@ class KeepAliveRequestsAdapterTest {
       listOf(
         Server("sep_server.max_keep_alive_requests") { SepServerConfigAdapter() },
         Server("platform_server.max_keep_alive_requests") { PlatformServerConfigAdapter() },
+        Server("payment_observer.max_keep_alive_requests") { ObserverConfigAdapter() },
       )
 
     /**
