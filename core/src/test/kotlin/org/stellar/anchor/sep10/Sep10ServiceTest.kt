@@ -2243,6 +2243,28 @@ internal class Sep10ServiceTest {
       )
     }
   }
+
+  // HackerOne #4290990 (CDLEN-10): the reported client_domain of 18,400 combining marks, with the
+  // real ClientDomainHelper, is refused by its length bound before it is parsed or pooled.
+  @Test
+  fun `test createChallenge refuses an over-long client_domain before it is fetched`() {
+    every { sep10Config.isClientAttributionRequired } returns false
+    every { sep10Config.clientAllowList } returns null
+    every { sep10Config.allowedClientDomains } returns emptyList()
+    val overLongClientDomain =
+      ("\u0301".repeat(9_200) + "\u0316".repeat(9_200)).also { assertEquals(18_400, it.length) }
+    val cr =
+      ChallengeRequest.builder()
+        .account(TEST_ACCOUNT)
+        .memo(TEST_MEMO)
+        .homeDomain(TEST_HOME_DOMAIN)
+        .clientDomain(overLongClientDomain)
+        .build()
+
+    val ex = assertThrows<SepException> { sep10Service.createChallenge(cr) }
+
+    assertEquals("client_domain is too long.", ex.message)
+  }
 }
 
 fun Sep10Service.validateAuthorizationToken(
