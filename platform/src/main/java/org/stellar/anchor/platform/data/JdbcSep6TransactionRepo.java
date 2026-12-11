@@ -1,5 +1,6 @@
 package org.stellar.anchor.platform.data;
 
+import jakarta.persistence.Tuple;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +16,41 @@ public interface JdbcSep6TransactionRepo
     extends CrudRepository<JdbcSep6Transaction, String>,
         PagingAndSortingRepository<JdbcSep6Transaction, String>,
         AllTransactionsRepository<JdbcSep6Transaction> {
+  /**
+   * The attributes the transaction list selects: every persistent attribute of the entity except
+   * {@code stellarTransactions}, which is up to 0.85 MB per row and which no list answer returns
+   * (HackerOne #4294093, #4294201). Each is selected under its own name, so a row is rebuilt from
+   * the {@link jakarta.persistence.Tuple} field by field; a drift test fails when the entity gains
+   * an attribute missing here.
+   */
+  String LIST_SELECT =
+      "t.id AS id, t.version AS version, t.status AS status, "
+          + "t.updatedAt AS updatedAt, t.amountExpected AS amountExpected, "
+          + "t.amountIn AS amountIn, t.amountInAsset AS amountInAsset, "
+          + "t.amountOut AS amountOut, t.amountOutAsset AS amountOutAsset, "
+          + "t.amountFee AS amountFee, t.amountFeeAsset AS amountFeeAsset, "
+          + "t.feeDetailsList AS feeDetailsList, t.startedAt AS startedAt, "
+          + "t.completedAt AS completedAt, "
+          + "t.transferReceivedAt AS transferReceivedAt, "
+          + "t.userActionRequiredBy AS userActionRequiredBy, "
+          + "t.stellarTransactionId AS stellarTransactionId, "
+          + "t.externalTransactionId AS externalTransactionId, "
+          + "t.requestClientIpAddress AS requestClientIpAddress, "
+          + "t.statusEta AS statusEta, t.kind AS kind, "
+          + "t.transactionId AS transactionId, t.type AS type, "
+          + "t.requestAssetCode AS requestAssetCode, "
+          + "t.requestAssetIssuer AS requestAssetIssuer, "
+          + "t.webAuthAccount AS webAuthAccount, "
+          + "t.webAuthAccountMemo AS webAuthAccountMemo, "
+          + "t.withdrawAnchorAccount AS withdrawAnchorAccount, "
+          + "t.fromAccount AS fromAccount, t.toAccount AS toAccount, t.memo AS memo, "
+          + "t.memoType AS memoType, t.clientDomain AS clientDomain, "
+          + "t.clientName AS clientName, t.quoteId AS quoteId, t.message AS message, "
+          + "t.refunds AS refunds, t.refundMemo AS refundMemo, "
+          + "t.refundMemoType AS refundMemoType, "
+          + "t.requiredInfoMessage AS requiredInfoMessage, "
+          + "t.requiredInfoUpdates AS requiredInfoUpdates, "
+          + "t.instructions AS instructions, t.fields AS fields";
 
   @NotNull
   Optional<JdbcSep6Transaction> findById(@NonNull String id);
@@ -38,14 +74,16 @@ public interface JdbcSep6TransactionRepo
    * underlying Stellar account.
    */
   @Query(
-      "SELECT t FROM JdbcSep6Transaction t WHERE t.webAuthAccount = :account"
+      "SELECT "
+          + LIST_SELECT
+          + " FROM JdbcSep6Transaction t WHERE t.webAuthAccount = :account"
           + " AND t.webAuthAccountMemo IS NULL"
           + " AND t.requestAssetCode = :assetCode"
           + " AND (:kind IS NULL OR t.kind = :kind)"
           + " AND t.startedAt > :noOlderThan"
           + " AND t.startedAt < :olderThan"
           + " ORDER BY t.startedAt DESC")
-  List<JdbcSep6Transaction> findTransactionsWithFilters(
+  List<Tuple> findTransactionsWithFilters(
       @Param("account") String account,
       @Param("assetCode") String assetCode,
       @Param("kind") String kind,
@@ -58,14 +96,16 @@ public interface JdbcSep6TransactionRepo
    * #findTransactionsWithFilters} for a memo-less caller.
    */
   @Query(
-      "SELECT t FROM JdbcSep6Transaction t WHERE t.webAuthAccount = :account"
+      "SELECT "
+          + LIST_SELECT
+          + " FROM JdbcSep6Transaction t WHERE t.webAuthAccount = :account"
           + " AND t.webAuthAccountMemo = :accountMemo"
           + " AND t.requestAssetCode = :assetCode"
           + " AND (:kind IS NULL OR t.kind = :kind)"
           + " AND t.startedAt > :noOlderThan"
           + " AND t.startedAt < :olderThan"
           + " ORDER BY t.startedAt DESC")
-  List<JdbcSep6Transaction> findTransactionsWithMemoAndFilters(
+  List<Tuple> findTransactionsWithMemoAndFilters(
       @Param("account") String account,
       @Param("accountMemo") String accountMemo,
       @Param("assetCode") String assetCode,

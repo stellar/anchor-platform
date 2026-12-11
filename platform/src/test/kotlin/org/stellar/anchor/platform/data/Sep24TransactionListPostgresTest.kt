@@ -21,6 +21,7 @@ import org.stellar.anchor.api.sep.sep24.GetTransactionsRequest
 import org.stellar.anchor.api.shared.FeeDescription
 import org.stellar.anchor.platform.data.SepListTestSupport.ENVELOPE_LENGTH
 import org.stellar.anchor.platform.data.SepListTestSupport.RECORDED_TRANSACTIONS
+import org.stellar.anchor.platform.data.SepListTestSupport.heavyStellarTransactions
 import org.stellar.anchor.platform.data.SepListTestSupport.heavyStellarTransactionsJson
 import org.stellar.anchor.platform.data.SepListTestSupport.insertRows
 import org.stellar.anchor.util.GsonUtils
@@ -231,8 +232,7 @@ class Sep24TransactionListPostgresTest {
       refundMemo = "refund-memo"
       refundMemoType = "text"
       quoteId = "quote_1"
-      stellarTransactions =
-        gson.fromJson(heavyStellarTransactionsJson, JdbcSepTransactionHelper.type)
+      stellarTransactions = heavyStellarTransactions()
     }
 
   // SEPLIST-09
@@ -322,13 +322,4 @@ class Sep24TransactionListPostgresTest {
       )
     }
   }
-}
-
-private object JdbcSepTransactionHelper {
-  val type: java.lang.reflect.Type =
-    com.google.gson.reflect.TypeToken.getParameterized(
-        List::class.java,
-        org.stellar.anchor.api.shared.StellarTransaction::class.java,
-      )
-      .type
 }

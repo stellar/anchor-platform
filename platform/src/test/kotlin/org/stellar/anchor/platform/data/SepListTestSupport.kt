@@ -14,20 +14,22 @@ internal object SepListTestSupport {
   const val RECORDED_TRANSACTIONS = 100
   const val ENVELOPE_LENGTH = 8048
 
+  /** The `stellar_transactions` of one attack row. */
+  fun heavyStellarTransactions(): List<StellarTransaction> =
+    (1..RECORDED_TRANSACTIONS).map {
+      StellarTransaction.builder()
+        .id("%064d".format(it))
+        .memo("memo-$it")
+        .memoType("text")
+        .createdAt(Instant.parse("2026-01-01T00:00:00Z"))
+        .envelope("A".repeat(ENVELOPE_LENGTH))
+        .payments(emptyList())
+        .build()
+    }
+
   /** The `stellar_transactions` JSON of one attack row (about 0.85 MB). */
   val heavyStellarTransactionsJson: String by lazy {
-    val transactions =
-      (1..RECORDED_TRANSACTIONS).map {
-        StellarTransaction.builder()
-          .id("%064d".format(it))
-          .memo("memo-$it")
-          .memoType("text")
-          .createdAt(Instant.parse("2026-01-01T00:00:00Z"))
-          .envelope("A".repeat(ENVELOPE_LENGTH))
-          .payments(emptyList())
-          .build()
-      }
-    GsonUtils.getInstance().toJson(transactions)
+    GsonUtils.getInstance().toJson(heavyStellarTransactions())
   }
 
   /**
