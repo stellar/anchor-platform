@@ -1,6 +1,7 @@
 package org.stellar.anchor.platform.data
 
 import com.google.gson.Gson
+import io.mockk.mockk
 import java.time.Instant
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.AfterAll
@@ -19,11 +20,19 @@ import org.springframework.orm.jpa.JpaTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import org.stellar.anchor.api.sep.sep24.GetTransactionsRequest
 import org.stellar.anchor.api.shared.FeeDescription
+import org.stellar.anchor.asset.DefaultAssetService
+import org.stellar.anchor.auth.JwtService
+import org.stellar.anchor.client.DefaultClientService
+import org.stellar.anchor.config.SecretConfig
+import org.stellar.anchor.platform.config.MoreInfoUrlConfig
 import org.stellar.anchor.platform.data.SepListTestSupport.ENVELOPE_LENGTH
 import org.stellar.anchor.platform.data.SepListTestSupport.RECORDED_TRANSACTIONS
 import org.stellar.anchor.platform.data.SepListTestSupport.heavyStellarTransactions
 import org.stellar.anchor.platform.data.SepListTestSupport.heavyStellarTransactionsJson
 import org.stellar.anchor.platform.data.SepListTestSupport.insertRows
+import org.stellar.anchor.platform.service.Sep24MoreInfoUrlConstructor
+import org.stellar.anchor.platform.utils.setupMock
+import org.stellar.anchor.sep24.Sep24Helper
 import org.stellar.anchor.util.GsonUtils
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -321,5 +330,35 @@ class Sep24TransactionListPostgresTest {
         method,
       )
     }
+  }
+
+  // SEPLIST-12: the list path and the single-transaction path build the same answer
+  @Test
+  fun `a listed row is answered exactly like the same row read for the single transaction route`() {
+    TransactionTemplate(context.getBean(JpaTransactionManager::class.java)).execute {
+      repo.save(fullRow())
+    }
+    val secretConfig = mockk<SecretConfig>(relaxed = true).also { it.setupMock() }
+    val assetService = DefaultAssetService.fromJsonResource("test_assets.json")
+    val constructor =
+      Sep24MoreInfoUrlConstructor(
+        assetService,
+        DefaultClientService.fromYamlResourceFile("test_clients.yaml"),
+        MoreInfoUrlConfig("http://localhost:8080/more_info_url", 600, listOf("kind", "status")),
+        JwtService(secretConfig),
+      )
+    fun answer(txn: Any) = gson.toJson(txn).replace(Regex("token=[^&\"]*"), "token=<token>")
+
+    val listed =
+      list(100, memo = "1234").single().let {
+        Sep24Helper.fromTxn(assetService, constructor, it, "en")
+      }
+    val single =
+      store.findByTransactionId("txn_full").let {
+        Sep24Helper.fromTxn(assetService, constructor, it!!, "en")
+      }
+
+    assertTrue(answer(single).contains("txn_full"))
+    assertEquals(answer(single), answer(listed))
   }
 }
