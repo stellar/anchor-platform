@@ -49,7 +49,11 @@ class SepConnectionLimitTest {
   }
 
   /** Starts Boot's Tomcat with the SEP adapter's properties, `max_connections` set or not. */
-  private fun <T> withServer(maxConnections: Int?, block: (Server) -> T): T {
+  private fun <T> withServer(
+    maxConnections: Int?,
+    keepAliveRequests: Int? = null,
+    block: (Server) -> T
+  ): T {
     // See SepTomcatFormLimitsTest: another test leaves Calendar mocked, which breaks Tomcat.
     unmockkStatic(Calendar::class)
     val config = ConfigHelper.loadDefaultConfig()
@@ -59,6 +63,13 @@ class SepConnectionLimitTest {
       config.put(
         "sep_server.max_connections",
         maxConnections.toString(),
+        ConfigMap.ConfigSource.ENV
+      )
+    }
+    if (keepAliveRequests != null) {
+      config.put(
+        "sep_server.max_keep_alive_requests",
+        keepAliveRequests.toString(),
         ConfigMap.ConfigSource.ENV
       )
     }
@@ -198,7 +209,8 @@ class SepConnectionLimitTest {
 
   @Test
   fun `exactly the limit of keep-alive connections are all served twice`() {
-    withServer(limit) { server ->
+    // Reuse needs more than one request per connection; the default of 1 is HackerOne #4296477.
+    withServer(limit, keepAliveRequests = 100) { server ->
       val sockets = (1..limit).map { connect(server.port).apply { soTimeout = 5000 } }
       try {
         repeat(2) { round ->
