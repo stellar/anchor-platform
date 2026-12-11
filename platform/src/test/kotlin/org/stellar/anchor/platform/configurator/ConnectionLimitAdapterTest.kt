@@ -53,15 +53,15 @@ class ConnectionLimitAdapterTest {
 
   @ParameterizedTest
   @MethodSource("servers")
-  fun `the shipped default of 1000 reaches the connector`(server: Server) {
+  fun `the shipped default of 500 reaches the connector`(server: Server) {
     val adapter = server.adapter()
     val defaults = ConfigHelper.loadDefaultConfig()
 
     adapter.validate(defaults)
     adapter.updateSpringEnv(defaults)
 
-    assertEquals("1000", adapter.props.getProperty("server.tomcat.max-connections"))
-    assertEquals(1000, maxConnectionsOf(adapter.props))
+    assertEquals("500", adapter.props.getProperty("server.tomcat.max-connections"))
+    assertEquals(500, maxConnectionsOf(adapter.props))
   }
 
   @Test

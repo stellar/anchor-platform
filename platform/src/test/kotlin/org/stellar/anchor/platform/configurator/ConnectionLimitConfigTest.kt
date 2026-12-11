@@ -18,10 +18,10 @@ class ConnectionLimitConfigTest {
 
   @ParameterizedTest
   @ValueSource(strings = ["sep_server", "platform_server", "payment_observer", "event_processor"])
-  fun `max_connections defaults to 1000`(section: String) {
+  fun `max_connections defaults to 500`(section: String) {
     val node = defaults[section]["max_connections"]
     assertTrue(node != null && node.isInt, "$section.max_connections is not an integer: $node")
-    assertEquals(1000, node.asInt())
+    assertEquals(500, node.asInt())
   }
 
   @ParameterizedTest
