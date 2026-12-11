@@ -38,13 +38,6 @@ rates, and off-chain transaction status updates.
 The goal of the Anchor Platform is to abstract all Stellar-specific functionality and requirements for running an
 anchor, allowing businesses to focus on the core business logic necessary to provide these services.
 
-## Reporting Security Vulnerabilities
-
-> [!NOTE]
-> Please do not report security vulnerabilities through public GitHub issues. Report them privately through
-> [GitHub private vulnerability reporting](https://github.com/stellar/anchor-platform/security/advisories/new).
-> See [SECURITY.md](SECURITY.md) for details.
-
 ## Getting Started
 
 To get started, visit the [Anchor Platform documentation](https://developers.stellar.org/docs/platforms/anchor-platform).
