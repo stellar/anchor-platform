@@ -29,6 +29,7 @@ event_processor.client_status_callback.enabled:
 event_processor.context_path:
 event_processor.management_server_port:
 event_processor.max_connections:
+event_processor.max_keep_alive_requests:
 event_processor.port:
 events.enabled:
 events.queue.kafka.batch_size:
