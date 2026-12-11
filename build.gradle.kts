@@ -271,7 +271,7 @@ subprojects {
 
 allprojects {
   group = "org.stellar.anchor-sdk"
-  version = "5.0.1"
+  version = "5.0.2"
 
   tasks.jar {
     manifest {
