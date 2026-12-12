@@ -46,6 +46,7 @@ class MultipartHeaderScanner {
   private final Matcher firstDelimiter;
   private final Matcher delimiter;
   private final Matcher nested = new Matcher(NESTED);
+  private int bytesBeforeViolation = -1;
 
   private State state = State.PREAMBLE;
   // AFTER_DELIMITER: the first of the two bytes after a delimiter, or -1.
@@ -85,6 +86,14 @@ class MultipartHeaderScanner {
   }
 
   /**
+   * How many bytes of the last {@link #scan} call came before the byte that crossed a limit; the
+   * bytes before it are still inside the part's header section.
+   */
+  int bytesBeforeViolation() {
+    return bytesBeforeViolation;
+  }
+
+  /**
    * Scans the next bytes of the body.
    *
    * @return the first limit crossed, or {@code null}; once a limit is crossed the scanner ignores
@@ -95,6 +104,7 @@ class MultipartHeaderScanner {
       Violation violation = next(bytes[i]);
       if (violation != null) {
         state = State.IGNORE;
+        bytesBeforeViolation = i - offset;
         return violation;
       }
     }

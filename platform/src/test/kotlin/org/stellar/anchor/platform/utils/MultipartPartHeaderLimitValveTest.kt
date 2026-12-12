@@ -16,10 +16,8 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.stellar.anchor.platform.utils.MultipartPartHeaderLimitValve.MultipartPartHeaderLimitException
 import org.stellar.anchor.platform.utils.MultipartPartHeaderLimitValve.PartHeaderLimitInputBuffer
 
 class MultipartPartHeaderLimitValveTest {
@@ -81,18 +79,34 @@ class MultipartPartHeaderLimitValveTest {
     val n = buffer.doRead(handler)
     if (n < 0) return null
     val out = ByteArray(n)
-    handler.byteBuffer.duplicate().get(out)
+    handler.byteBuffer.get(out) // consumed, as Tomcat does
     return out
   }
 
   // MPHDR-04
+  /**
+   * The bytes a refused read hands over: a prefix of [chunk] that stops inside a header section.
+   */
+  private fun assertCutInsideHeaders(chunk: ByteArray, got: ByteArray?) {
+    val prefix = got ?: ByteArray(0)
+    assertTrue(prefix.size < chunk.size, "the offending byte is not handed over")
+    assertArrayEquals(chunk.copyOf(prefix.size), prefix, "a prefix of the chunk")
+    val text = prefix.toString(Charsets.ISO_8859_1)
+    val sectionStart = text.lastIndexOf("--B\r\n")
+    assertTrue(sectionStart >= 0 || prefix.isEmpty(), "the part's delimiter is handed over: $text")
+    if (sectionStart >= 0) {
+      assertFalse(text.substring(sectionStart).contains("\r\n\r\n"), "the header section is open")
+    }
+  }
+
   @Test
-  fun `the read that completes the line over the limit fails, and later reads pass through`() {
+  fun `the read that crosses the limit hands over the open header section and then ends the body`() {
     for (direct in listOf(false, true)) {
       val first = bytes(part(0, max))
       val second = bytes(part(1, max + 1))
       val third = bytes("anything after\r\n" + part(2, 50) + "--B--\r\n")
-      val buffer = wrapper(Source(listOf(first, second, third)))
+      val source = Source(listOf(first, second, third))
+      val buffer = wrapper(source)
       val handler = Handler(direct)
 
       assertArrayEquals(
@@ -100,21 +114,47 @@ class MultipartPartHeaderLimitValveTest {
         read(buffer, handler),
         "a part at the limit is handed over unchanged"
       )
-      assertThrows(MultipartPartHeaderLimitException::class.java) { buffer.doRead(handler) }
-      assertArrayEquals(third, read(buffer, handler), "after the refusal reads pass through")
-      assertEquals(null, read(buffer, handler))
+      val cut = read(buffer, handler)
+      assertCutInsideHeaders(second, cut)
+      assertTrue(cut!!.isNotEmpty())
+      assertEquals(
+        max + 1,
+        cut.toString(Charsets.ISO_8859_1).split("\r\n").size - 1,
+        "every line up to the limit, delimiter included, and nothing of the line after"
+      )
+      assertEquals(-1, buffer.doRead(handler), "the body ends after the cut")
+      assertEquals(0, handler.byteBuffer.remaining(), "nothing is left in the buffer")
+      assertEquals(-1, buffer.doRead(handler), "the body stays ended")
+      assertArrayEquals(third, read(source, handler), "the rest stays unread in the original")
     }
   }
 
   @Test
-  fun `a nested multipart mixed part fails the read`() {
+  fun `a crossing at the first byte of a read ends the body at once`() {
+    val whole = bytes(part(0, max + 1))
+    // Split right before the byte that crosses the limit.
+    val probe = wrapper(Source(listOf(whole)))
+    val k = read(probe, Handler())!!.size
+    val buffer = wrapper(Source(listOf(whole.copyOf(k), whole.copyOfRange(k, whole.size))))
+    val handler = Handler()
+
+    assertArrayEquals(whole.copyOf(k), read(buffer, handler))
+    assertEquals(-1, buffer.doRead(handler))
+    assertEquals(0, handler.byteBuffer.remaining())
+  }
+
+  @Test
+  fun `a nested multipart mixed part ends the body inside its header section`() {
     val body =
       bytes(
         "--B\r\nContent-Disposition: form-data; name=\"f\"\r\nContent-Type: multipart/mixed; boundary=C\r\n\r\n"
       )
-    assertThrows(MultipartPartHeaderLimitException::class.java) {
-      wrapper(Source(listOf(body))).doRead(Handler())
-    }
+    val buffer = wrapper(Source(listOf(body)))
+    val handler = Handler()
+    val cut = read(buffer, handler)
+    assertCutInsideHeaders(body, cut)
+    assertFalse(cut!!.toString(Charsets.ISO_8859_1).contains("multipart/mixed"))
+    assertEquals(-1, buffer.doRead(handler))
   }
 
   // MPHDR-04: exactly one log line per refusal, with no header text
@@ -123,8 +163,8 @@ class MultipartPartHeaderLimitValveTest {
     val log = RecordingLogger().install()
     val buffer = wrapper(Source(listOf(bytes(part(0, max + 1, secret = "zz-secret")))))
 
-    assertThrows(MultipartPartHeaderLimitException::class.java) { buffer.doRead(Handler()) }
     buffer.doRead(Handler())
+    assertEquals(-1, buffer.doRead(Handler()))
 
     val warnings = log.linesAt("warn")
     assertEquals(1, warnings.size, "lines: ${log.lines}")
@@ -196,12 +236,7 @@ class MultipartPartHeaderLimitValveTest {
       listOf(
         "returns" to { _ -> },
         "throws" to { _ -> throw IllegalStateException("boom") },
-        "refused" to
-          { coyote ->
-            assertThrows(MultipartPartHeaderLimitException::class.java) {
-              coyote.inputBuffer.doRead(Handler())
-            }
-          },
+        "refused" to { coyote -> assertEquals(-1, coyote.inputBuffer.doRead(Handler())) },
       )
     for ((label, during) in cases) {
       val coyote = org.apache.coyote.Request()

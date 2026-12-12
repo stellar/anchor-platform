@@ -26,9 +26,12 @@ import org.stellar.anchor.platform.utils.MultipartHeaderScanner.Violation;
  * parts of a nested {@code multipart/mixed} body are not counted at all. Tomcat has no setting for
  * either, so this valve wraps the input buffer of the Coyote request, as {@link
  * RequestBodyReadDeadlineValve} does, and follows the body with a {@link MultipartHeaderScanner} as
- * Tomcat reads it. The read that would hand over the offending line fails instead; Tomcat's parse
- * stops there and the application sees a multipart parse failure. Later reads pass through
- * unscanned, so the rest of the body can be drained.
+ * Tomcat reads it. The read that would hand over the offending byte hands over only the bytes
+ * before it and then ends the body: Tomcat's parser stops inside a part's header section, fails on
+ * the early end, and the application sees a multipart parse failure and answers 400. The wrapper
+ * does not throw, because Tomcat answers any read error with its own error page before the
+ * application can. The rest of the body stays on the connection, where Tomcat swallows it at the
+ * end of the request as for any body the application did not read.
  */
 public class MultipartPartHeaderLimitValve extends ValveBase {
   private final int maxPartHeaderLines;
@@ -85,13 +88,7 @@ public class MultipartPartHeaderLimitValve extends ValveBase {
     return MultipartHeaderScanner.forContentType(contentType, maxPartHeaderLines);
   }
 
-  public static class MultipartPartHeaderLimitException extends IOException {
-    public MultipartPartHeaderLimitException(String message) {
-      super(message);
-    }
-  }
-
-  /** Delivers the body from the original buffer and fails the read that crosses a limit. */
+  /** Delivers the body from the original buffer and ends it at the read that crosses a limit. */
   static class PartHeaderLimitInputBuffer implements InputBuffer {
     private final InputBuffer delegate;
     private final MultipartHeaderScanner scanner;
@@ -99,6 +96,7 @@ public class MultipartPartHeaderLimitValve extends ValveBase {
     private final String method;
     private final String uri;
     private boolean refused = false;
+    private int violationOffset;
     private byte[] scratch;
 
     PartHeaderLimitInputBuffer(
@@ -116,11 +114,16 @@ public class MultipartPartHeaderLimitValve extends ValveBase {
 
     @Override
     public int doRead(ApplicationBufferHandler handler) throws IOException {
+      if (refused) {
+        return -1;
+      }
       int n = delegate.doRead(handler);
-      if (n <= 0 || refused) {
+      if (n <= 0) {
         return n;
       }
-      Violation violation = scan(handler.getByteBuffer(), n);
+      ByteBuffer buffer = handler.getByteBuffer();
+      int position = buffer.position();
+      Violation violation = scan(buffer, n);
       if (violation == null) {
         return n;
       }
@@ -130,7 +133,11 @@ public class MultipartPartHeaderLimitValve extends ValveBase {
               ? "a part nests a multipart/mixed body"
               : "a part has more than " + maxLines + " header lines";
       warnF("Refusing the multipart body of {} {}: {}", method, uri, reason);
-      throw new MultipartPartHeaderLimitException("The multipart request was refused: " + reason);
+      // Hand over the header bytes before the offending one, so the parser is inside a header
+      // section when the body ends: an end before the first part would read as zero parts.
+      // Tomcat reads what is left in the buffer before it looks at the end of the stream.
+      buffer.limit(position + violationOffset);
+      return violationOffset > 0 ? violationOffset : -1;
     }
 
     @Override
@@ -143,21 +150,25 @@ public class MultipartPartHeaderLimitValve extends ValveBase {
      */
     private Violation scan(ByteBuffer buffer, int n) {
       if (buffer.hasArray()) {
-        return scanner.scan(buffer.array(), buffer.arrayOffset() + buffer.position(), n);
+        Violation violation =
+            scanner.scan(buffer.array(), buffer.arrayOffset() + buffer.position(), n);
+        violationOffset = scanner.bytesBeforeViolation();
+        return violation;
       }
       ByteBuffer view = buffer.duplicate();
       if (scratch == null) {
         scratch = new byte[8192];
       }
-      int left = n;
-      while (left > 0) {
-        int chunk = Math.min(left, scratch.length);
+      int done = 0;
+      while (done < n) {
+        int chunk = Math.min(n - done, scratch.length);
         view.get(scratch, 0, chunk);
         Violation violation = scanner.scan(scratch, 0, chunk);
         if (violation != null) {
+          violationOffset = done + scanner.bytesBeforeViolation();
           return violation;
         }
-        left -= chunk;
+        done += chunk;
       }
       return null;
     }
