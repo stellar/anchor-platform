@@ -5,7 +5,8 @@ import java.net.ServerSocket
 import java.util.Calendar
 import org.apache.coyote.http11.AbstractHttp11Protocol
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.boot.SpringApplication
 import org.springframework.boot.WebApplicationType
 import org.springframework.boot.actuate.autoconfigure.endpoint.EndpointAutoConfiguration
@@ -25,11 +26,26 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.PropertiesPropertySource
 
 /**
- * HackerOne #4296477: the actuator runs its own Tomcat on the management port. Boot reapplies the
- * parent's Tomcat customizer to it, so the SEP server's requests-per-connection bound holds there
- * too.
+ * HackerOne #4296477: each server's actuator runs its own Tomcat on the management port. Boot
+ * reapplies the parent's Tomcat customizer to it, so every server's requests-per-connection bound
+ * holds there too.
  */
-class SepManagementKeepAliveTest {
+class ManagementKeepAliveTest {
+  class Server(val section: String, val adapter: () -> SpringConfigAdapter) {
+    override fun toString() = section
+  }
+
+  companion object {
+    @JvmStatic
+    fun servers() =
+      listOf(
+        Server("sep_server") { SepServerConfigAdapter() },
+        Server("platform_server") { PlatformServerConfigAdapter() },
+        Server("payment_observer") { ObserverConfigAdapter() },
+        Server("event_processor") { EventProcessorConfigAdapter() },
+      )
+  }
+
   @Configuration(proxyBeanMethods = false)
   @ImportAutoConfiguration(
     ServletWebServerFactoryAutoConfiguration::class,
@@ -46,16 +62,21 @@ class SepManagementKeepAliveTest {
 
   private fun freePort() = ServerSocket(0).use { it.localPort }
 
-  @Test
-  fun `the management port gets the SEP server's requests-per-connection bound`() {
+  @ParameterizedTest
+  @MethodSource("servers")
+  fun `the management port gets the server's requests-per-connection bound`(server: Server) {
     // See SepTomcatFormLimitsTest: another test leaves Calendar mocked, which breaks Tomcat.
     unmockkStatic(Calendar::class)
-    val adapter = SepServerConfigAdapter()
+    val adapter = server.adapter()
     val config =
       ConfigHelper.loadDefaultConfig().apply {
-        put("sep_server.port", freePort().toString(), ConfigMap.ConfigSource.ENV)
-        put("sep_server.management_server_port", freePort().toString(), ConfigMap.ConfigSource.ENV)
-        put("sep_server.max_keep_alive_requests", "7", ConfigMap.ConfigSource.ENV)
+        put("${server.section}.port", freePort().toString(), ConfigMap.ConfigSource.ENV)
+        put(
+          "${server.section}.management_server_port",
+          freePort().toString(),
+          ConfigMap.ConfigSource.ENV
+        )
+        put("${server.section}.max_keep_alive_requests", "7", ConfigMap.ConfigSource.ENV)
       }
     adapter.updateSpringEnv(config)
 
