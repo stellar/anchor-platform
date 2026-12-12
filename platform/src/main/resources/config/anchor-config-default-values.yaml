@@ -155,6 +155,10 @@ payment_observer:
   # port. Each open connection holds up to about 220 KB of heap while it waits for a request; see
   # `sep_server.max_connections` for how to size it.
   max_connections: 500
+  # The maximum number of requests the payment observer answers on one connection before it closes it,
+  # on its port and on its management port. 1 keeps a client that sends many requests and reads no
+  # answer from holding the workers; see `sep_server.max_keep_alive_requests`.
+  max_keep_alive_requests: 1
   #
   # The type of the observer.
   # Currently, only `stellar` is supported.
@@ -196,6 +200,10 @@ event_processor:
   # port. Each open connection holds up to about 220 KB of heap while it waits for a request; see
   # `sep_server.max_connections` for how to size it.
   max_connections: 500
+  # The maximum number of requests the event processor answers on one connection before it closes it,
+  # on its port and on its management port. 1 keeps a client that sends many requests and reads no
+  # answer from holding the workers; see `sep_server.max_keep_alive_requests`.
+  max_keep_alive_requests: 1
   # The configuration of the status callback to the client domain
   client_status_callback:
     # Whether to enable the status callback to the client domain
@@ -220,6 +228,10 @@ platform_server:
   # port. Each open connection holds up to about 220 KB of heap while it waits for a request; see
   # `sep_server.max_connections` for how to size it.
   max_connections: 500
+  # The maximum number of requests the Platform server answers on one connection before it closes it,
+  # on its port and on its management port. 1 keeps a client that sends many requests and reads no
+  # answer from holding the workers; see `sep_server.max_keep_alive_requests`.
+  max_keep_alive_requests: 1
   # The maximum size, in bytes, of a request body the Platform server accepts. Larger requests
   # are rejected with HTTP 413 before they are read into memory.
   max_request_body_size: 1048576
@@ -280,6 +292,16 @@ sep_server:
   # server (ingress-nginx, the Helm chart's default ingress, and most HTTP load balancers) keeps slow or idle
   # connections away from the server; a TCP (L4) forwarder or a directly exposed port does not.
   max_connections: 500
+  # The maximum number of requests the SEP server answers on one connection before it closes it, on its port and on
+  # its management port. A client may send many requests on a connection without waiting for the answers and then
+  # read none of them; the server writes the answers until the connection's buffers are full and then waits, holding
+  # a worker, for up to 60 seconds. Enough such connections hold every worker and no other client is served. With 1,
+  # the server answers one request and closes the connection, and one answer fits the buffers, so no worker waits.
+  # The cost is that a client, or a proxy in front of the server, opens a new connection for each request. A single
+  # answer larger than the buffers (about 16 KB plus what the client allows) can still hold a worker while the client
+  # reads nothing. A proxy that sends the server one request at a time and reads the whole answer (ingress-nginx,
+  # the Helm chart's default ingress) absorbs slow readers; a TCP (L4) forwarder or a directly exposed port does not.
+  max_keep_alive_requests: 1
   # The maximum size, in bytes, of a request body the SEP server accepts, including multipart
   # uploads such as SEP-12 KYC documents. Oversized requests are rejected before the body is read
   # into memory (HTTP 413, or 400 for an oversized multipart body). Raise this to allow larger

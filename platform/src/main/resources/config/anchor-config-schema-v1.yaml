@@ -29,6 +29,7 @@ event_processor.client_status_callback.enabled:
 event_processor.context_path:
 event_processor.management_server_port:
 event_processor.max_connections:
+event_processor.max_keep_alive_requests:
 event_processor.port:
 events.enabled:
 events.queue.kafka.batch_size:
@@ -57,6 +58,7 @@ metrics.prefix:
 payment_observer.context_path:
 payment_observer.management_server_port:
 payment_observer.max_connections:
+payment_observer.max_keep_alive_requests:
 payment_observer.port:
 payment_observer.stellar.initial_event_backoff_time:
 payment_observer.stellar.initial_stream_backoff_time:
@@ -77,6 +79,7 @@ platform_server.max_connections:
 platform_server.max_form_body_size:
 platform_server.max_json_depth:
 platform_server.max_json_nodes:
+platform_server.max_keep_alive_requests:
 platform_server.max_patch_records:
 platform_server.max_request_body_size:
 platform_server.port:
@@ -144,6 +147,7 @@ sep_server.max_connections:
 sep_server.max_form_body_size:
 sep_server.max_json_depth:
 sep_server.max_json_nodes:
+sep_server.max_keep_alive_requests:
 sep_server.max_parameter_count:
 sep_server.max_request_body_size:
 sep_server.port:
