@@ -23,6 +23,8 @@ import org.springframework.transaction.TransactionSystemException
 import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.MultipartException
 import org.stellar.anchor.api.exception.BadRequestException
 import org.stellar.anchor.api.exception.SepCustomerInfoNeededException
 import org.stellar.anchor.api.exception.SepNotAuthorizedException
@@ -301,6 +303,34 @@ class AbstractControllerExceptionHandlerTest {
       assertEquals(fixedBody, handler.handleInternalError(wrapper).error)
       assertEquals("not a db failure", handler.handleInternalError(other1).error)
     }
+  }
+
+  // ---- HackerOne #4298512 / ANCHOR-1679: a multipart body that cannot be read ----
+
+  // MPHDR-01, MPHDR-03 (answer)
+  @Test
+  fun `a multipart parse failure answers 400 with a fixed text that does not repeat the cause`() {
+    val handler = SepControllerExceptionHandler()
+    val cause = java.io.IOException("Header section has more than 512 bytes: zz-attacker-text")
+    val failures =
+      listOf(
+        MultipartException("Failed to parse multipart servlet request", cause),
+        MaxUploadSizeExceededException(10, cause),
+      )
+    for (ex in failures) {
+      val error = handler.handleMultipartError(ex).error
+      assertEquals("The multipart request could not be read.", error)
+      assertFalse(error.contains("zz-attacker-text"))
+    }
+    val method =
+      AbstractControllerExceptionHandler::class.java.declaredMethods.single {
+        it.name == "handleMultipartError"
+      }
+    assertEquals(HttpStatus.BAD_REQUEST, method.getAnnotation(ResponseStatus::class.java).value)
+    assertEquals(
+      listOf(MultipartException::class.java),
+      method.getAnnotation(ExceptionHandler::class.java).value.map { it.java }
+    )
   }
 
   @Test
