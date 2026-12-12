@@ -189,8 +189,16 @@ public class MemoHelper {
       case MEMO_NONE -> null; // No memo
       case MEMO_TEXT -> new String(memoXdr.getText().getBytes(), StandardCharsets.UTF_8);
       case MEMO_ID -> memoXdr.getId().getUint64().getNumber().toString();
-      case MEMO_HASH, MEMO_RETURN ->
-          Base64.getEncoder().encodeToString(memoXdr.getHash().getHash());
+      case MEMO_HASH -> hashToBase64(memoXdr.getHash());
+      // A RETURN memo keeps its bytes in the return-hash arm; the hash arm is null for it.
+      case MEMO_RETURN -> hashToBase64(memoXdr.getRetHash());
     };
+  }
+
+  private static String hashToBase64(Hash hash) {
+    if (hash == null || hash.getHash() == null) {
+      return null;
+    }
+    return Base64.getEncoder().encodeToString(hash.getHash());
   }
 }
