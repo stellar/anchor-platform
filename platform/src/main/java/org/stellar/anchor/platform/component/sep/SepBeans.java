@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.http.converter.json.GsonHttpMessageConverter;
 import org.springframework.util.unit.DataSize;
+import org.springframework.web.multipart.MultipartResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.stellar.anchor.MoreInfoUrlConstructor;
 import org.stellar.anchor.api.callback.CustomerIntegration;
@@ -39,6 +40,7 @@ import org.stellar.anchor.platform.service.SimpleInteractiveUrlConstructor;
 import org.stellar.anchor.platform.utils.BoundedGsonHttpMessageConverter;
 import org.stellar.anchor.platform.utils.FormBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.KotlinSerializationConverterRemover;
+import org.stellar.anchor.platform.utils.MultipartPartHeaderLimitValve;
 import org.stellar.anchor.platform.utils.RequestBodyReadDeadlineValve;
 import org.stellar.anchor.platform.utils.RequestBodySizeLimitFilter;
 import org.stellar.anchor.platform.utils.TransactionCreationRateLimiter;
@@ -200,6 +202,32 @@ public class SepBeans {
           "sep_server.request_body_read_timeout_seconds must be a positive number of seconds");
     }
     return RequestBodyReadDeadlineValve.customizer(seconds);
+  }
+
+  /**
+   * Refuse a multipart part with more than {@code sep_server.max_part_header_lines} header lines,
+   * or one that nests a multipart/mixed body, before Tomcat parses it. See {@link
+   * MultipartPartHeaderLimitValve}.
+   */
+  @Bean
+  public WebServerFactoryCustomizer<TomcatServletWebServerFactory>
+      multipartPartHeaderLimitValveCustomizer(SepServerConfig sepServerConfig)
+          throws InvalidConfigException {
+    int maxPartHeaderLines = sepServerConfig.getMaxPartHeaderLines();
+    if (maxPartHeaderLines <= 0) {
+      throw new InvalidConfigException(
+          "sep_server.max_part_header_lines must be a positive number");
+    }
+    return MultipartPartHeaderLimitValve.customizer(maxPartHeaderLines);
+  }
+
+  /**
+   * Parse multipart bodies only on the SEP routes that accept them. The name replaces the resolver
+   * of Boot's multipart auto-configuration. See {@link SepRouteMultipartResolver}.
+   */
+  @Bean(name = "multipartResolver")
+  public MultipartResolver multipartResolver() {
+    return new SepRouteMultipartResolver();
   }
 
   /**
