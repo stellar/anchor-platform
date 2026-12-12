@@ -149,8 +149,18 @@ public final class LedgerPaymentMatcher {
     }
     // SEP-6 and SEP-24 transactions store a hash memo as hex, SEP-31 transactions as base64; the
     // observer looks each up in its own form, so either form of the ledger memo matches.
-    return expected.memo().equals(MemoHelper.xdrMemoToString(ledgerMemo))
+    // A memo that cannot be read is a memo mismatch, never an exception: an exception here reaches
+    // the RPC caller as an internal error, which the payment observer retries without moving on.
+    return expected.memo().equals(stringForm(ledgerMemo))
         || expected.memo().equals(hexForm(ledgerMemo));
+  }
+
+  private static String stringForm(Memo ledgerMemo) {
+    try {
+      return MemoHelper.xdrMemoToString(ledgerMemo);
+    } catch (RuntimeException ex) {
+      return null;
+    }
   }
 
   private static String hexForm(Memo ledgerMemo) {
