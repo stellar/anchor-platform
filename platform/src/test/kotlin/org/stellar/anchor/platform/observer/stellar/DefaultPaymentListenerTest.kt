@@ -529,6 +529,28 @@ class DefaultPaymentListenerTest {
     }
   }
 
+  @Test
+  fun `test onReceived() queries the SEP-31 store with the value of a RETURN memo`() {
+    // HackerOne #4298194: a RETURN memo keeps its bytes in the return-hash arm.
+    val bytes = ByteArray(32) { 7 }
+    val event = createTestTransferEvent()
+    event.ledgerTransaction.memo =
+      Memo().apply {
+        discriminant = org.stellar.sdk.xdr.MemoType.MEMO_RETURN
+        retHash = org.stellar.sdk.xdr.Hash(bytes)
+      }
+
+    paymentListener.onReceived(event)
+
+    verify(exactly = 1) {
+      sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
+        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        java.util.Base64.getEncoder().encodeToString(bytes),
+        "pending_sender",
+      )
+    }
+  }
+
   private val underpaidAsset =
     "stellar:FOO:GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
 
