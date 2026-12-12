@@ -9,7 +9,6 @@ import java.io.UnsupportedEncodingException;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.util.ContentCachingRequestWrapper;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 import org.stellar.anchor.platform.config.AppLoggingConfig;
 import org.stellar.anchor.util.Log;
@@ -36,15 +35,14 @@ public class RequestLoggerFilter extends OncePerRequestFilter {
     long startTime = System.currentTimeMillis();
     String clientIpAddress = (String) request.getAttribute(ATTRIBUTE_CLIENT_IP_ADDRESS);
 
-    // ========= Log request and response payload ("body") ========
-    // We CANNOT simply read the request payload here, because then the InputStream would be
-    // consumed and cannot be read again by the actual processing/server.
-    // So we need to apply some stronger magic here :-)
-    ContentCachingRequestWrapper wrappedRequest = new ContentCachingRequestWrapper(request);
+    // The request body is never logged, so the request is not wrapped: a caching wrapper sizes its
+    // buffer from the declared Content-Length, which would let a client that sends one byte of a
+    // large declared body hold that much heap per connection (HackerOne #4299136). Only the
+    // response is cached, to log its body when it is an error.
     ContentCachingResponseWrapper wrappedResponse = new ContentCachingResponseWrapper(response);
 
     // IMPORTANT: This performs the actual request!
-    filterChain.doFilter(wrappedRequest, wrappedResponse);
+    filterChain.doFilter(request, wrappedResponse);
     long duration = System.currentTimeMillis() - startTime;
 
     String principalName =
