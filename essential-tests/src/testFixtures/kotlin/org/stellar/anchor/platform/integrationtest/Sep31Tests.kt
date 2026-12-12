@@ -109,9 +109,8 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
 
     val postTxResponse = createTx(senderCustomer, receiverCustomer)
 
-    // `savedTxn` gets patched directly by a later ordered test (`test patch, get and compare`),
-    // so it must opt out of Sep31EventProcessor's automatic advancement -- otherwise the
-    // reference server's own reaction to this transaction's status races that later patch.
+    // Opt out of Sep31EventProcessor's automatic advancement past pending_sender, so the status
+    // checked below stays one of the two this test accepts.
     runBlocking { anchorReferenceServerClient.skipSep31AutoAdvance(postTxResponse.id) }
 
     // GET Sep31 transaction
@@ -703,7 +702,22 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
   fun `test POST sep31 transactions rejects a 100000-character fields key without echoing it`() {
     // HackerOne #4252491: each new key of this size stayed in Hibernate's JSON mapper until
     // restart.
+    // Since HackerOne #4292231 the JSON reader refuses a member name over 256 characters before
+    // the body is bound, so this key never reaches the fields allowlist.
     val longKey = "k".repeat(100_000)
+    val fields = fieldsOfSerializedLength(255).apply { put(longKey, "x") }
+
+    val ex = assertThrows<SepValidationException> { postWithFields(fields) }
+
+    assertTrue(ex.message!!.contains("The request body is too complex."), ex.message)
+    assertFalse(ex.message!!.contains("k".repeat(65)), "the 400 must not echo the whole key")
+  }
+
+  @Test
+  fun `test POST sep31 transactions rejects a 256-character fields key without echoing it`() {
+    // The longest key the JSON reader lets through still reaches the allowlist, which names only
+    // its first 64 characters.
+    val longKey = "k".repeat(256)
     val fields = fieldsOfSerializedLength(255).apply { put(longKey, "x") }
 
     val ex = assertThrows<SepValidationException> { postWithFields(fields) }
@@ -906,20 +920,57 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
   @Test
   @Order(40)
   fun `test patch, get and compare`() {
+    // This test creates its own transaction instead of patching `savedTxn`: the Gradle retry
+    // reruns only the failed method, where `savedTxn` (set by another test) is not initialized.
+    val (senderCustomer, receiverCustomer) = mkCustomers()
+    val txId = createTx(senderCustomer, receiverCustomer).id
+    runBlocking { anchorReferenceServerClient.skipSep31AutoAdvance(txId) }
+    // Sep31EventProcessor.onTransactionCreated moves the transaction to pending_sender on its own
+    // (request_onchain_funds), whatever the skip registration says. Patching before that lands
+    // races it and fails the optimistic lock, so wait for it; after it, nothing else moves the
+    // transaction.
+    awaitStatus(txId, PENDING_SENDER)
+
     val patch = gson.fromJson(patchRequest, PatchTransactionsRequest::class.java)
-    // create patch request and patch
-    patch.records[0].transaction.id = savedTxn.transaction.id
-    platformApiClient.patchTransaction(patch)
+    patch.records[0].transaction.id = txId
+    patchRetryingOnConflict(patch)
 
     // check if the patched transactions are as expected
-    var afterPatch = platformApiClient.getTransaction(savedTxn.transaction.id)
-    assertEquals(afterPatch.id, savedTxn.transaction.id)
+    var afterPatch = platformApiClient.getTransaction(txId)
+    assertEquals(afterPatch.id, txId)
     JSONAssert.assertEquals(expectedAfterPatch, json(afterPatch), LENIENT)
 
     // Test patch idempotency
-    afterPatch = platformApiClient.getTransaction(savedTxn.transaction.id)
-    assertEquals(afterPatch.id, savedTxn.transaction.id)
+    afterPatch = platformApiClient.getTransaction(txId)
+    assertEquals(afterPatch.id, txId)
     JSONAssert.assertEquals(expectedAfterPatch, json(afterPatch), LENIENT)
+  }
+
+  private fun awaitStatus(txId: String, status: SepTransactionStatus) {
+    val deadline = System.currentTimeMillis() + 60_000
+    var current = platformApiClient.getTransaction(txId).status
+    while (current != status && System.currentTimeMillis() < deadline) {
+      Thread.sleep(250)
+      current = platformApiClient.getTransaction(txId).status
+    }
+    assertEquals(status, current, "transaction $txId did not reach ${status.status} in 60 s")
+  }
+
+  /** Retries a PATCH the platform refused because a concurrent request changed the transaction. */
+  private fun patchRetryingOnConflict(patch: PatchTransactionsRequest) {
+    var attempt = 0
+    while (true) {
+      try {
+        platformApiClient.patchTransaction(patch)
+        return
+      } catch (ex: SepException) {
+        attempt++
+        if (attempt >= 5 || ex.message?.contains("modified by another request") != true) {
+          throw ex
+        }
+        Thread.sleep(500)
+      }
+    }
   }
 }
 
