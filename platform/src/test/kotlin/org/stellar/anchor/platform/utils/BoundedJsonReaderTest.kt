@@ -289,4 +289,49 @@ class BoundedJsonReaderTest {
     val allocated = bean.getThreadAllocatedBytes(id) - before
     assertTrue(allocated < 2 * 1024 * 1024, "allocated $allocated bytes")
   }
+
+  // S10LOG-30 (#4292231): a member name longer than 256 characters is refused when it is read.
+  @Test
+  fun `a member name of exactly 256 characters is read`() {
+    val name = "n".repeat(BoundedJsonReader.MAX_NAME_LENGTH)
+    assertEquals(256, name.length)
+    assertEquals(mapOf(name to 1L), readObject(reader("{\"$name\":1}")))
+  }
+
+  @Test
+  fun `a member name of 257 characters is refused through nextName`() {
+    val name = "n".repeat(257)
+    val ex =
+      assertThrows(JsonStructureLimitException::class.java) {
+        gson.fromJson<Holder>(reader("{\"$name\":1}"), Holder::class.java as java.lang.reflect.Type)
+      }
+    assertEquals(JsonStructureLimitException.NAME_LENGTH, ex.limitName)
+    assertEquals(256, ex.limit)
+  }
+
+  @Test
+  fun `a nested member name of 257 characters is refused`() {
+    val name = "n".repeat(257)
+    assertThrows(JsonStructureLimitException::class.java) {
+      readObject(reader("{\"a\":{\"$name\":1}}"))
+    }
+  }
+
+  @Test
+  fun `a map key of 257 characters is refused`() {
+    val mapType =
+      object : com.google.gson.reflect.TypeToken<Map<String, Map<String, Int>>>() {}.type
+    val name = "n".repeat(257)
+    val ex =
+      assertThrows(JsonStructureLimitException::class.java) {
+        gson.fromJson<Map<String, Map<String, Int>>>(reader("{\"a\":{\"$name\":1}}"), mapType)
+      }
+    assertEquals(JsonStructureLimitException.NAME_LENGTH, ex.limitName)
+  }
+
+  @Test
+  fun `a long string value is not limited by the name length`() {
+    val value = "v".repeat(10_000)
+    assertEquals(mapOf("a" to value), readObject(reader("{\"a\":\"$value\"}")))
+  }
 }

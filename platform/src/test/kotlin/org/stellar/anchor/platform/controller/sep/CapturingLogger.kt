@@ -20,6 +20,8 @@ class CapturingLogger : LegacyAbstractLogger() {
   val debugLines: List<String>
     get() = captured.filter { it.first == Level.DEBUG }.map { it.second }
 
+  fun linesAt(level: Level): List<String> = captured.filter { it.first == level }.map { it.second }
+
   override fun getName(): String = "capturing"
 
   override fun isTraceEnabled(): Boolean = true

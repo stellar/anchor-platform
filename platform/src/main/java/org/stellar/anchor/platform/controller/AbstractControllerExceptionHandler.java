@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.stellar.anchor.api.exception.*;
@@ -36,6 +37,11 @@ import org.stellar.anchor.platform.utils.RpcUtil;
 public abstract class AbstractControllerExceptionHandler {
   static final String INTERNAL_ERROR_MESSAGE = "An internal error occurred.";
 
+  /** The longest exception message sent to Sentry, the same cap as the ERROR log line. */
+  static final int MAX_SENTRY_MESSAGE = 1000;
+
+  private static final String ELLIPSIS = "...";
+
   @ResponseStatus(HttpStatus.BAD_REQUEST)
   @ExceptionHandler({SepValidationException.class, BadRequestException.class})
   public SepExceptionResponse handleBadRequest(AnchorException ex) {
@@ -49,6 +55,23 @@ public abstract class AbstractControllerExceptionHandler {
     debugF("Missing server request parameters: {}", ex.getMessage());
     String name = ex.getParameterName();
     return new SepExceptionResponse(String.format("The \"%s\" parameter is missing.", name));
+  }
+
+  /**
+   * A request parameter that does not convert to its declared type is a client error. Spring puts
+   * the rejected value into the exception message and its cause, so neither is logged nor echoed:
+   * the answer names the parameter and the log line gives the length.
+   */
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+  public SepExceptionResponse handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+    String name = ex.getName();
+    if (ex.getValue() instanceof String) {
+      debugF("Invalid request parameter: {}, length={}", name, ((String) ex.getValue()).length());
+    } else {
+      debugF("Invalid request parameter: {}", name);
+    }
+    return new SepExceptionResponse(String.format("The \"%s\" parameter is invalid.", name));
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -73,7 +96,17 @@ public abstract class AbstractControllerExceptionHandler {
         return handleArrayLimit(limit);
       }
     }
-    debugF("Spring is unable to read HTTP message: {}", ex.getMessage());
+    // The message carries what the parser read (Gson's path names the member), so only its kind and
+    // length are logged.
+    Throwable root = ex;
+    while (root.getCause() != null && root.getCause() != root) {
+      root = root.getCause();
+    }
+    String message = ex.getMessage();
+    debugF(
+        "Spring is unable to read HTTP message: {}, length={}",
+        root.getClass().getSimpleName(),
+        message == null ? 0 : message.length());
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(new SepExceptionResponse("Your request body is wrong in some way."));
   }
@@ -135,13 +168,52 @@ public abstract class AbstractControllerExceptionHandler {
   @ExceptionHandler({Exception.class})
   public SepExceptionResponse handleInternalError(Exception ex) {
     errorEx(ex);
-    captureException(ex);
+    captureException(forSentry(ex));
     // A persistence failure's message carries the driver error and the SQL statement. The
     // operator keeps it in the log and in Sentry; the caller gets a fixed text.
     if (hasPersistenceCause(ex)) {
       return new SepExceptionResponse(INTERNAL_ERROR_MESSAGE);
     }
     return new SepExceptionResponse(ex.getMessage());
+  }
+
+  /**
+   * The exception to send to Sentry: the original when every message in its cause chain fits in
+   * {@link #MAX_SENTRY_MESSAGE} characters, otherwise a copy with each class name, the start of
+   * each message and the original frames, so a request value inside a message is not sent whole.
+   */
+  static Throwable forSentry(Throwable ex) {
+    Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    boolean fits = true;
+    for (Throwable cause = ex; cause != null && visited.add(cause); cause = cause.getCause()) {
+      String message = cause.getMessage();
+      if (message != null && message.length() > MAX_SENTRY_MESSAGE) {
+        fits = false;
+        break;
+      }
+    }
+    if (fits) {
+      return ex;
+    }
+    return boundedCopy(ex, Collections.newSetFromMap(new IdentityHashMap<>()));
+  }
+
+  private static RuntimeException boundedCopy(Throwable ex, Set<Throwable> visited) {
+    visited.add(ex);
+    String message = ex.getMessage();
+    String header = ex.getClass().getName();
+    if (message != null) {
+      if (message.length() > MAX_SENTRY_MESSAGE) {
+        message = message.substring(0, MAX_SENTRY_MESSAGE - ELLIPSIS.length()) + ELLIPSIS;
+      }
+      header = header + ": " + message;
+    }
+    Throwable cause = ex.getCause();
+    RuntimeException copy =
+        new RuntimeException(
+            header, cause == null || visited.contains(cause) ? null : boundedCopy(cause, visited));
+    copy.setStackTrace(ex.getStackTrace());
+    return copy;
   }
 
   private static boolean hasPersistenceCause(Throwable ex) {

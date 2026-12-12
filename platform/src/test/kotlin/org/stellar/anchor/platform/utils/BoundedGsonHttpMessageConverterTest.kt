@@ -177,4 +177,28 @@ class BoundedGsonHttpMessageConverterTest {
     val cause = causeOf("""{"a":1} {"b":2}""", mapType, converter())
     assertInstanceOf(JsonSyntaxException::class.java, cause)
   }
+
+  // S10LOG-30 (#4292231): the reporter's body, a 1,040,000-character member name and an invalid
+  // escape, is refused at the name, before Gson builds a message with it.
+  @Test
+  fun `the reporter body is refused at the member name allocating under 6 MiB`() {
+    val body = "{\"" + "a".repeat(1_040_000) + "\":\"\\q\"}"
+    assertEquals(1_040_009, body.length)
+    val type: Type = org.stellar.anchor.api.sep.sep10.ValidationRequest::class.java
+    val c = converter(maxNodes = 5_000, maxDepth = 32)
+    val bean =
+      java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    val id = Thread.currentThread().id
+    causeOf(body, type, c)
+    val before = bean.getThreadAllocatedBytes(id)
+    val cause = causeOf(body, type, c)
+    val allocated = bean.getThreadAllocatedBytes(id) - before
+
+    assertInstanceOf(JsonStructureLimitException::class.java, cause)
+    assertEquals(
+      JsonStructureLimitException.NAME_LENGTH,
+      (cause as JsonStructureLimitException).limitName,
+    )
+    assertEquals(true, allocated < 6L * 1024 * 1024, "allocated $allocated bytes")
+  }
 }

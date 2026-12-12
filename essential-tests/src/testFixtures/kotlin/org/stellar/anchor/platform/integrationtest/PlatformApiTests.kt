@@ -313,19 +313,56 @@ abstract class PlatformApiTests : PlatformAPITestBase(TestConfig()) {
       sendRpcBatch(requests.subList(0, firstWithHash)).forEach { actual.add(it) }
     }
 
-    val paymentValues =
-      testPaymentValuesOf(sendPaymentFor(platformApiClient.getTransactionByRpc(txId)))!!
+    val payment = sendPaymentFor(platformApiClient.getTransactionByRpc(txId))
+    val paymentValues = testPaymentValuesOf(payment)!!
     val rest =
       JsonArray().apply { requests.subList(firstWithHash, requests.size).forEach { add(it) } }
-    sendRpcBatch(
-        JsonParser.parseString(injectWith(rest.toString(), paymentValues)).asJsonArray.toList()
-      )
-      .forEach { actual.add(it) }
+    val restRequests =
+      JsonParser.parseString(injectWith(rest.toString(), paymentValues)).asJsonArray.toList()
 
-    assertRpcResponses(
-      injectWith(actionResponses, paymentValues, TX_ID_KEY to txId),
-      actual.toString(),
-    )
+    // The payment is real, so the platform's payment observer sees it too and records it on the
+    // transaction itself (DefaultPaymentListener -> notify_onchain_funds_received). Usually this
+    // request lands first; when the observer does, this one is refused. Then the observer's
+    // record of the same payment stands in for it, and the flow goes on from there.
+    val withHash = restRequests.first()
+    val withHashResponse = sendRpcBatch(listOf(withHash)).single()
+    var observerRecordedId: String? = null
+    if (withHashResponse.asJsonObject.has("error") && isNotifyOnchainFundsReceived(withHash)) {
+      if (awaitObserverRecorded(txId, payment.hash)) {
+        observerRecordedId = withHash.asJsonObject.get("id").asString
+      }
+    }
+    if (observerRecordedId == null) actual.add(withHashResponse)
+    if (restRequests.size > 1) {
+      sendRpcBatch(restRequests.subList(1, restRequests.size)).forEach { actual.add(it) }
+    }
+
+    val expected =
+      JsonParser.parseString(injectWith(actionResponses, paymentValues, TX_ID_KEY to txId))
+        .asJsonArray
+    if (observerRecordedId != null) {
+      val kept = JsonArray()
+      expected
+        .filterNot { it.asJsonObject.get("id")?.asString == observerRecordedId }
+        .forEach { kept.add(it) }
+      assertRpcResponses(kept.toString(), actual.toString())
+    } else {
+      assertRpcResponses(expected.toString(), actual.toString())
+    }
+  }
+
+  private fun isNotifyOnchainFundsReceived(request: JsonElement): Boolean =
+    request.asJsonObject.get("method")?.asString == "notify_onchain_funds_received"
+
+  /** Whether the payment observer records the payment with this hash on the transaction. */
+  private fun awaitObserverRecorded(txId: String, hash: String): Boolean {
+    val deadline = System.currentTimeMillis() + 30_000
+    while (System.currentTimeMillis() < deadline) {
+      val txn = platformApiClient.getTransactionByRpc(txId)
+      if (txn.stellarTransactions?.any { it.id == hash } == true) return true
+      Thread.sleep(500)
+    }
+    return false
   }
 
   private fun sendRpcBatch(requests: List<JsonElement>): List<JsonElement> {
