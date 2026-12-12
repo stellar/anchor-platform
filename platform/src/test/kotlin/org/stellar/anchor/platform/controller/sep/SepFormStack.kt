@@ -23,6 +23,7 @@ import org.springframework.http.converter.json.GsonHttpMessageConverter
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import org.stellar.anchor.api.sep.sep10.ValidationResponse
+import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerResponse
 import org.stellar.anchor.auth.WebAuthJwt
 import org.stellar.anchor.filter.AbstractJwtFilter.JWT_TOKEN
 import org.stellar.anchor.platform.component.sep.SepBeans
@@ -132,8 +133,12 @@ class SepFormStack(
           maxParameterCount = 100
           maxPartHeaderLines = 8
         }
+      // Answers the valid multipart PUT sent after a flood; the refused ones never reach it.
+      val sep12 = mockk<Sep12Service>()
+      every { sep12.putCustomer(any(), any()) } returns
+        Sep12PutCustomerResponse.builder().id("c1").build()
       val stack =
-        SepFormStack(sep10, mockk(), mockk(), mockk(), config, args.firstOrNull()?.toInt() ?: 0)
+        SepFormStack(sep10, mockk(), sep12, mockk(), config, args.firstOrNull()?.toInt() ?: 0)
       println("READY ${stack.port}")
       Thread.currentThread().join()
     }
