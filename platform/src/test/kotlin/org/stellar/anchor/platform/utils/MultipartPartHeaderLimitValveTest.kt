@@ -236,7 +236,13 @@ class MultipartPartHeaderLimitValveTest {
       listOf(
         "returns" to { _ -> },
         "throws" to { _ -> throw IllegalStateException("boom") },
-        "refused" to { coyote -> assertEquals(-1, coyote.inputBuffer.doRead(Handler())) },
+        "refused" to
+          { coyote ->
+            val handler = Handler()
+            assertTrue(coyote.inputBuffer.doRead(handler) > 0, "the open header section")
+            handler.byteBuffer.position(handler.byteBuffer.limit())
+            assertEquals(-1, coyote.inputBuffer.doRead(handler), "then the end of the body")
+          },
       )
     for ((label, during) in cases) {
       val coyote = org.apache.coyote.Request()
@@ -251,7 +257,11 @@ class MultipartPartHeaderLimitValveTest {
         }
       val valve = MultipartPartHeaderLimitValve(max).apply { setNext(next) }
 
-      runCatching { valve.invoke(request(upperCase, coyote), mockk(relaxed = true)) }
+      try {
+        valve.invoke(request(upperCase, coyote), mockk(relaxed = true))
+      } catch (e: IllegalStateException) {
+        assertEquals("throws", label, "only the throwing case ends in an exception")
+      }
 
       assertTrue(seen is PartHeaderLimitInputBuffer, "$label: the body is read through the valve")
       assertSame(original, coyote.inputBuffer, "$label: the original buffer is restored")

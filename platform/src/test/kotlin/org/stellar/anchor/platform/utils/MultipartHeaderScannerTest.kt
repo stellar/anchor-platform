@@ -195,6 +195,16 @@ class MultipartHeaderScannerTest {
     assertNull(scanAll(bytes))
   }
 
+  // MPHDR-12: header-like lines right after the closing delimiter, with no empty line between
+  @Test
+  fun `lines right after the closing delimiter are not counted`() {
+    val epilogue = (0 until 50).joinToString("") { "${name(it)}:\r\n" }
+    val bytes = (part(0, 1) + "--B--" + epilogue).toByteArray(Charsets.ISO_8859_1)
+    assertEquals(listOf(2), tomcatHeaderCounts(bytes))
+    assertNull(scanAll(bytes))
+    for (at in 0..bytes.size step 7) assertNull(scanSplit(bytes, at), "split at $at")
+  }
+
   @Test
   fun `delimiter text inside a part body that does not follow CRLF is body`() {
     val text =

@@ -340,6 +340,21 @@ class SepMultipartLimitsTest {
     assertEquals(refused, response.body)
   }
 
+  // MPHDR-08 (L-025: the exact limit after a lone-LF delimiter is accepted)
+  @Test
+  fun `a header section of exactly the limit after a lone LF delimiter reaches the handler`() {
+    answerPut()
+    val text =
+      "--B\nContent-Disposition: form-data; name=\"first_name\"\r\n" +
+        (0 until max - 1).joinToString("") { "${name(it)}:\r\n" } +
+        "\r\nAlice\r\n--B--\r\n"
+
+    val response = put(text.toByteArray(Charsets.ISO_8859_1))
+
+    assertEquals(202, response.status, response.body)
+    assertEquals("Alice", putRequest.captured.firstName)
+  }
+
   // MPHDR-10
   @Test
   fun `a multipart body with no boundary is refused by Tomcat's own parser`() {
