@@ -27,8 +27,12 @@ import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerResponse
 import org.stellar.anchor.auth.WebAuthJwt
 import org.stellar.anchor.filter.AbstractJwtFilter.JWT_TOKEN
 import org.stellar.anchor.platform.component.sep.SepBeans
+import org.stellar.anchor.platform.component.share.RequestLoggerBeans
+import org.stellar.anchor.platform.config.AppLoggingConfig
 import org.stellar.anchor.platform.config.SepServerConfig
+import org.stellar.anchor.platform.utils.ClientIpResolver
 import org.stellar.anchor.platform.utils.TransactionCreationRateLimiter
+import org.stellar.anchor.platform.utils.TrustedProxies
 import org.stellar.anchor.sep10.Sep10Service
 import org.stellar.anchor.sep12.Sep12Service
 import org.stellar.anchor.sep24.Sep24Service
@@ -65,6 +69,7 @@ class SepFormStack(
   config: SepServerConfig,
   port: Int = 0,
   sep24Service: Sep24Service = mockk(relaxed = true),
+  requestLogger: Boolean = false,
 ) : AutoCloseable {
   val probe = ParameterProbeController()
   private val ctx = AnnotationConfigServletWebServerApplicationContext()
@@ -105,6 +110,16 @@ class SepFormStack(
       beans.multipartPartHeaderLimitValveCustomizer(config)
     }
     bean("multipartResolver") { beans.multipartResolver() }
+    if (requestLogger) {
+      // The shared request logger, enabled, as the Helm chart sets it.
+      bean("requestLoggerFilter") {
+        RequestLoggerBeans()
+          .requestLoggerFilter(
+            AppLoggingConfig().apply { isRequestLoggerEnabled = true },
+            ClientIpResolver(TrustedProxies.parse(listOf())),
+          )
+      }
+    }
     bean("tokenFilter") {
       val token = mockk<WebAuthJwt>(relaxed = true)
       FilterRegistrationBean<Filter>(
@@ -138,7 +153,15 @@ class SepFormStack(
       every { sep12.putCustomer(any(), any()) } returns
         Sep12PutCustomerResponse.builder().id("c1").build()
       val stack =
-        SepFormStack(sep10, mockk(), sep12, mockk(), config, args.firstOrNull()?.toInt() ?: 0)
+        SepFormStack(
+          sep10,
+          mockk(),
+          sep12,
+          mockk(),
+          config,
+          args.firstOrNull()?.toInt() ?: 0,
+          requestLogger = System.getProperty("sepStack.requestLogger").toBoolean(),
+        )
       println("READY ${stack.port}")
       Thread.currentThread().join()
     }

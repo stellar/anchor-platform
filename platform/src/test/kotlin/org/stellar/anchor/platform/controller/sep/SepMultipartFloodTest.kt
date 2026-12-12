@@ -23,7 +23,7 @@ class SepMultipartFloodTest {
 
   private class Child(val process: Process, val port: Int, val output: File)
 
-  private fun startChild(): Child {
+  private fun startChild(requestLogger: Boolean = false): Child {
     val output = File.createTempFile("sep-multipart-flood", ".log")
     val java = File(System.getProperty("java.home"), "bin/java").absolutePath
     val process =
@@ -31,6 +31,7 @@ class SepMultipartFloodTest {
           java,
           "-Xmx256m",
           "-XX:+ExitOnOutOfMemoryError",
+          "-DsepStack.requestLogger=$requestLogger",
           "-cp",
           System.getProperty("java.class.path"),
           SepFormStack::class.java.name,
@@ -205,5 +206,40 @@ class SepMultipartFloodTest {
   fun `200 connections of the reporter's body on POST auth do not stop the server`() {
     // /auth does not accept multipart: the body is never parsed and the Content-Type is refused.
     run("POST", "/auth", reporterBody(), "500")
+  }
+
+  // RLOG-01 (HackerOne #4299136): with the request logger on, a body declared at the full
+  // 1 MiB limit with one byte sent must not cost a buffer of the declared size per socket.
+  @Test
+  @Timeout(180)
+  fun `200 sockets declaring a 1 MiB JSON body and sending one byte do not stop the server with the request logger on`() {
+    val child = startChild(requestLogger = true)
+    val sockets = mutableListOf<java.net.Socket>()
+    try {
+      repeat(connections) {
+        val socket = java.net.Socket("127.0.0.1", child.port)
+        socket
+          .getOutputStream()
+          .write(
+            ("POST /auth HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n" +
+                "Content-Length: 1048576\r\n\r\n{")
+              .toByteArray()
+          )
+        socket.getOutputStream().flush()
+        sockets.add(socket)
+      }
+      // Every worker now holds one of these requests with its first body byte read.
+      Thread.sleep(4_000)
+      assertTrue(child.process.isAlive) { "the forked server died:\n${head(child)}" }
+      sockets.forEach { runCatching { it.close() } }
+      sockets.clear()
+      Thread.sleep(1_000)
+
+      assertServerAnswers(child)
+      assertNoOutOfMemory(child)
+    } finally {
+      sockets.forEach { runCatching { it.close() } }
+      stop(child)
+    }
   }
 }

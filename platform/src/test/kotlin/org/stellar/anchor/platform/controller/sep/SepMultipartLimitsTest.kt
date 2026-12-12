@@ -36,6 +36,7 @@ class SepMultipartLimitsTest {
   private val sep24 = mockk<Sep24Service>(relaxed = true)
   private lateinit var stack: SepFormStack
   private lateinit var strict: SepFormStack
+  private lateinit var logged: SepFormStack
 
   private val max = 8
   private val refused = """{"error":"The multipart request could not be read."}"""
@@ -55,12 +56,23 @@ class SepMultipartLimitsTest {
     unmockkStatic(Calendar::class)
     stack = SepFormStack(sep10, mockk(), sep12, mockk(), config(max), sep24Service = sep24)
     strict = SepFormStack(sep10, mockk(), sep12, mockk(), config(3), sep24Service = sep24)
+    logged =
+      SepFormStack(
+        sep10,
+        mockk(),
+        sep12,
+        mockk(),
+        config(max),
+        sep24Service = sep24,
+        requestLogger = true,
+      )
   }
 
   @AfterAll
   fun stop() {
     stack.close()
     strict.close()
+    logged.close()
   }
 
   @BeforeEach
@@ -471,5 +483,32 @@ class SepMultipartLimitsTest {
     assertEquals(202, response.status, response.body)
     assertEquals("John", putRequest.captured.firstName)
     assertEquals("5678", putRequest.captured.bankNumber)
+  }
+
+  // RLOG-01, RLOG-02 (#4299136): with the request logger on, bodies still reach the handlers
+  @Test
+  fun `with the request logger on a JSON and a multipart body still reach the handler`() {
+    val challenge = slot<org.stellar.anchor.api.sep.sep10.ValidationRequest>()
+    every { sep10.validateChallenge(capture(challenge)) } returns
+      org.stellar.anchor.api.sep.sep10.ValidationResponse.of("jwt")
+    answerPut()
+
+    val auth =
+      RawHttp.post(
+        logged.port,
+        "/auth",
+        """{"transaction":"AAAA"}""".toByteArray(),
+        false,
+        "application/json",
+      )
+    val customer = put(body(part("first_name", "Alice", 1)), target = logged)
+    val refusedPart = put(body(part("first_name", "Alice", max + 1)), target = logged)
+
+    assertEquals(200, auth.status, auth.body)
+    assertEquals("AAAA", challenge.captured.transaction)
+    assertEquals(202, customer.status, customer.body)
+    assertEquals("Alice", putRequest.captured.firstName)
+    assertEquals(400, refusedPart.status, refusedPart.body)
+    assertEquals(refused, refusedPart.body)
   }
 }
