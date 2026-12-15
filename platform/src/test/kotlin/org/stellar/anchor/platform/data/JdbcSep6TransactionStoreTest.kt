@@ -5,8 +5,10 @@ import io.mockk.MockKAnnotations
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
+import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import jakarta.persistence.Tuple
 import java.time.Instant
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
@@ -22,6 +24,13 @@ class JdbcSep6TransactionStoreTest {
   @MockK(relaxed = true) private lateinit var txnRepo: JdbcSep6TransactionRepo
 
   private lateinit var store: JdbcSep6TransactionStore
+
+  /** A list row the query selected no column of: the store maps it onto an empty transaction. */
+  private fun rowWithoutColumns(): Tuple =
+    mockk<Tuple> {
+      every { elements } returns emptyList()
+      every { toArray() } returns emptyArray()
+    }
 
   @BeforeEach
   fun setUp() {
@@ -113,7 +122,7 @@ class JdbcSep6TransactionStoreTest {
 
     every {
       txnRepo.findTransactionsWithMemoAndFilters(any(), any(), any(), any(), any(), any(), any())
-    } returns listOf(JdbcSep6Transaction())
+    } returns listOf(rowWithoutColumns())
 
     store.findTransactions("GACCOUNT", "12345", request)
 

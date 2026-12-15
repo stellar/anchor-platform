@@ -47,6 +47,10 @@ class SepServerConfigAdapter extends SpringConfigAdapter {
   void updateSpringEnv(ConfigMap config) throws InvalidConfigException {
     copy(config, "sep_server.context_path", "server.servlet.context-path");
     copy(config, "sep_server.port", "server.port");
+    // Each open connection holds heap before any request is read (HackerOne #4269400).
+    copy(config, "sep_server.max_connections", "server.tomcat.max-connections");
+    // Unread pipelined answers hold a worker in the write (HackerOne #4296477).
+    copy(config, "sep_server.max_keep_alive_requests", "server.tomcat.max-keep-alive-requests");
     set("server.forward-headers-strategy", "none");
     set("spring.mvc.converters.preferred-json-mapper", "gson");
     // No server serves static files. Spring Boot's default resource handler would build a URL from
@@ -65,6 +69,8 @@ class SepServerConfigAdapter extends SpringConfigAdapter {
 
   @Override
   void validate(ConfigMap config) throws InvalidConfigException {
+    requirePositiveInt(config, "sep_server.max_connections");
+    requirePositiveInt(config, "sep_server.max_keep_alive_requests");
     TrustedProxies.parse(trustedProxyEntries(config));
   }
 

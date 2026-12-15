@@ -6,6 +6,7 @@ import java.math.BigInteger
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import org.apache.commons.codec.binary.Hex
 import org.junit.jupiter.api.Test
 import org.stellar.anchor.api.exception.rpc.InvalidParamsException
 import org.stellar.anchor.ledger.LedgerTransaction
@@ -20,6 +21,8 @@ import org.stellar.sdk.Asset
 import org.stellar.sdk.Memo
 import org.stellar.sdk.MuxedAccount
 import org.stellar.sdk.StrKey
+import org.stellar.sdk.xdr.Hash
+import org.stellar.sdk.xdr.MemoType
 import org.stellar.sdk.xdr.OperationType
 
 /**
@@ -200,6 +203,58 @@ class LedgerPaymentMatcherTest {
       ledgerTxn(Memo.hash(HASH_MEMO_HEX), payment()),
       expected(memo = MemoHelper.convertHexToBase64(HASH_MEMO_HEX))
     )
+  }
+
+  private fun xdrMemo(type: MemoType, build: org.stellar.sdk.xdr.Memo.() -> Unit = {}) =
+    org.stellar.sdk.xdr.Memo().apply {
+      discriminant = type
+      build()
+    }
+
+  private fun returnMemo(hex: String) =
+    xdrMemo(MemoType.MEMO_RETURN) { retHash = Hash(Hex.decodeHex(hex)) }
+
+  private fun ledgerTxn(memo: org.stellar.sdk.xdr.Memo, vararg operations: LedgerOperation) =
+    LedgerTransaction.builder().hash(HASH).memo(memo).operations(operations.toList()).build()
+
+  // HackerOne #4298194: a RETURN memo keeps its bytes in the return-hash arm.
+  @Test
+  fun `a RETURN memo with the bytes of a hash memo stored in hex is accepted`() {
+    assertAccepted(ledgerTxn(returnMemo(HASH_MEMO_HEX), payment()), expected(memo = HASH_MEMO_HEX))
+  }
+
+  @Test
+  fun `a RETURN memo with the bytes of a hash memo stored in base64 is accepted`() {
+    assertAccepted(
+      ledgerTxn(returnMemo(HASH_MEMO_HEX), payment()),
+      expected(memo = MemoHelper.convertHexToBase64(HASH_MEMO_HEX))
+    )
+  }
+
+  @Test
+  fun `a RETURN memo with other bytes names the memo`() {
+    val otherHex = "02".repeat(32)
+    val message =
+      rejectionMessage(ledgerTxn(returnMemo(otherHex), payment()), expected(memo = HASH_MEMO_HEX))
+
+    assertContains(message, "memo")
+    assertContains(message, HASH)
+  }
+
+  @Test
+  fun `a ledger memo that cannot be read names the memo instead of throwing`() {
+    // A memo type whose arm is not set: the conversion must not escape as a runtime exception.
+    for (memo in
+      listOf(
+        xdrMemo(MemoType.MEMO_RETURN),
+        xdrMemo(MemoType.MEMO_HASH),
+        xdrMemo(MemoType.MEMO_TEXT),
+        xdrMemo(MemoType.MEMO_ID),
+      )) {
+      val message = rejectionMessage(ledgerTxn(memo, payment()), expected(memo = HASH_MEMO_HEX))
+
+      assertContains(message, "memo", message = "memo type ${memo.discriminant}")
+    }
   }
 
   @Test

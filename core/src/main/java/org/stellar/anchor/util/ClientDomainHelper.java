@@ -43,6 +43,14 @@ public class ClientDomainHelper {
   private static final int MAX_LABEL_LENGTH = 63;
   private static final int MAX_HOST_LENGTH = 253;
 
+  /**
+   * The longest client_domain that can name a host: a 253-character host plus ":65535". A longer
+   * value is refused before it is parsed, because OkHttp's IDN conversion of a host made of
+   * combining marks costs CPU quadratic in its length and cannot be interrupted (HackerOne
+   * #4290990).
+   */
+  static final int MAX_CLIENT_DOMAIN_LENGTH = MAX_HOST_LENGTH + 6;
+
   private static final long BOUNDED_FETCH_TIMEOUT_MS = 2_500;
   private static final long FETCH_CALL_TIMEOUT_MS = 1_000;
   static Dns dns = BoundedDnsResolver.getDefault();
@@ -78,6 +86,7 @@ public class ClientDomainHelper {
 
   public static String fetchSigningKeyFromClientDomainBounded(
       String clientDomain, boolean allowHttpRetry) throws SepException {
+    refuseOverLongClientDomain(clientDomain);
     Future<String> future = null;
     try {
       future =
@@ -112,6 +121,7 @@ public class ClientDomainHelper {
    */
   public static String fetchSigningKeyFromClientDomain(String clientDomain, boolean allowHttpRetry)
       throws SepException {
+    refuseOverLongClientDomain(clientDomain);
     // allowHttpRetry is true for non-public networks (testnet/dev) and false for mainnet.
     // We only enforce SSRF protection on public network because test/dev environments
     // legitimately use localhost and internal addresses as client_domain.
@@ -358,6 +368,7 @@ public class ClientDomainHelper {
    * backslash divergence this method exists to close.
    */
   static String extractHostname(String clientDomain) throws SepException {
+    refuseOverLongClientDomain(clientDomain);
     String host = parseHost("https://" + clientDomain + "/.well-known/stellar.toml");
     if (host == null
         && !clientDomain.contains("\\")
@@ -370,6 +381,13 @@ public class ClientDomainHelper {
       throw new SepException("client_domain could not be resolved");
     }
     return host;
+  }
+
+  private static void refuseOverLongClientDomain(String clientDomain) throws SepException {
+    if (clientDomain != null && clientDomain.length() > MAX_CLIENT_DOMAIN_LENGTH) {
+      infoF("client_domain refused: {} characters", clientDomain.length());
+      throw new SepException("client_domain is too long.");
+    }
   }
 
   private static String parseHost(String url) {

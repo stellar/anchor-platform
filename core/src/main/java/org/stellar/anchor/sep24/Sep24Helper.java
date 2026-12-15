@@ -41,10 +41,51 @@ public class Sep24Helper {
     if (txn.getRefunded() != null) txnR.setRefunded(txn.getRefunded());
   }
 
+  /**
+   * Copies the stored attributes that {@link #setSharedTransactionResponseFields} does not set: the
+   * kind, the status, the status ETA and the refunds as stored. They used to reach the response
+   * through a Gson round trip of the whole transaction, which copied every attribute of the row
+   * (the recorded Stellar payments included) once per listed transaction.
+   */
+  private static void copyStoredFields(TransactionResponse txnR, Sep24Transaction txn) {
+    txnR.setKind(txn.getKind());
+    txnR.setStatus(txn.getStatus());
+    String statusEta = txn.getStatusEta();
+    if (statusEta != null) {
+      // The stored value is a string; converting it as a JSON string keeps the numeric parsing
+      // (and the failure on a non-numeric value) of the round trip this replaced.
+      txnR.setStatus_eta(gson.fromJson(gson.toJson(statusEta), Integer.class));
+    }
+    txnR.setRefunds(toStoredRefunds(txn.getRefunds()));
+  }
+
+  private static Refunds toStoredRefunds(Sep24Refunds stored) {
+    if (stored == null) return null;
+    List<Sep24RefundPayment> storedPayments = stored.getRefundPayments();
+    List<RefundPayment> payments = null;
+    if (storedPayments != null) {
+      payments = new ArrayList<>(storedPayments.size());
+      for (Sep24RefundPayment storedPayment : storedPayments) {
+        if (storedPayment == null) {
+          payments.add(null);
+          continue;
+        }
+        RefundPayment payment = new RefundPayment();
+        payment.setId(storedPayment.getId());
+        payment.setAmount(storedPayment.getAmount());
+        payment.setFee(storedPayment.getFee());
+        payments.add(payment);
+      }
+    }
+    return Refunds.builder()
+        .amountRefunded(stored.getAmountRefunded())
+        .amountFee(stored.getAmountFee())
+        .payments(payments)
+        .build();
+  }
+
   static TransactionResponse updateRefundInfo(
       TransactionResponse response, Sep24Transaction txn, AssetInfo assetInfo) {
-    debugF("Calculating refund information");
-
     if (txn.getRefunds() == null) return response;
 
     List<Sep24RefundPayment> refundPayments = txn.getRefunds().getRefundPayments();
@@ -96,10 +137,6 @@ public class Sep24Helper {
       Sep24Transaction txn,
       String lang)
       throws SepException {
-    debugF(
-        "Converting Sep24Transaction to Transaction Response. kind={}, transactionId={}",
-        txn.getKind(),
-        txn.getTransactionId());
     TransactionResponse response;
     if (txn.getKind().equals(Sep24Transaction.Kind.DEPOSIT.toString())) {
       response = fromDepositTxn(txn, moreInfoUrlConstructor, lang);
@@ -118,9 +155,8 @@ public class Sep24Helper {
   public static TransactionResponse fromDepositTxn(
       Sep24Transaction txn, MoreInfoUrlConstructor moreInfoUrlConstructor, String lang) {
 
-    DepositTransactionResponse txnR =
-        gson.fromJson(gson.toJson(txn), DepositTransactionResponse.class);
-
+    DepositTransactionResponse txnR = new DepositTransactionResponse();
+    copyStoredFields(txnR, txn);
     setSharedTransactionResponseFields(txnR, txn);
 
     txnR.setDepositMemo(txn.getMemo());
@@ -134,9 +170,8 @@ public class Sep24Helper {
   public static WithdrawTransactionResponse fromWithdrawTxn(
       Sep24Transaction txn, MoreInfoUrlConstructor moreInfoUrlConstructor, String lang) {
 
-    WithdrawTransactionResponse txnR =
-        gson.fromJson(gson.toJson(txn), WithdrawTransactionResponse.class);
-
+    WithdrawTransactionResponse txnR = new WithdrawTransactionResponse();
+    copyStoredFields(txnR, txn);
     setSharedTransactionResponseFields(txnR, txn);
 
     txnR.setWithdrawMemo(txn.getMemo());
