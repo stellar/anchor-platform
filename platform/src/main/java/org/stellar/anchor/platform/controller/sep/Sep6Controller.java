@@ -1,9 +1,6 @@
 package org.stellar.anchor.platform.controller.sep;
 
-import static org.stellar.anchor.platform.controller.sep.SepRequestHelper.forLog;
 import static org.stellar.anchor.platform.controller.sep.SepRequestHelper.getClientIpAddress;
-import static org.stellar.anchor.platform.controller.sep.SepRequestHelper.parseFlag;
-import static org.stellar.anchor.platform.controller.sep.SepRequestHelper.parseLimit;
 import static org.stellar.anchor.util.Log.debugF;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,7 +60,7 @@ public class Sep6Controller {
       @RequestParam(value = "amount", required = false) String amount,
       @RequestParam(value = "country_code", required = false) String countryCode,
       @RequestParam(value = "claimable_balances_supported", required = false)
-          String claimableBalancesSupported)
+          Boolean claimableBalancesSupported)
       throws AnchorException {
     debugF("GET /deposit");
     WebAuthJwt token = SepRequestHelper.getToken(request);
@@ -82,7 +79,7 @@ public class Sep6Controller {
             .lang(lang)
             .amount(amount)
             .countryCode(countryCode)
-            .claimableBalancesSupported(parseFlag(claimableBalancesSupported))
+            .claimableBalancesSupported(claimableBalancesSupported)
             .requestClientIpAddress(getClientIpAddress(request))
             .build();
     return sep6Service.deposit(token, startDepositRequest);
@@ -107,7 +104,7 @@ public class Sep6Controller {
       @RequestParam(value = "lang", required = false) String lang,
       @RequestParam(value = "country_code", required = false) String countryCode,
       @RequestParam(value = "claimable_balances_supported", required = false)
-          String claimableBalancesSupported)
+          Boolean claimableBalancesSupported)
       throws AnchorException {
     debugF("GET /deposit-exchange");
     WebAuthJwt token = SepRequestHelper.getToken(request);
@@ -125,7 +122,7 @@ public class Sep6Controller {
             .type(type)
             .lang(lang)
             .countryCode(countryCode)
-            .claimableBalancesSupported(parseFlag(claimableBalancesSupported))
+            .claimableBalancesSupported(claimableBalancesSupported)
             .requestClientIpAddress(getClientIpAddress(request))
             .build();
     return sep6Service.depositExchange(token, startDepositExchangeRequest);
@@ -220,27 +217,26 @@ public class Sep6Controller {
       @RequestParam(value = "asset_code") String assetCode,
       @RequestParam(value = "account", required = false) String account,
       @RequestParam(required = false, value = "kind") String kind,
-      @RequestParam(required = false, value = "limit") String limit,
+      @RequestParam(required = false, value = "limit") Integer limit,
       @RequestParam(required = false, value = "paging_id") String pagingId,
       @RequestParam(required = false, value = "no_older_than") String noOlderThan,
       @RequestParam(required = false, value = "lang") String lang)
       throws SepException {
-    Integer parsedLimit = parseLimit(limit);
     debugF(
         "/transactions asset_code={} kind={} limit={} paging_id={} no_older_than={} lang={}",
-        forLog(assetCode),
-        forLog(kind),
-        parsedLimit,
-        forLog(pagingId),
-        forLog(noOlderThan),
-        forLog(lang));
+        assetCode,
+        kind,
+        limit,
+        pagingId,
+        noOlderThan,
+        lang);
     WebAuthJwt token = SepRequestHelper.getToken(request);
     GetTransactionsRequest getTransactionsRequest =
         GetTransactionsRequest.builder()
             .assetCode(assetCode)
             .account(account)
             .kind(kind)
-            .limit(parsedLimit)
+            .limit(limit)
             .pagingId(pagingId)
             .noOlderThan(noOlderThan)
             .lang(lang)

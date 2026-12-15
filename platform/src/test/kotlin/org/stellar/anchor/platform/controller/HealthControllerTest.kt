@@ -35,17 +35,17 @@ class HealthControllerTest {
 
     // RED should result 500
     every { stellarPaymentObserver.check() } returns PojoHealthCheckResult("observer", RED)
-    var response = healthController.health("all")
+    var response = healthController.health(listOf("all"))
     assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.statusCode)
 
     // GREEN should result 200
     every { stellarPaymentObserver.check() } returns PojoHealthCheckResult("observer", GREEN)
-    response = healthController.health("all")
+    response = healthController.health(listOf("all"))
     assertEquals(HttpStatus.OK, response.statusCode)
 
     // YELLOW should result 200
     every { stellarPaymentObserver.check() } returns PojoHealthCheckResult("observer", YELLOW)
-    response = healthController.health("all")
+    response = healthController.health(listOf("all"))
     assertEquals(HttpStatus.OK, response.statusCode)
   }
 }
