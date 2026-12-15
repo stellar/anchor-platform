@@ -24,6 +24,11 @@ import org.stellar.sdk.exception.InvalidSep10ChallengeException;
 @OnAllSepsEnabled(seps = {"sep10"})
 public class Sep10Controller {
 
+  /** Longest exception message written to the log for a rejected request. */
+  private static final int MAX_LOGGED_MESSAGE_LENGTH = 256;
+
+  private static final String ELLIPSIS = "...";
+
   private final Sep10Service sep10Service;
 
   public Sep10Controller(Sep10Service sep10Service) {
@@ -44,10 +49,10 @@ public class Sep10Controller {
       throws SepException, BadRequestException {
     debugF(
         "GET /auth account={} memo={} home_domain={}, client_domain={}",
-        account,
-        memo,
-        homeDomain,
-        clientDomain);
+        SepRequestHelper.forLog(account),
+        SepRequestHelper.forLog(memo),
+        SepRequestHelper.forLog(homeDomain),
+        SepRequestHelper.forLog(clientDomain));
     ChallengeRequest challengeRequest =
         ChallengeRequest.builder()
             .account(account)
@@ -91,7 +96,11 @@ public class Sep10Controller {
   })
   @ResponseStatus(value = HttpStatus.BAD_REQUEST)
   public SepExceptionResponse handleSepValidationException(Exception ex) {
-    errorEx(ex);
+    // A client error needs no stack trace; the message can repeat a request value, so cut it
+    infoF(
+        "SEP-10 request rejected: {}: {}",
+        ex.getClass().getSimpleName(),
+        abbreviate(ex.getMessage(), MAX_LOGGED_MESSAGE_LENGTH));
     return new SepExceptionResponse(ex.getMessage());
   }
 
@@ -118,5 +127,12 @@ public class Sep10Controller {
   public SepExceptionResponse handleRestClientException(RestClientException ex) {
     errorEx(ex);
     return new SepExceptionResponse(ex.getMessage());
+  }
+
+  private static String abbreviate(String message, int max) {
+    if (message == null || message.length() <= max) {
+      return message;
+    }
+    return message.substring(0, max - ELLIPSIS.length()) + ELLIPSIS;
   }
 }
