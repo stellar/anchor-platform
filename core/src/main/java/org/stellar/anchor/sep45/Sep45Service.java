@@ -52,6 +52,8 @@ public class Sep45Service {
   private static final String KEY_WEB_AUTH_DOMAIN = "web_auth_domain";
   private static final String KEY_WEB_AUTH_DOMAIN_ACCOUNT = "web_auth_domain_account";
   private static final String KEY_NONCE = "nonce";
+  private static final String CLIENT_DOMAIN_IS_SERVER_KEY =
+      "client_domain must not use the server signing key";
   private final StellarNetworkConfig stellarNetworkConfig;
   private final SecretConfig secretConfig;
   private final Sep45Config sep45Config;
@@ -105,18 +107,32 @@ public class Sep45Service {
       throw new InternalServerErrorException(SIMULATE_FAILED);
     } else {
 
-      // Find and sign the authorization entry belonging to the server
-      for (String xdr : simulateTransactionResponse.getResults().get(0).getAuth()) {
+      List<String> xdrs = simulateTransactionResponse.getResults().get(0).getAuth();
+      int serverEntryIndex = -1;
+      for (int i = 0; i < xdrs.size(); i++) {
         try {
-          SorobanAuthorizationEntry entry = SorobanAuthorizationEntry.fromXdrBase64(xdr);
+          SorobanAuthorizationEntry entry = SorobanAuthorizationEntry.fromXdrBase64(xdrs.get(i));
           if (hasAccountCredentials(entry) && matchesKeypairAccount(entry, signingKeypair)) {
-            long sequenceNumber = stellarRpc.getLatestLedger().getSequence().longValue();
-            entry = authorizeEntry(xdr, signingKeypair, sequenceNumber + 10, network);
+            // The server signs only the one entry of web_auth_domain_account: a second entry
+            // for its key would be another require_auth its signature must not satisfy.
+            if (serverEntryIndex != -1) {
+              throw new InternalServerErrorException("Failed to build the challenge");
+            }
+            serverEntryIndex = i;
           }
           authEntries.add(entry);
         } catch (IOException e) {
           throw new InternalServerErrorException("Failed to decode auth xdr");
         }
+      }
+
+      // Sign the authorization entry belonging to the server
+      if (serverEntryIndex != -1) {
+        long sequenceNumber = stellarRpc.getLatestLedger().getSequence().longValue();
+        authEntries.set(
+            serverEntryIndex,
+            authorizeEntry(
+                xdrs.get(serverEntryIndex), signingKeypair, sequenceNumber + 10, network));
       }
     }
 
@@ -145,9 +161,10 @@ public class Sep45Service {
    * @param nonceId the id of the nonce to embed in the arguments
    * @return the arguments for the web_auth_verify function
    * @throws SepException if the client domain is invalid
+   * @throws BadRequestException if the client domain's signing key is the server's signing key
    */
   private SCVal[] createArgsFromRequest(ChallengeRequest request, String nonceId)
-      throws SepException {
+      throws SepException, BadRequestException {
     LinkedHashMap<String, String> argsMap = new LinkedHashMap<>();
     argsMap.put(KEY_ACCOUNT, request.getAccount());
     argsMap.put(KEY_HOME_DOMAIN, request.getHomeDomain());
@@ -164,6 +181,11 @@ public class Sep45Service {
       String clientDomainSigner =
           ClientDomainHelper.fetchSigningKeyFromClientDomainBounded(
               request.getClientDomain(), allowHttpRetry);
+      // The server's signature must never stand in for the client domain's: with the same key,
+      // the contract asks the server's address twice and the server would sign both entries.
+      if (argsMap.get(KEY_WEB_AUTH_DOMAIN_ACCOUNT).equals(clientDomainSigner)) {
+        throw new BadRequestException(CLIENT_DOMAIN_IS_SERVER_KEY);
+      }
       argsMap.put(KEY_CLIENT_DOMAIN, request.getClientDomain());
       argsMap.put(KEY_CLIENT_DOMAIN_ACCOUNT, clientDomainSigner);
     }
@@ -224,6 +246,7 @@ public class Sep45Service {
 
     // Verify that all entries have the same arguments and that the arguments are valid
     SCVal[] firstEntryArgs = {};
+    int serverEntries = 0;
     for (SorobanAuthorizationEntry entry : authEntries.getSorobanAuthorizationEntries()) {
       if (firstEntryArgs.length == 0) {
         firstEntryArgs = entry.getRootInvocation().getFunction().getContractFn().getArgs();
@@ -238,7 +261,13 @@ public class Sep45Service {
       // If the entry is signed by the server, verify the signature
       if (hasAccountCredentials(entry) && matchesKeypairAccount(entry, signingKeypair)) {
         verifyServerSignature(entry, signingKeypair);
+        serverEntries++;
       }
+    }
+    // The server signs one entry; a second one would let its signature satisfy another
+    // require_auth for its key.
+    if (serverEntries > 1) {
+      throw new BadRequestException("Invalid number of server authorization entries");
     }
 
     Map<String, String> argsMap = extractArgs(firstEntryArgs[0].getMap().getSCMap());
@@ -434,6 +463,10 @@ public class Sep45Service {
 
     if (!sep45Config.getWebAuthDomain().equals(argsMap.get(KEY_WEB_AUTH_DOMAIN))) {
       throw new BadRequestException("Invalid web auth domain");
+    }
+
+    if (keyPair.getAccountId().equals(argsMap.get(KEY_CLIENT_DOMAIN_ACCOUNT))) {
+      throw new BadRequestException(CLIENT_DOMAIN_IS_SERVER_KEY);
     }
 
     if (argsMap.containsKey(KEY_CLIENT_DOMAIN)) {
