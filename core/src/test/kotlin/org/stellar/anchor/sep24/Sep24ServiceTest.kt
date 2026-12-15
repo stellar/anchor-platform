@@ -2345,4 +2345,52 @@ internal class Sep24ServiceTest {
       ex.message,
     )
   }
+
+  // --- ANCHOR-1646 (#4289438): the request map (JSON or multipart body) reaches the account bound
+
+  @Test
+  fun `test deposit refuses an account longer than a muxed address`() {
+    val account = "M" + "A".repeat(99_999)
+    assertEquals(100_000, account.length)
+    val ex =
+      assertThrows<SepValidationException> {
+        sep24Service.deposit(
+          createTestWebAuthJwt(),
+          createTestTransactionRequest(account = account)
+        )
+      }
+    assertEquals("account is too long.", ex.message)
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test withdraw refuses an account longer than a muxed address`() {
+    val account = "M" + "A".repeat(99_999)
+    assertEquals(100_000, account.length)
+    val ex =
+      assertThrows<SepValidationException> {
+        sep24Service.withdraw(
+          createTestWebAuthJwt(),
+          createTestTransactionRequest(account = account)
+        )
+      }
+    assertEquals("account is too long.", ex.message)
+    verify(exactly = 0) { txnStore.save(any()) }
+  }
+
+  @Test
+  fun `test deposit and withdraw accept a muxed account of exactly 69 characters`() {
+    val strToken = jwtService.encode(createTestInteractiveJwt(null))
+    every { interactiveUrlConstructor.construct(any(), any(), any(), any()) } returns
+      "${TEST_SEP24_INTERACTIVE_URL}?lang=en&token=$strToken"
+    every { txnStore.save(any()) } returns null
+    val muxed =
+      org.stellar.sdk.MuxedAccount(TEST_ACCOUNT, java.math.BigInteger.valueOf(42L)).address
+    assertEquals(69, muxed.length)
+
+    sep24Service.deposit(createTestWebAuthJwt(), createTestTransactionRequest(account = muxed))
+    sep24Service.withdraw(createTestWebAuthJwt(), createTestTransactionRequest(account = muxed))
+
+    verify(exactly = 2) { txnStore.save(any()) }
+  }
 }
