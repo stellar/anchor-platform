@@ -755,6 +755,25 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
   }
 
   @Test
+  fun `test POST sep31 transactions refuses a fields value holding a NUL as a 400`() {
+    // HackerOne #4287827: PostgreSQL jsonb refuses U+0000, so the INSERT used to answer 500, and a
+    // row stored before V37 with one could never be updated.
+    val fields =
+      hashMapOf(
+        "receiver_routing_number" to "r0123",
+        "receiver_account_number" to "123\u0000456",
+        "type" to "SWIFT"
+      )
+
+    val ex = assertThrows<SepValidationException> { postWithFields(fields) }
+    assertTrue(
+      ex.message!!.contains(
+        "fields.transaction value for [receiver_account_number] contains a NUL character"
+      )
+    )
+  }
+
+  @Test
   fun `test PATCH sep31 transactions merges fields past 255 characters`() {
     val (senderCustomer, receiverCustomer) = mkCustomers()
     val posted = createTx(senderCustomer, receiverCustomer)

@@ -3019,6 +3019,31 @@ class Sep6ServiceTest {
     verify(exactly = 0) { eventSession.publish(any()) }
   }
 
+  // HackerOne #4287827: SEP-6 `fields` is a JSON column bound as jsonb, which refuses U+0000.
+  @Test
+  fun `test patchTransaction refuses a value holding a NUL and changes nothing`() {
+    val txn = createDepositTxn(TEST_ACCOUNT)
+    txn.status = "pending_transaction_info_update"
+    txn.fields = mutableMapOf("a" to "1")
+    txn.requiredInfoUpdates = listOf("dest")
+    every { txnStore.findByTransactionId(txn.id) } returns txn
+    val request =
+      Sep6PatchTransactionRequest.builder()
+        .id(txn.id)
+        .transaction(mapOf("dest" to "123\u0000456"))
+        .build()
+
+    val ex =
+      assertThrows<BadRequestException> {
+        sep6Service.patchTransaction(TestHelper.createWebAuthJwt(TEST_ACCOUNT), request)
+      }
+    assertEquals("transaction value for [dest] contains a NUL character", ex.message)
+    assertEquals(mapOf("a" to "1"), txn.fields)
+    assertEquals("pending_transaction_info_update", txn.status)
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { eventSession.publish(any()) }
+  }
+
   @Test
   fun `test patchTransaction stores a value of exactly 1024 characters`() {
     val txn = createDepositTxn(TEST_ACCOUNT)
