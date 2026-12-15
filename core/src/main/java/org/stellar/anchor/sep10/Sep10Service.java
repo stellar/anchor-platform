@@ -54,6 +54,18 @@ public class Sep10Service implements ISep10Service {
   // the challenge's own signed max_time or sep10Config.getAuthTimeout() (that's the other floor).
   private static final int SEP10_NONCE_CLAIM_MIN_RETENTION_SECONDS = 3600;
 
+  /** A memo id is a uint64: at most 20 digits ({@code 18446744073709551615}). */
+  private static final int MAX_MEMO_LENGTH = 20;
+
+  /**
+   * The longest home_domain or client_domain that is looked at: a 253-character host (the longest
+   * the matcher accepts), a scheme and ":port" come to 267. Same bound as SEP-45.
+   */
+  private static final int MAX_DOMAIN_LENGTH = 300;
+
+  /** A G address is 56 characters and a muxed M address 69; no longer string is an account. */
+  private static final int MAX_ACCOUNT_LENGTH = 69;
+
   final StellarNetworkConfig stellarNetworkConfig;
   final SecretConfig secretConfig;
   final Sep10Config sep10Config;
@@ -92,6 +104,8 @@ public class Sep10Service implements ISep10Service {
       throws SepException, BadRequestException {
     info("Creating SEP-10 challenge.");
 
+    // Refuse values longer than any valid one before they are validated, logged or copied
+    validateChallengeRequestLengths(request);
     // pre validation to be defined by the anchor
     preChallengeRequestValidation(request);
     // Basic request validation, including null, account format, etc
@@ -210,6 +224,21 @@ public class Sep10Service implements ISep10Service {
             memo);
   }
 
+  void validateChallengeRequestLengths(ChallengeRequest request) throws SepValidationException {
+    refuseIfLonger("account", request.getAccount(), MAX_ACCOUNT_LENGTH);
+    refuseIfLonger("memo", request.getMemo(), MAX_MEMO_LENGTH);
+    refuseIfLonger("home_domain", request.getHomeDomain(), MAX_DOMAIN_LENGTH);
+    refuseIfLonger("client_domain", request.getClientDomain(), MAX_DOMAIN_LENGTH);
+  }
+
+  private static void refuseIfLonger(String name, String value, int max)
+      throws SepValidationException {
+    if (value != null && value.length() > max) {
+      infoF("SEP-10 challenge request refused: {} is too long, length={}", name, value.length());
+      throw new SepValidationException(name + " is too long.");
+    }
+  }
+
   @Override
   public Memo validateChallengeRequestMemo(ChallengeRequest request) throws SepException {
     // Validate memo. It should be a positive uint64 integer if not null.
@@ -220,8 +249,9 @@ public class Sep10Service implements ISep10Service {
         return null;
       }
     } catch (NumberFormatException e) {
-      infoF("invalid memo format: {}. Only MEMO_ID is supported", request.getMemo());
-      throw new SepValidationException(format("Invalid memo format: %s", request.getMemo()));
+      infoF(
+          "invalid memo format, length={}. Only MEMO_ID is supported", request.getMemo().length());
+      throw new SepValidationException("Invalid memo format. Only MEMO_ID is supported");
     }
   }
 
@@ -247,8 +277,8 @@ public class Sep10Service implements ISep10Service {
       List<String> allowList = sep10Config.getAllowedClientDomains();
       if (!allowList.contains(request.getClientDomain())) {
         infoF(
-            "client_domain provided ({}) is not in the configured allow list",
-            request.getClientDomain());
+            "client_domain provided is not in the configured allow list, length={}",
+            request.getClientDomain().length());
         throw new SepNotAuthorizedException("unable to process");
       }
     } else if (!custodialWallet
@@ -258,8 +288,8 @@ public class Sep10Service implements ISep10Service {
       List<String> allowList = sep10Config.getAllowedClientDomains();
       if (!allowList.contains(request.getClientDomain())) {
         infoF(
-            "client_domain provided ({}) is not in the configured allow list",
-            request.getClientDomain());
+            "client_domain provided is not in the configured allow list, length={}",
+            request.getClientDomain().length());
         throw new SepNotAuthorizedException("unable to process");
       }
     }
@@ -397,8 +427,8 @@ public class Sep10Service implements ISep10Service {
       debugF("home_domain is not specified. Will use the default: {}", defaultHomeDomain);
       request.setHomeDomain(defaultHomeDomain);
     } else if (!ClientDomainHelper.isDomainNameMatch(sep10Config.getHomeDomains(), homeDomain)) {
-      infoF("Bad home_domain: {}", homeDomain);
-      throw new SepValidationException(format("home_domain [%s] is not supported.", homeDomain));
+      infoF("Bad home_domain, length={}", homeDomain.length());
+      throw new SepValidationException("home_domain is not supported.");
     }
   }
 
@@ -411,7 +441,7 @@ public class Sep10Service implements ISep10Service {
     try {
       KeyPair.fromAccountId(request.getAccount());
     } catch (IllegalArgumentException ex) {
-      infoF("client wallet account ({}) is invalid", request.getAccount());
+      infoF("client wallet account is invalid, length={}", request.getAccount().length());
       throw new SepValidationException("Invalid account.");
     }
   }
