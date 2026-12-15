@@ -14,6 +14,9 @@ import java.util.Arrays;
  * string, number, boolean and null. Member names do not count. Values Gson skips with {@link
  * #skipValue()} are not materialized and are not counted.
  *
+ * <p>A member name longer than {@link #MAX_NAME_LENGTH} is refused as soon as it is read, before
+ * Gson or Spring can copy it into an error message (Gson's path names the member).
+ *
  * <p>An instance holds its own counters and is not shared between requests or threads.
  */
 public class BoundedJsonReader extends JsonReader {
@@ -37,6 +40,9 @@ public class BoundedJsonReader extends JsonReader {
       return new ArrayLimit(member, max);
     }
   }
+
+  /** The longest member name read. The longest name any SEP or Platform DTO declares is 33. */
+  public static final int MAX_NAME_LENGTH = 256;
 
   private final int maxNodes;
   private final int maxDepth;
@@ -105,6 +111,10 @@ public class BoundedJsonReader extends JsonReader {
   }
 
   private void trackName(String name) {
+    if (name.length() > MAX_NAME_LENGTH) {
+      throw new JsonStructureLimitException(
+          JsonStructureLimitException.NAME_LENGTH, MAX_NAME_LENGTH);
+    }
     if (depth == 1) {
       rootMemberName = name;
     }

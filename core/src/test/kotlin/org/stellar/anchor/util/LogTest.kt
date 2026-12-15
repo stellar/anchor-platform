@@ -6,6 +6,8 @@ import io.micrometer.core.instrument.Metrics
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.*
 import io.mockk.impl.annotations.MockK
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.lang.management.ManagementFactory
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
@@ -119,6 +121,82 @@ internal class LogTest {
 
     assertEquals("S1", request.senderId)
     assertEquals("R1", request.receiverId)
+  }
+
+  // S10LOG-15..17: errorEx cuts each exception message at 1000 characters and otherwise writes
+  // what printStackTrace writes.
+  private fun errorExLine(msg: String?, ex: Throwable): String {
+    val lines = mutableListOf<String>()
+    every { Log.getLogger() } returns logger
+    every { logger.error(any<String>()) } answers { lines.add(firstArg()) }
+    Log.errorEx(msg, ex)
+    assertEquals(1, lines.size)
+    return lines.single()
+  }
+
+  private fun printed(ex: Throwable): String {
+    val sw = StringWriter()
+    PrintWriter(sw).use { ex.printStackTrace(it) }
+    return sw.toString()
+  }
+
+  private fun cut(name: String, filler: Char) = "$name: ${filler.toString().repeat(997)}..."
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `errorEx cuts a long message on the exception, its cause and its suppressed exception`() {
+    val cause = IllegalArgumentException("y".repeat(100_000))
+    val ex = IllegalStateException("x".repeat(100_000), cause)
+    ex.addSuppressed(UnsupportedOperationException("z".repeat(100_000)))
+
+    val line = errorExLine(null, ex)
+
+    val lines = line.lines()
+    assertEquals(cut("java.lang.IllegalStateException", 'x'), lines[0])
+    assertTrue(
+      lines.contains("\tSuppressed: " + cut("java.lang.UnsupportedOperationException", 'z'))
+    )
+    assertTrue(lines.contains("Caused by: " + cut("java.lang.IllegalArgumentException", 'y')))
+    listOf('x', 'y', 'z').forEach { assertFalse(line.contains(it.toString().repeat(998))) }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `errorEx writes what printStackTrace writes when every message fits`() {
+    val root = IllegalArgumentException("root")
+    val middle = RuntimeException(null, root)
+    val ex = IllegalStateException("e".repeat(1000), middle)
+    val suppressed = UnsupportedOperationException("suppressed", IllegalStateException("inner"))
+    suppressed.addSuppressed(IllegalStateException("nested"))
+    ex.addSuppressed(suppressed)
+
+    val line = errorExLine(null, ex)
+
+    assertEquals(printed(ex), line)
+    assertTrue(line.startsWith("java.lang.IllegalStateException: " + "e".repeat(1000) + "\n"))
+    assertTrue(line.contains("Caused by: java.lang.RuntimeException\n"))
+    assertTrue(line.contains("more"))
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `errorEx cuts a message of 1001 characters`() {
+    val line = errorExLine(null, IllegalStateException("a".repeat(1001)))
+
+    assertTrue(line.startsWith(cut("java.lang.IllegalStateException", 'a') + "\n"))
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `errorEx stops at a circular cause chain and keeps the message line first`() {
+    val a = IllegalStateException("a")
+    val b = IllegalArgumentException("b", a)
+    a.initCause(b)
+
+    val line = errorExLine("Hello", a)
+
+    assertEquals("Hello\n" + printed(a), line)
+    assertTrue(line.contains("[CIRCULAR REFERENCE: java.lang.IllegalStateException: a]"))
   }
 
   @Test

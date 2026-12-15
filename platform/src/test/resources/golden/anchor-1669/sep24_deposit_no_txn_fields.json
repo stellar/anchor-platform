@@ -1,0 +1,45 @@
+{
+  "answer": {
+    "deposit_memo": "memo-1",
+    "deposit_memo_type": "text",
+    "id": "txn_123",
+    "kind": "deposit",
+    "status": "pending_anchor",
+    "more_info_url": "http://localhost:8080/more_info_url?transaction_id=txn_123&token=<token>",
+    "amount_in": "100",
+    "amount_in_asset": "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "amount_out": "95",
+    "amount_out_asset": "iso4217:USD",
+    "fee_details": {
+      "total": "5",
+      "asset": "iso4217:USD",
+      "details": [
+        {
+          "name": "Service fee",
+          "description": "the fee",
+          "amount": "5"
+        }
+      ]
+    },
+    "quote_id": "quote_1",
+    "started_at": "2026-01-01T01:02:03Z",
+    "completed_at": "2026-01-03T04:05:06Z",
+    "user_action_required_by": "2026-01-09T00:00:00Z",
+    "stellar_transaction_id": "stellar_tx_1",
+    "external_transaction_id": "external_tx_1",
+    "message": "a message",
+    "refunded": false,
+    "from": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "to": "IBAN123"
+  },
+  "more_info_token_claims": {
+    "aud": [
+      "sep24_more_info"
+    ],
+    "client_domain": "lobstr.co",
+    "client_name": "lobstr",
+    "data": {
+      "lang": "en"
+    }
+  }
+}
