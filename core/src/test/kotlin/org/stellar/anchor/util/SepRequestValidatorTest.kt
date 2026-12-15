@@ -4,13 +4,21 @@ import io.mockk.MockKAnnotations
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
 import io.mockk.mockk
+import io.mockk.verify
+import java.lang.management.ManagementFactory
 import java.math.BigDecimal
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.slf4j.Logger
+import org.stellar.anchor.LockAndMockStatic
+import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.TestConstants.Companion.TEST_ASSET
 import org.stellar.anchor.TestHelper
 import org.stellar.anchor.api.asset.DepositWithdrawOperation
@@ -22,6 +30,7 @@ import org.stellar.anchor.asset.AssetService
 import org.stellar.anchor.client.ClientService
 import org.stellar.anchor.client.CustodialClient
 
+@ExtendWith(LockAndMockTest::class)
 class SepRequestValidatorTest {
   @MockK(relaxed = true) lateinit var assetService: AssetService
   @MockK(relaxed = true) lateinit var clientService: ClientService
@@ -593,5 +602,187 @@ class SepRequestValidatorTest {
     assertThrows<SepValidationException> {
       requestValidator.validateDestinationAccount(muxedWebAuth, muxedAttacker)
     }
+  }
+
+  // --- ANCHOR-1646 (#4289438): an account longer than a muxed address is refused before it is
+  // classified, decoded or logged
+
+  companion object {
+    // one shared copy: a per-instance property would allocate 1 MB for every test of the class
+    private val reportedAccount = "M" + "A".repeat(1_039_999)
+    private val undecodableMuxed = "M" + "A".repeat(68)
+  }
+
+  private fun validMuxed(base: String): String =
+    org.stellar.sdk.MuxedAccount(base, java.math.BigInteger.valueOf(42L)).address
+
+  /** Routes Log's logger to a mock and returns every logged line as format plus its arguments. */
+  private fun captureLog(): MutableList<List<Any?>> {
+    val logger = mockk<Logger>(relaxed = true)
+    val lines = mutableListOf<List<Any?>>()
+    every { Log.getLogger() } returns logger
+    every { logger.info(any<String>(), *anyVararg()) } answers { lines.add(flatten(args)) }
+    every { logger.warn(any<String>(), *anyVararg()) } answers { lines.add(flatten(args)) }
+    every { logger.info(any<String>()) } answers { lines.add(flatten(args)) }
+    every { logger.warn(any<String>()) } answers { lines.add(flatten(args)) }
+    return lines
+  }
+
+  private fun flatten(args: List<Any?>): List<Any?> =
+    args.flatMap { if (it is Array<*>) it.toList() else listOf(it) }
+
+  @Test
+  fun `test validateDestinationAccount refuses the reported muxed account as too long`() {
+    assertEquals(1_040_000, reportedAccount.length)
+    val ex =
+      assertThrows<SepValidationException> {
+        requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, reportedAccount)
+      }
+    assertEquals("account is too long.", ex.message)
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["G", "C", "M"])
+  fun `test validateDestinationAccount refuses an over-long account of any type`(prefix: String) {
+    val account = prefix + "A".repeat(1_039_999)
+    val ex =
+      assertThrows<SepValidationException> {
+        requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, account)
+      }
+    assertEquals("account is too long.", ex.message)
+  }
+
+  @Test
+  fun `test validateDestinationAccount refuses an account of 70 characters`() {
+    val account = "M" + "A".repeat(69)
+    assertEquals(70, account.length)
+    val ex =
+      assertThrows<SepValidationException> {
+        requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, account)
+      }
+    assertEquals("account is too long.", ex.message)
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test validateDestinationAccount logs nothing and asks no client config for an over-long account`() {
+    val lines = captureLog()
+    assertThrows<SepValidationException> {
+      requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, reportedAccount)
+    }
+    assertTrue(lines.isEmpty(), "logged: ${lines.map { it.first() }}")
+    verify(exactly = 0) { clientService.getClientConfigBySigningKey(any()) }
+  }
+
+  @Test
+  fun `test validateDestinationAccount refuses the reported account in under 1 MiB`() {
+    val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    val account = reportedAccount
+    // warm up so class loading is not counted
+    repeat(3) {
+      assertThrows<SepValidationException> {
+        requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, account)
+      }
+    }
+    val threadId = Thread.currentThread().id
+    val before = threads.getThreadAllocatedBytes(threadId)
+    try {
+      requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, account)
+    } catch (ignored: SepValidationException) {}
+    val allocated = threads.getThreadAllocatedBytes(threadId) - before
+    assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes")
+  }
+
+  @Test
+  fun `test validateAccount refuses an account of 70 characters and the reported account`() {
+    val seventy = "M" + "A".repeat(69)
+    assertEquals(70, seventy.length)
+    for (account in listOf(seventy, reportedAccount)) {
+      val ex = assertThrows<SepValidationException> { requestValidator.validateAccount(account) }
+      assertEquals("account is too long.", ex.message)
+    }
+  }
+
+  @Test
+  fun `test a valid muxed account of exactly 69 characters is accepted by both methods`() {
+    val muxed = validMuxed(TestHelper.TEST_ACCOUNT)
+    assertEquals(69, muxed.length)
+    requestValidator.validateAccount(muxed)
+    requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, muxed)
+  }
+
+  @Test
+  fun `test an undecodable muxed account of exactly 69 characters keeps today's answers`() {
+    assertEquals(69, undecodableMuxed.length)
+    val mismatch =
+      assertThrows<SepValidationException> {
+        requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, undecodableMuxed)
+      }
+    assertEquals(SepRequestValidator.ERR_TOKEN_ACCOUNT_MISMATCH, mismatch.message)
+    val invalid =
+      assertThrows<SepValidationException> { requestValidator.validateAccount(undecodableMuxed) }
+    assertEquals("invalid account $undecodableMuxed", invalid.message)
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test a muxed account that fails to decode is logged in its short form`() {
+    val lines = captureLog()
+    assertThrows<SepValidationException> {
+      requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, undecodableMuxed)
+    }
+    val demux = lines.filter { it.first() == "Failed to demux destination account {}: {}" }
+    assertEquals(1, demux.size)
+    assertEquals(Log.shorter(undecodableMuxed), demux.single()[1])
+    val mismatch =
+      lines.filter { it.first() == "The request account:{} does not match the one in the token:{}" }
+    assertEquals(1, mismatch.size)
+    assertEquals(Log.shorter(undecodableMuxed), mismatch.single()[1])
+    assertTrue(lines.isNotEmpty())
+    lines.forEach { line -> assertFalse(line.drop(1).contains(undecodableMuxed), "$line") }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test a destination refused by the allow list is logged in its short form`() {
+    val lines = captureLog()
+    val destination = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val client =
+      CustodialClient.builder()
+        .name("test-client")
+        .destinationAccounts(setOf("GCEZWKCA5VLDNRLN3RPRJMRZOX3Z6G5CHCGBXT0E4EPJOS2W2YNHH6K"))
+        .build()
+    every { clientService.getClientConfigBySigningKey(TestHelper.TEST_ACCOUNT) } returns client
+
+    val ex =
+      assertThrows<SepValidationException> {
+        requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, destination)
+      }
+    assertEquals("Provided 'account' is not allowed", ex.message)
+    val refused =
+      lines.filter {
+        it.first() ==
+          "The request account:{} for wallet:{} is not in the allowed destination accounts list"
+      }
+    assertEquals(1, refused.size)
+    assertEquals(Log.shorter(destination), refused.single()[1])
+    assertEquals("test-client", refused.single()[2])
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test a destination that does not match the token is logged in its short form`() {
+    val lines = captureLog()
+    val destination = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    every { clientService.getClientConfigBySigningKey(TestHelper.TEST_ACCOUNT) } returns null
+
+    assertThrows<SepValidationException> {
+      requestValidator.validateDestinationAccount(TestHelper.TEST_ACCOUNT, destination)
+    }
+    val mismatch =
+      lines.filter { it.first() == "The request account:{} does not match the one in the token:{}" }
+    assertEquals(1, mismatch.size)
+    assertEquals(Log.shorter(destination), mismatch.single()[1])
+    assertEquals(TestHelper.TEST_ACCOUNT, mismatch.single()[2])
   }
 }
