@@ -44,6 +44,8 @@ class PlatformServerConfigAdapter extends SpringConfigAdapter {
   void updateSpringEnv(ConfigMap config) throws InvalidConfigException {
     copy(config, "platform_server.context_path", "server.servlet.context-path");
     copy(config, "platform_server.port", "server.port");
+    // Each open connection holds heap before any request is read (HackerOne #4269400).
+    copy(config, "platform_server.max_connections", "server.tomcat.max-connections");
     set("spring.mvc.converters.preferred-json-mapper", "gson");
     // No server serves static files. Spring Boot's default resource handler would build a URL from
     // the text before a ":/" in any unmatched path and, with java.protocol.handler.pkgs set,
@@ -62,6 +64,6 @@ class PlatformServerConfigAdapter extends SpringConfigAdapter {
 
   @Override
   void validate(ConfigMap config) throws InvalidConfigException {
-    // noop
+    requirePositiveInt(config, "platform_server.max_connections");
   }
 }

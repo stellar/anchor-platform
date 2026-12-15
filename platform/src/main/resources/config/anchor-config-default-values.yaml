@@ -151,6 +151,10 @@ payment_observer:
   # The management_server_port is the port used by Spring actuator.
   # https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html
   management_server_port: 9083
+  # The maximum number of connections the payment observer keeps open at once, on its port and on its management
+  # port. Each open connection holds up to about 220 KB of heap while it waits for a request; see
+  # `sep_server.max_connections` for how to size it.
+  max_connections: 500
   #
   # The type of the observer.
   # Currently, only `stellar` is supported.
@@ -188,6 +192,10 @@ event_processor:
   # The management_server_port is the port used by Spring actuator.
   # https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html
   management_server_port: 9088
+  # The maximum number of connections the event processor keeps open at once, on its port and on its management
+  # port. Each open connection holds up to about 220 KB of heap while it waits for a request; see
+  # `sep_server.max_connections` for how to size it.
+  max_connections: 500
   # The configuration of the status callback to the client domain
   client_status_callback:
     # Whether to enable the status callback to the client domain
@@ -208,6 +216,10 @@ platform_server:
   # The management_server_port is the port used by Spring actuator.
   # https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html
   management_server_port: 9085
+  # The maximum number of connections the Platform server keeps open at once, on its port and on its management
+  # port. Each open connection holds up to about 220 KB of heap while it waits for a request; see
+  # `sep_server.max_connections` for how to size it.
+  max_connections: 500
   # The maximum size, in bytes, of a request body the Platform server accepts. Larger requests
   # are rejected with HTTP 413 before they are read into memory.
   max_request_body_size: 1048576
@@ -258,6 +270,16 @@ sep_server:
   # The management_server_port is the port used by Spring actuator.
   # https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html
   management_server_port: 9080
+  # The maximum number of connections the SEP server keeps open at once, on its port and on its management port.
+  # Each open connection holds heap while it waits for a request: about 57 KB with the bundled web server for a
+  # connection that has sent a single byte, and up to about 220 KB for one that has already been served a request with
+  # a large head and has started the next one (the web server keeps what it built for the first request). At 500 that
+  # is about 110 MiB, inside the 256 MiB heap that a 1 GiB container gives the JVM by default; raise it only together
+  # with the heap. While the limit is reached, a new
+  # connection waits until an open one closes. A proxy that reads the whole request head before it contacts the
+  # server (ingress-nginx, the Helm chart's default ingress, and most HTTP load balancers) keeps slow or idle
+  # connections away from the server; a TCP (L4) forwarder or a directly exposed port does not.
+  max_connections: 500
   # The maximum size, in bytes, of a request body the SEP server accepts, including multipart
   # uploads such as SEP-12 KYC documents. Oversized requests are rejected before the body is read
   # into memory (HTTP 413, or 400 for an oversized multipart body). Raise this to allow larger
