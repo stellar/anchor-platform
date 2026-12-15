@@ -67,6 +67,7 @@ class SepFormLimitsTest {
         maxRequestBodySize = 1048576
         maxFormBodySize = maxForm.toLong()
         maxParameterCount = maxParams
+        maxPartHeaderLines = 8
       }
     stack = SepFormStack(sep10, sep45, sep12, sep6, config)
   }

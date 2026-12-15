@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.stellar.anchor.api.exception.*;
@@ -36,6 +37,7 @@ import org.stellar.anchor.platform.utils.RpcUtil;
 
 public abstract class AbstractControllerExceptionHandler {
   static final String INTERNAL_ERROR_MESSAGE = "An internal error occurred.";
+  static final String MULTIPART_ERROR_MESSAGE = "The multipart request could not be read.";
 
   /** The longest exception message sent to Sentry, the same cap as the ERROR log line. */
   static final int MAX_SENTRY_MESSAGE = 1000;
@@ -109,6 +111,18 @@ public abstract class AbstractControllerExceptionHandler {
         message == null ? 0 : message.length());
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(new SepExceptionResponse("Your request body is wrong in some way."));
+  }
+
+  /**
+   * A multipart body that Tomcat could not parse: malformed, over Tomcat's part limits, or refused
+   * by {@link org.stellar.anchor.platform.utils.MultipartPartHeaderLimitValve}. The cause's message
+   * repeats parts of the request, so the answer is a fixed text.
+   */
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  @ExceptionHandler(MultipartException.class)
+  public SepExceptionResponse handleMultipartError(MultipartException ex) {
+    debugF("The multipart request could not be read: {}", ex.getMessage());
+    return new SepExceptionResponse(MULTIPART_ERROR_MESSAGE);
   }
 
   @ResponseStatus(HttpStatus.FORBIDDEN)

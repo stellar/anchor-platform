@@ -336,6 +336,11 @@ sep_server:
   # fields) and the maximum number of multipart parts (text fields and files). Parameters past the limit are not
   # read and a multipart request with more parts is refused. A SEP-12 request has about 45 fields.
   max_parameter_count: 100
+  # The maximum number of header lines in each part of a multipart request, `Content-Disposition` included. A part
+  # with more lines, or a part that nests another multipart body (`multipart/mixed`), is refused before it is parsed.
+  # Every distinct header line of every part is held in memory until the request ends, so many short lines across
+  # max_parameter_count parts cost megabytes for a body of a few KiB. A normal part has 1 to 4 lines.
+  max_part_header_lines: 8
   # The maximum time, in seconds, a request body may take to arrive in full. A request whose body is still
   # incomplete when the time is up is cut off and its connection is closed; a rejected request is answered first.
   # The limit counts from when the server starts reading the body, not from each read, so a sender that trickles

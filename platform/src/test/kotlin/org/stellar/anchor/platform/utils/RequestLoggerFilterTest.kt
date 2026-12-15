@@ -125,4 +125,39 @@ class RequestLoggerFilterTest {
     assertTrue(traceMessages[0].contains("\"clientId\": \"198.51.100.99\""), traceMessages[0])
     assertFalse(traceMessages[0].contains("203.0.113"), traceMessages[0])
   }
+
+  // RLOG-01 (HackerOne #4299136)
+  @Test
+  fun `when enabled the chain gets the original request, not a caching wrapper`() {
+    every { mockConfig.isRequestLoggerEnabled } returns true
+    request.method = "POST"
+    request.contentType = "application/json"
+    request.setContent("{}".toByteArray())
+
+    RequestLoggerFilter(mockConfig, noProxies).doFilterInternal(request, response, filterChain)
+
+    verify(exactly = 1) { filterChain.doFilter(refEq(request), any()) }
+  }
+
+  // RLOG-02: the response is still cached, so an error body still reaches the TRACE message
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `when enabled an error response body is still logged and sent to the client`() {
+    every { mockConfig.isRequestLoggerEnabled } returns true
+    val traceMessages = mutableListOf<String>()
+    every { Log.trace(any<String>()) } answers { traceMessages.add(firstArg()) }
+    every { filterChain.doFilter(any(), any()) } answers
+      {
+        val out = secondArg<jakarta.servlet.http.HttpServletResponse>()
+        out.status = 400
+        out.characterEncoding = "UTF-8"
+        out.writer.write("""{"error":"bad"}""")
+      }
+
+    RequestLoggerFilter(mockConfig, noProxies).doFilterInternal(request, response, filterChain)
+
+    assertEquals("""{"error":"bad"}""", response.contentAsString)
+    assertEquals(1, traceMessages.size)
+    assertTrue(traceMessages[0].contains("bad"), traceMessages[0])
+  }
 }
