@@ -16,13 +16,25 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.slf4j.event.Level
+import org.springframework.core.MethodParameter
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.transaction.TransactionSystemException
 import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+import org.stellar.anchor.LockAndMockStatic
+import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.exception.BadRequestException
 import org.stellar.anchor.api.exception.SepCustomerInfoNeededException
 import org.stellar.anchor.api.exception.SepNotAuthorizedException
@@ -34,6 +46,7 @@ import org.stellar.anchor.api.exception.ServerErrorException
 import org.stellar.anchor.api.sep.SepExceptionResponse
 import org.stellar.anchor.platform.controller.observer.ObserverControllerExceptionHandler
 import org.stellar.anchor.platform.controller.platform.PlatformControllerExceptionHandler
+import org.stellar.anchor.platform.controller.sep.CapturingLogger
 import org.stellar.anchor.platform.controller.sep.SepControllerExceptionHandler
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.anchor.util.Log
@@ -220,6 +233,77 @@ class AbstractControllerExceptionHandlerTest {
       unmockkStatic(Sentry::class)
       unmockkStatic(Log::class)
     }
+  }
+
+  // S10LOG-26: Sentry gets the original exception when every message fits, otherwise a copy with
+  // the class names, the start of each message and the original frames.
+  private fun captured(ex: Throwable): Throwable {
+    mockkStatic(Log::class)
+    mockkStatic(Sentry::class)
+    try {
+      every { Log.errorEx(any<Throwable>()) } just Runs
+      val sent = mutableListOf<Throwable>()
+      every { Sentry.captureException(any()) } answers
+        {
+          sent.add(firstArg())
+          SentryId.EMPTY_ID
+        }
+      SepControllerExceptionHandler().handleInternalError(ex as Exception)
+      return sent.single()
+    } finally {
+      unmockkStatic(Sentry::class)
+      unmockkStatic(Log::class)
+    }
+  }
+
+  @Test
+  fun `sentry gets the same exception when its messages fit`() {
+    val ex = IllegalStateException("e".repeat(1000), IllegalArgumentException("short"))
+
+    assertTrue(captured(ex) === ex)
+  }
+
+  @Test
+  fun `sentry gets a bounded copy of an exception with an oversized message`() {
+    val cause = IllegalArgumentException("y".repeat(100_000))
+    val ex = IllegalStateException("x".repeat(100_000), cause)
+
+    val sent = captured(ex)
+
+    assertEquals("java.lang.IllegalStateException: " + "x".repeat(997) + "...", sent.message)
+    assertEquals(ex.stackTrace.toList(), sent.stackTrace.toList())
+    val sentCause = sent.cause!!
+    assertEquals(
+      "java.lang.IllegalArgumentException: " + "y".repeat(997) + "...",
+      sentCause.message
+    )
+    assertEquals(cause.stackTrace.toList(), sentCause.stackTrace.toList())
+    assertEquals(null, sentCause.cause)
+  }
+
+  @Test
+  fun `sentry gets a copy for a message of 1001 characters and keeps a null message as the class`() {
+    val ex = RuntimeException(null, IllegalStateException("a".repeat(1001)))
+
+    val sent = captured(ex)
+
+    assertEquals("java.lang.RuntimeException", sent.message)
+    assertEquals(
+      "java.lang.IllegalStateException: " + "a".repeat(997) + "...",
+      sent.cause!!.message
+    )
+  }
+
+  @Test
+  fun `sentry copy of a circular chain ends`() {
+    val a = IllegalStateException("x".repeat(5000))
+    val b = IllegalArgumentException("b", a)
+    a.initCause(b)
+
+    val sent = assertTimeoutPreemptively<Throwable>(Duration.ofSeconds(5)) { captured(a) }
+
+    assertEquals("java.lang.IllegalArgumentException: b", sent.cause!!.message)
+    assertEquals(null, sent.cause!!.cause)
   }
 
   @Test
@@ -422,5 +506,167 @@ class AbstractControllerExceptionHandlerTest {
 
     assertEquals(message, handler.handleBadRequest(BadRequestException(message)).error)
     assertEquals(message, handler.handleBadRequest(SepValidationException(message)).error)
+  }
+}
+
+/**
+ * S10LOG-18, S10LOG-19: a typed parameter that does not convert (#4289029) is answered 400 with a
+ * fixed text, without an ERROR line, a stack trace or Sentry; any other exception keeps the 500.
+ */
+@ExtendWith(LockAndMockTest::class)
+class TypeMismatchHandlerTest {
+  @RestController
+  class TypedParamController {
+    @GetMapping("/typed")
+    fun typed(@RequestParam(value = "limit", required = false) limit: Int?): String = "ok $limit"
+
+    @GetMapping("/broken") fun broken(): String = throw IllegalStateException("internal failure")
+  }
+
+  private val logger = CapturingLogger()
+  private val value = "a".repeat(100_000)
+
+  private fun mvc(): MockMvc =
+    MockMvcBuilders.standaloneSetup(TypedParamController())
+      .setControllerAdvice(SepControllerExceptionHandler())
+      .build()
+
+  private fun mismatch(): MethodArgumentTypeMismatchException {
+    val parameter =
+      MethodParameter(
+        TypedParamController::class.java.getMethod("typed", Integer::class.java),
+        0,
+      )
+    return MethodArgumentTypeMismatchException(
+      value,
+      Integer::class.java,
+      "limit",
+      parameter,
+      NumberFormatException("For input string: \"$value\""),
+    )
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `type mismatch answers a fixed text and logs only the name and the length`() {
+    every { Log.getLogger() } returns logger
+
+    val response = SepControllerExceptionHandler().handleTypeMismatch(mismatch())
+
+    assertEquals("The \"limit\" parameter is invalid.", response.error)
+    assertEquals(listOf("Invalid request parameter: limit, length=100000"), logger.debugLines)
+    assertTrue(logger.linesAt(Level.ERROR).isEmpty())
+    assertFalse(logger.allLines.any { it.contains("a".repeat(20)) })
+    verify(exactly = 0) { Sentry.captureException(any()) }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `type mismatch of a value that is not a String logs only the name`() {
+    every { Log.getLogger() } returns logger
+    val parameter =
+      MethodParameter(
+        TypedParamController::class.java.getMethod("typed", Integer::class.java),
+        0,
+      )
+    val ex =
+      MethodArgumentTypeMismatchException(
+        listOf("x"),
+        Integer::class.java,
+        "limit",
+        parameter,
+        IllegalArgumentException("not a number"),
+      )
+
+    val response = SepControllerExceptionHandler().handleTypeMismatch(ex)
+
+    assertEquals("The \"limit\" parameter is invalid.", response.error)
+    assertEquals(listOf("Invalid request parameter: limit"), logger.debugLines)
+    assertTrue(logger.linesAt(Level.ERROR).isEmpty())
+    verify(exactly = 0) { Sentry.captureException(any()) }
+  }
+
+  @Test
+  fun `type mismatch handler is annotated to produce HTTP 400`() {
+    val method =
+      AbstractControllerExceptionHandler::class
+        .java
+        .getMethod("handleTypeMismatch", MethodArgumentTypeMismatchException::class.java)
+
+    assertEquals(HttpStatus.BAD_REQUEST, method.getAnnotation(ResponseStatus::class.java).value)
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `a request whose typed parameter does not convert gets the 400`() {
+    every { Log.getLogger() } returns logger
+
+    val result = mvc().perform(get("/typed").param("limit", value)).andReturn()
+
+    assertEquals(400, result.response.status)
+    assertTrue(result.response.contentAsString.contains("The \\\"limit\\\" parameter is invalid."))
+    assertFalse(result.response.contentAsString.contains("a".repeat(20)))
+    assertTrue(logger.linesAt(Level.ERROR).isEmpty())
+    assertFalse(logger.allLines.any { it.contains("a".repeat(20)) })
+    verify(exactly = 0) { Sentry.captureException(any()) }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `a valid typed parameter and an internal error keep their answers`() {
+    every { Log.getLogger() } returns logger
+    every { Sentry.captureException(any()) } returns SentryId.EMPTY_ID
+
+    val ok = mvc().perform(get("/typed").param("limit", "5")).andReturn()
+    val broken = mvc().perform(get("/broken")).andReturn()
+
+    assertEquals(200, ok.response.status)
+    assertEquals("ok 5", ok.response.contentAsString)
+    assertEquals(500, broken.response.status)
+    val error = logger.linesAt(Level.ERROR).single()
+    assertTrue(error.startsWith("java.lang.IllegalStateException: internal failure"))
+    assertTrue(error.contains("\tat "))
+    verify(exactly = 1) { Sentry.captureException(any()) }
+  }
+}
+
+/** S10LOG-29 (#4292231): an unreadable body is logged by its cause class and length. */
+@ExtendWith(LockAndMockTest::class)
+class UnreadableBodyHandlerTest {
+  private val logger = CapturingLogger()
+  private val name = "a".repeat(100_000)
+
+  @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `an unreadable body logs the cause class and the length, not the message`() {
+    every { Log.getLogger() } returns logger
+    val gson =
+      com.google.gson.JsonSyntaxException(
+        com.google.gson.stream.MalformedJsonException(
+          "Invalid escape sequence at line 1 column 100008 path \$.$name"
+        )
+      )
+    val ex =
+      org.springframework.http.converter.HttpMessageNotReadableException(
+        "JSON parse error: ${gson.message}",
+        gson,
+        org.springframework.mock.http.MockHttpInputMessage(ByteArray(0)),
+      )
+
+    val response = SepControllerExceptionHandler().handleRandomException(ex)
+
+    assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
+    assertEquals(
+      "Your request body is wrong in some way.",
+      (response.body as org.stellar.anchor.api.sep.SepExceptionResponse).error,
+    )
+    assertEquals(
+      listOf(
+        "Spring is unable to read HTTP message: MalformedJsonException, length=${ex.message!!.length}"
+      ),
+      logger.debugLines,
+    )
+    assertTrue(ex.message!!.length > 100_000)
+    assertFalse(logger.allLines.any { it.contains("a".repeat(20)) })
   }
 }
