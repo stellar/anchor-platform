@@ -10,8 +10,11 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.context.support.GenericApplicationContext
+import org.stellar.anchor.platform.config.PropertySecretConfig
+import org.stellar.anchor.platform.config.PropertySecretConfig.SECRET_CALLBACK_API_SSL_TRUSTSTORE_PASSWORD
 import org.stellar.anchor.platform.config.PropertySecretConfig.SECRET_SEP_10_JWT_SECRET
 import org.stellar.anchor.platform.config.PropertySecretConfig.SECRET_SEP_6_MORE_INFO_URL_JWT_SECRET
+import org.stellar.anchor.platform.config.PropertySecretConfig.SECRET_SSL_TRUSTSTORE_PASSWORD
 import org.stellar.anchor.platform.utils.RecordingLogger
 
 /**
@@ -200,5 +203,25 @@ class SecretManagerTest {
     assertTrue(context.environment.propertySources.contains("secret"))
     assertNull(context.environment.getProperty(SECRET_SEP_10_JWT_SECRET))
     assertNull(context.environment.getProperty(SECRET_SEP_6_MORE_INFO_URL_JWT_SECRET))
+  }
+
+  // CBTLS-11: the callback truststore password is loaded from its own secret, not the Kafka one.
+  @Test
+  fun `test the callback truststore password is loaded from its own secret`() {
+    assertTrue(manager.secretVars.contains(SECRET_CALLBACK_API_SSL_TRUSTSTORE_PASSWORD))
+
+    initialize(
+      SECRET_CALLBACK_API_SSL_TRUSTSTORE_PASSWORD to "callback-truststore-password",
+      SECRET_SSL_TRUSTSTORE_PASSWORD to "kafka-truststore-password",
+    )
+
+    assertEquals(
+      "callback-truststore-password",
+      manager.get("secret.callback_api.ssl_truststore_password"),
+    )
+    assertEquals(
+      "callback-truststore-password",
+      PropertySecretConfig().callbackApiSslTruststorePassword,
+    )
   }
 }

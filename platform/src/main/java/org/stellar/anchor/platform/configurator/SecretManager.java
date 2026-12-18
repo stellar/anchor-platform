@@ -26,6 +26,7 @@ public class SecretManager
           PropertySecretConfig.SECRET_SEP_24_MORE_INFO_URL_JWT_SECRET,
           PropertySecretConfig.SECRET_SEP_45_JWT_SECRET,
           PropertySecretConfig.SECRET_CALLBACK_API_AUTH_SECRET,
+          PropertySecretConfig.SECRET_CALLBACK_API_SSL_TRUSTSTORE_PASSWORD,
           PropertySecretConfig.SECRET_PLATFORM_API_AUTH_SECRET,
           PropertySecretConfig.SECRET_DATA_USERNAME,
           PropertySecretConfig.SECRET_DATA_PASSWORD,

@@ -39,7 +39,6 @@ import org.stellar.anchor.api.exception.InvalidConfigException;
 import org.stellar.anchor.event.EventService;
 import org.stellar.anchor.event.EventService.EventQueue;
 import org.stellar.anchor.platform.config.KafkaConfig;
-import org.stellar.anchor.platform.utils.TrustAllSslEngineFactory;
 import org.stellar.anchor.util.GsonUtils;
 import org.stellar.anchor.util.Log;
 
@@ -65,12 +64,14 @@ public class KafkaSession implements EventService.Session {
     this.sessionName = sessionName;
     this.topic = queue.name();
 
-    if (kafkaConfig.getSslVerifyCert()) {
-      if (kafkaConfig.getSecurityProtocol() == KafkaConfig.SecurityProtocol.SASL_SSL) {
-        // If the keystore and truststore files exist, use them, otherwise, use the resources
-        sslKeystoreLocation = find(kafkaConfig.getSslKeystoreLocation());
-        sslTruststoreLocation = find(kafkaConfig.getSslTruststoreLocation());
-      }
+    if (kafkaConfig.getSecurityProtocol() == KafkaConfig.SecurityProtocol.SASL_SSL) {
+      // If the keystore and truststore files exist, use them, otherwise, use the resources. Without
+      // a truststore, Kafka verifies the broker against the JVM default trust store.
+      sslKeystoreLocation = find(kafkaConfig.getSslKeystoreLocation());
+      sslTruststoreLocation =
+          isEmpty(kafkaConfig.getSslTruststoreLocation())
+              ? null
+              : find(kafkaConfig.getSslTruststoreLocation());
     }
   }
 
@@ -305,17 +306,15 @@ public class KafkaSession implements EventService.Session {
         props.put(SECURITY_PROTOCOL_CONFIG, kafkaConfig.getSecurityProtocol().name());
         props.put(SASL_MECHANISM, kafkaConfig.getSaslMechanism().getValue());
 
-        if (!kafkaConfig.getSslVerifyCert()) {
-          props.put(SSL_ENDPOINT_IDENTIFICATION_ALGORITHM_CONFIG, "");
-          props.put(SSL_ENGINE_FACTORY_CLASS_CONFIG, TrustAllSslEngineFactory.class);
-        } else {
-          props.put(SSL_KEYSTORE_LOCATION_CONFIG, sslKeystoreLocation);
+        // The broker certificate and host name are always verified: Kafka's default engine
+        // factory, with its default endpoint identification (https).
+        props.put(SSL_KEYSTORE_LOCATION_CONFIG, sslKeystoreLocation);
+        if (!isEmpty(secret(SECRET_SSL_KEYSTORE_PASSWORD)))
+          props.put(SSL_KEYSTORE_PASSWORD_CONFIG, secret(SECRET_SSL_KEYSTORE_PASSWORD));
+        if (!isEmpty(secret(SECRET_SSL_KEY_PASSWORD)))
+          props.put(SSL_KEY_PASSWORD_CONFIG, secret(SECRET_SSL_KEY_PASSWORD));
+        if (sslTruststoreLocation != null) {
           props.put(SSL_TRUSTSTORE_LOCATION_CONFIG, sslTruststoreLocation);
-
-          if (!isEmpty(secret(SECRET_SSL_KEYSTORE_PASSWORD)))
-            props.put(SSL_KEYSTORE_PASSWORD_CONFIG, secret(SECRET_SSL_KEYSTORE_PASSWORD));
-          if (!isEmpty(secret(SECRET_SSL_KEY_PASSWORD)))
-            props.put(SSL_KEY_PASSWORD_CONFIG, secret(SECRET_SSL_KEY_PASSWORD));
           if (!isEmpty(secret(SECRET_SSL_TRUSTSTORE_PASSWORD)))
             props.put(SSL_TRUSTSTORE_PASSWORD_CONFIG, secret(SECRET_SSL_TRUSTSTORE_PASSWORD));
         }

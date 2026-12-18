@@ -79,8 +79,15 @@ callback_api:
   # at port 8081 of the host, the base_url should be http://host.docker.internal:8081
   #
   base_url: http://localhost:8081
-  # If the flag is set to false, all certificates from the business servers will be trusted.
-  check_certificate: false
+  # The certificate and the host name of the business server are always verified on https base URLs, so this
+  # must stay true. false is refused at startup: without these checks anyone on the network path could read the
+  # callback credential and the customer data and answer in its place (man-in-the-middle attacks). To trust a
+  # private certificate authority, use ssl_truststore_location below or the JVM truststore (-Djavax.net.ssl.trustStore).
+  check_certificate: true
+  # A truststore (file path or classpath resource) with the certificate authority of a business server that uses
+  # a private or self-signed certificate. Its password is the secret SECRET_CALLBACK_API_SSL_TRUSTSTORE_PASSWORD.
+  # When empty, the JVM default trust store is used.
+  ssl_truststore_location:
   # This defines the authentication method used by the Anchor Platform to authenticate with the business server.
   auth:
     #
@@ -691,10 +698,12 @@ events:
       #   - SECRET_EVENTS_QUEUE_KAFKA_USERNAME
       #   - SECRET_EVENTS_QUEUE_KAFKA_PASSWORD
       #
-      # If the SASL_SSL is used, the following values must be set
+      # If the SASL_SSL is used, the following value must be set
       #   - ssl_keystore_location
-      #   - ssl_keystore_password
-      # the following secrets must be set:
+      # and the following one can be set to trust a private certificate authority (when it is empty, the broker
+      # certificate is verified against the JVM default trust store):
+      #   - ssl_truststore_location
+      # the following secrets are used when set:
       #   - SECRET_SSL_KEYSTORE_PASSWORD
       #   - SECRET_SSL_TRUSTSTORE_PASSWORD
       #   - SECRET_SSL_KEY_PASSWORD
@@ -704,9 +713,9 @@ events:
       # `sasl_mechanism` can be one of the following supported mechanisms:
       #   `PLAIN`: PLAIN SASL mechanism
       sasl_mechanism: PLAIN
-      # The configuration to enable SSL certificate verification. If true, the SSL certificate will be verified.
-      # For dev and test environments, it can be used to disable SSL certificate verification.
-      # For production environments, it is strongly recommended to set to true to avoid man-in-the-middle attacks.
+      # The broker certificate and host name are always verified with SASL_SSL, so this must stay true. false is
+      # refused at startup: without these checks anyone on the network path could read and change the events
+      # (man-in-the-middle attacks). To trust a private certificate authority, use ssl_truststore_location.
       ssl_verify_cert: true
       # The SSL keystore location. The file path to the keystore file (jks).
       ssl_keystore_location:
