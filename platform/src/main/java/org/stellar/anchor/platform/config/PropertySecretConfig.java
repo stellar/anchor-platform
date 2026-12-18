@@ -41,6 +41,8 @@ public class PropertySecretConfig implements SecretConfig, Validator, Initializi
   public static final String SECRET_SSL_KEYSTORE_PASSWORD = "secret.ssl.keystore.password";
   public static final String SECRET_SSL_KEY_PASSWORD = "secret.ssl.key.password";
   public static final String SECRET_SSL_TRUSTSTORE_PASSWORD = "secret.ssl.truststore.password";
+  public static final String SECRET_CALLBACK_API_SSL_TRUSTSTORE_PASSWORD =
+      "secret.callback_api.ssl_truststore_password";
   public static final String SECRET_RPC_AUTH_SECRET = "secret.stellar_network.rpc.auth.secret";
 
   public String getSep6MoreInfoUrlJwtSecret() {
@@ -72,6 +74,10 @@ public class PropertySecretConfig implements SecretConfig, Validator, Initializi
   @Override
   public String getCallbackAuthSecret() {
     return SecretManager.getInstance().get(SECRET_CALLBACK_API_AUTH_SECRET);
+  }
+
+  public String getCallbackApiSslTruststorePassword() {
+    return SecretManager.getInstance().get(SECRET_CALLBACK_API_SSL_TRUSTSTORE_PASSWORD);
   }
 
   @Override

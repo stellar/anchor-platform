@@ -9,6 +9,7 @@ callback_api.auth.jwt.http_header:
 callback_api.auth.type:
 callback_api.base_url:
 callback_api.check_certificate:
+callback_api.ssl_truststore_location:
 clients.items:
 clients.type:
 clients.value:

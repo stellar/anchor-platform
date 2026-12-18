@@ -79,13 +79,15 @@ callback_api:
   # at port 8081 of the host, the base_url should be http://host.docker.internal:8081
   #
   base_url: http://localhost:8081
-  # If true, the certificate and the host name of the business server are verified on https base URLs.
-  # If false, every certificate and every host name of the business server is trusted, so anyone on the
-  # network path can read the callback credential and the customer data and answer in its place.
-  # Use false only for dev and test environments. For production environments, keep it true to avoid
-  # man-in-the-middle attacks. To trust a private certificate authority, add it to the JVM truststore
-  # (for example -Djavax.net.ssl.trustStore=<path> and -Djavax.net.ssl.trustStorePassword=<password>).
+  # The certificate and the host name of the business server are always verified on https base URLs, so this
+  # must stay true. false is refused at startup: without these checks anyone on the network path could read the
+  # callback credential and the customer data and answer in its place (man-in-the-middle attacks). To trust a
+  # private certificate authority, use ssl_truststore_location below or the JVM truststore (-Djavax.net.ssl.trustStore).
   check_certificate: true
+  # A truststore (file path or classpath resource) with the certificate authority of a business server that uses
+  # a private or self-signed certificate. Its password is the secret SECRET_CALLBACK_API_SSL_TRUSTSTORE_PASSWORD.
+  # When empty, the JVM default trust store is used.
+  ssl_truststore_location:
   # This defines the authentication method used by the Anchor Platform to authenticate with the business server.
   auth:
     #
