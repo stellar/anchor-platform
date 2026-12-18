@@ -1,11 +1,18 @@
 package org.stellar.anchor.platform.component.sep;
 
+import static org.stellar.anchor.platform.utils.ResourceHelper.findFileThenResource;
+import static org.stellar.anchor.util.StringHelper.isEmpty;
+
 import com.google.gson.Gson;
-import java.security.KeyManagementException;
-import java.security.NoSuchAlgorithmException;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 import okhttp3.OkHttpClient;
 import okhttp3.OkHttpClient.Builder;
@@ -17,31 +24,18 @@ import org.stellar.anchor.asset.AssetService;
 import org.stellar.anchor.platform.callback.RestCustomerIntegration;
 import org.stellar.anchor.platform.callback.RestRateIntegration;
 import org.stellar.anchor.platform.config.CallbackApiConfig;
-import org.stellar.anchor.util.Log;
 
 @Configuration
 public class ApiClientBeans {
-  TrustManager[] trustAllCerts =
-      new TrustManager[] {
-        new X509TrustManager() {
-          @Override
-          public void checkClientTrusted(
-              java.security.cert.X509Certificate[] chain, String authType) {}
-
-          @Override
-          public void checkServerTrusted(
-              java.security.cert.X509Certificate[] chain, String authType) {}
-
-          @Override
-          public java.security.cert.X509Certificate[] getAcceptedIssuers() {
-            return new java.security.cert.X509Certificate[] {};
-          }
-        }
-      };
-
+  /**
+   * The client for every Callback API call. It always verifies the business server's certificate
+   * and host name: against {@code callback_api.ssl_truststore_location} when it is set, otherwise
+   * against the JVM default trust store. {@code callback_api.check_certificate: false} is refused
+   * by {@link CallbackApiConfig#validate} and has no effect here.
+   */
   @Bean
   OkHttpClient httpClient(CallbackApiConfig callbackApiConfig)
-      throws NoSuchAlgorithmException, KeyManagementException {
+      throws IOException, GeneralSecurityException {
     Builder builder =
         new Builder()
             .connectTimeout(10, TimeUnit.MINUTES)
@@ -51,23 +45,33 @@ public class ApiClientBeans {
             .followRedirects(false)
             .followSslRedirects(false);
 
-    if (!callbackApiConfig.getCheckCertificate()) {
-      String baseUrl = callbackApiConfig.getBaseUrl();
-      if (baseUrl != null && baseUrl.regionMatches(true, 0, "https://", 0, 8)) {
-        // The URL is not logged: it can carry userinfo.
-        Log.warn(
-            "callback_api.check_certificate is false and callback_api.base_url uses https: the"
-                + " certificate and the host name of the business server are not verified, so"
-                + " anyone on the network path can read the callback credential and the customer"
-                + " data and answer in its place. Use it only for dev and test environments.");
-      }
-      SSLContext sslContext = SSLContext.getInstance("SSL");
-      sslContext.init(null, trustAllCerts, new java.security.SecureRandom());
-      builder
-          .sslSocketFactory(sslContext.getSocketFactory(), (X509TrustManager) trustAllCerts[0])
-          .hostnameVerifier((hostname, session) -> true);
+    String truststoreLocation = callbackApiConfig.getSslTruststoreLocation();
+    if (!isEmpty(truststoreLocation)) {
+      X509TrustManager trustManager =
+          trustManager(truststoreLocation, callbackApiConfig.getSslTruststorePassword());
+      SSLContext sslContext = SSLContext.getInstance("TLS");
+      sslContext.init(null, new TrustManager[] {trustManager}, null);
+      builder.sslSocketFactory(sslContext.getSocketFactory(), trustManager);
     }
     return builder.build();
+  }
+
+  static X509TrustManager trustManager(String location, String password)
+      throws IOException, GeneralSecurityException {
+    KeyStore truststore = KeyStore.getInstance(KeyStore.getDefaultType());
+    try (InputStream in = new FileInputStream(findFileThenResource(location))) {
+      truststore.load(in, password == null ? null : password.toCharArray());
+    }
+    TrustManagerFactory factory =
+        TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+    factory.init(truststore);
+    for (TrustManager manager : factory.getTrustManagers()) {
+      if (manager instanceof X509TrustManager) {
+        return (X509TrustManager) manager;
+      }
+    }
+    throw new GeneralSecurityException(
+        "No X509TrustManager for callback_api.ssl_truststore_location");
   }
 
   @Bean

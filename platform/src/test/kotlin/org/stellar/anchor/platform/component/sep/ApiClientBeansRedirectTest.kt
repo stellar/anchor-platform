@@ -2,8 +2,8 @@ package org.stellar.anchor.platform.component.sep
 
 import io.mockk.every
 import io.mockk.mockk
-import javax.net.ssl.SSLSession
 import okhttp3.OkHttpClient
+import okhttp3.internal.tls.OkHostnameVerifier
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -11,7 +11,6 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -49,7 +48,7 @@ class ApiClientBeansRedirectTest {
   private fun httpClient(checkCertificate: Boolean = true): OkHttpClient {
     val config = mockk<CallbackApiConfig>()
     every { config.checkCertificate } returns checkCertificate
-    every { config.baseUrl } returns origin.url("/").toString()
+    every { config.sslTruststoreLocation } returns null
     return ApiClientBeans().httpClient(config)
   }
 
@@ -127,15 +126,15 @@ class ApiClientBeansRedirectTest {
 
   @ParameterizedTest
   @ValueSource(booleans = [true, false])
-  fun `callback client keeps its timeouts and trust-all branch`(checkCertificate: Boolean) {
+  fun `callback client keeps its timeouts and the default host name verifier`(
+    checkCertificate: Boolean
+  ) {
     val client = httpClient(checkCertificate)
 
     assertEquals(tenMinutesMillis, client.connectTimeoutMillis)
     assertEquals(tenMinutesMillis, client.readTimeoutMillis)
     assertEquals(tenMinutesMillis, client.writeTimeoutMillis)
     assertEquals(tenMinutesMillis, client.callTimeoutMillis)
-    if (!checkCertificate) {
-      assertTrue(client.hostnameVerifier.verify("any.example", mockk<SSLSession>(relaxed = true)))
-    }
+    assertEquals(OkHostnameVerifier, client.hostnameVerifier)
   }
 }

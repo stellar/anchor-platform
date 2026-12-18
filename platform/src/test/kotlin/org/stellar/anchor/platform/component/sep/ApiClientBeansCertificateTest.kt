@@ -2,27 +2,24 @@ package org.stellar.anchor.platform.component.sep
 
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.unmockkStatic
 import java.io.File
 import java.security.KeyStore
 import java.util.Calendar
 import javax.net.ssl.SSLException
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.CsvSource
 import org.stellar.anchor.api.callback.GetCustomerRequest
 import org.stellar.anchor.api.callback.GetRateRequest
 import org.stellar.anchor.api.callback.PutCustomerRequest
@@ -33,8 +30,8 @@ import org.stellar.anchor.auth.JwtService
 import org.stellar.anchor.platform.callback.RestCustomerIntegration
 import org.stellar.anchor.platform.callback.RestRateIntegration
 import org.stellar.anchor.platform.config.CallbackApiConfig
+import org.stellar.anchor.platform.config.PropertySecretConfig
 import org.stellar.anchor.util.GsonUtils
-import org.stellar.anchor.util.Log
 
 /**
  * The callback client against a business server reached over HTTPS (HackerOne #4325434, #3895672
@@ -102,25 +99,39 @@ class ApiClientBeansCertificateTest {
 
   private fun requestCount(): Int = servers.single().requestCount
 
-  private fun trustPrivateCaInJvmTrustStore() {
+  private fun privateCaTruststore(): File {
     val store = KeyStore.getInstance("PKCS12")
     store.load(null, null)
     store.setCertificateEntry("private-test-ca", privateCa.certificate)
     val file = File(tempDir, "truststore.p12")
     file.outputStream().use { store.store(it, "changeit".toCharArray()) }
+    return file
+  }
+
+  private fun trustPrivateCaInJvmTrustStore() {
+    val file = privateCaTruststore()
     System.setProperty("javax.net.ssl.trustStore", file.absolutePath)
     System.setProperty("javax.net.ssl.trustStorePassword", "changeit")
     System.setProperty("javax.net.ssl.trustStoreType", "PKCS12")
   }
 
-  private fun client(checkCertificate: Boolean, baseUrl: String) =
-    ApiClientBeans()
+  private fun client(
+    checkCertificate: Boolean,
+    baseUrl: String,
+    truststoreLocation: String? = null,
+    truststorePassword: String? = null,
+  ): OkHttpClient {
+    val secretConfig = mockk<PropertySecretConfig>()
+    every { secretConfig.callbackApiSslTruststorePassword } returns truststorePassword
+    return ApiClientBeans()
       .httpClient(
-        CallbackApiConfig(null).apply {
+        CallbackApiConfig(secretConfig).apply {
           this.checkCertificate = checkCertificate
           this.baseUrl = baseUrl
+          this.sslTruststoreLocation = truststoreLocation
         }
       )
+  }
 
   private fun jwtAuthHelper(): AuthHelper =
     AuthHelper.forJwtToken(
@@ -134,10 +145,12 @@ class ApiClientBeansCertificateTest {
     baseUrl: String,
     checkCertificate: Boolean = true,
     authHelper: AuthHelper = AuthHelper.forApiKey(apiKey),
+    truststoreLocation: String? = null,
+    truststorePassword: String? = null,
   ) =
     RestCustomerIntegration(
       baseUrl,
-      client(checkCertificate, baseUrl),
+      client(checkCertificate, baseUrl, truststoreLocation, truststorePassword),
       authHelper,
       GsonUtils.getInstance(),
     )
@@ -228,64 +241,63 @@ class ApiClientBeansCertificateTest {
     assertEquals(apiKey, servers.single().takeRequest().getHeader("X-Api-Key"))
   }
 
-  // CBTLS-08: the explicit opt-out keeps its meaning.
+  // CBTLS-10: check_certificate=false is refused by validation; if it ever reaches the bean, the
+  // client still verifies.
   @Test
-  fun `opt-out still trusts a self-signed certificate for another host`() {
+  fun `check_certificate false still refuses a self-signed certificate for another host`() {
     val baseUrl = httpsServer(selfSigned("other.example"))
 
-    val response = customerIntegration(baseUrl, checkCertificate = false).getCustomer(getCustomer)
+    assertRefusedInHandshake {
+      customerIntegration(baseUrl, checkCertificate = false).getCustomer(getCustomer)
+    }
+  }
+
+  // CBTLS-11: callback_api.ssl_truststore_location trusts a private CA, for the right host only.
+  @Test
+  fun `configured truststore accepts a private CA certificate for the right host`() {
+    val truststore = privateCaTruststore().absolutePath
+    val baseUrl = httpsServer(issuedByPrivateCa("localhost"), privateCa)
+
+    val response =
+      customerIntegration(
+          baseUrl,
+          truststoreLocation = truststore,
+          truststorePassword = "changeit",
+        )
+        .getCustomer(getCustomer)
 
     assertEquals("ACCEPTED", response.status)
     assertEquals(1, requestCount())
+    assertEquals(apiKey, servers.single().takeRequest().getHeader("X-Api-Key"))
   }
 
-  private fun warningsWhileBuilding(checkCertificate: Boolean, baseUrl: String?): List<String> {
-    mockkStatic(Log::class)
-    val warnings = mutableListOf<String>()
-    every { Log.warn(any<String>()) } answers
-      {
-        warnings.add(firstArg())
-        Unit
-      }
-    ApiClientBeans()
-      .httpClient(
-        CallbackApiConfig(null).apply {
-          this.checkCertificate = checkCertificate
-          this.baseUrl = baseUrl
-        }
-      )
-    return warnings
+  @Test
+  fun `configured truststore refuses a private CA certificate for another host`() {
+    val truststore = privateCaTruststore().absolutePath
+    val baseUrl = httpsServer(issuedByPrivateCa("other.example"), privateCa)
+
+    assertRefusedInHandshake {
+      customerIntegration(
+          baseUrl,
+          truststoreLocation = truststore,
+          truststorePassword = "changeit",
+        )
+        .getCustomer(getCustomer)
+    }
   }
 
-  // CBTLS-06: an explicit opt-out with an https base URL logs one warning that names the key and
-  // does not echo the URL (it can carry userinfo).
-  @ParameterizedTest
-  @CsvSource(
-    "https://user:pass@business.example:8443/callback",
-    "HTTPS://user:pass@business.example:8443/callback",
-  )
-  fun `opt-out with an https base url logs one warning without the url`(baseUrl: String) {
-    val warnings = warningsWhileBuilding(false, baseUrl)
+  @Test
+  fun `configured truststore refuses a self-signed certificate it does not hold`() {
+    val truststore = privateCaTruststore().absolutePath
+    val baseUrl = httpsServer(selfSigned("localhost"))
 
-    assertEquals(1, warnings.size, warnings.toString())
-    assertTrue(warnings[0].contains("callback_api.check_certificate"), warnings[0])
-    assertTrue(warnings[0].contains("not verified"), warnings[0])
-    assertFalse(warnings[0].contains("business.example"), warnings[0])
-    assertFalse(warnings[0].contains("pass"), warnings[0])
-  }
-
-  // CBTLS-07: no warning for http, a missing URL, or verification on.
-  @ParameterizedTest
-  @CsvSource(
-    "false,http://business.example:8081",
-    "false,",
-    "true,https://business.example:8443",
-    "true,http://business.example:8081",
-  )
-  fun `no warning for http, a missing base url, or verification on`(
-    checkCertificate: Boolean,
-    baseUrl: String?,
-  ) {
-    assertEquals(emptyList<String>(), warningsWhileBuilding(checkCertificate, baseUrl))
+    assertRefusedInHandshake {
+      customerIntegration(
+          baseUrl,
+          truststoreLocation = truststore,
+          truststorePassword = "changeit",
+        )
+        .getCustomer(getCustomer)
+    }
   }
 }
