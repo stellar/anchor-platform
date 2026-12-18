@@ -698,10 +698,12 @@ events:
       #   - SECRET_EVENTS_QUEUE_KAFKA_USERNAME
       #   - SECRET_EVENTS_QUEUE_KAFKA_PASSWORD
       #
-      # If the SASL_SSL is used, the following values must be set
+      # If the SASL_SSL is used, the following value must be set
       #   - ssl_keystore_location
-      #   - ssl_keystore_password
-      # the following secrets must be set:
+      # and the following one can be set to trust a private certificate authority (when it is empty, the broker
+      # certificate is verified against the JVM default trust store):
+      #   - ssl_truststore_location
+      # the following secrets are used when set:
       #   - SECRET_SSL_KEYSTORE_PASSWORD
       #   - SECRET_SSL_TRUSTSTORE_PASSWORD
       #   - SECRET_SSL_KEY_PASSWORD
@@ -711,9 +713,9 @@ events:
       # `sasl_mechanism` can be one of the following supported mechanisms:
       #   `PLAIN`: PLAIN SASL mechanism
       sasl_mechanism: PLAIN
-      # The configuration to enable SSL certificate verification. If true, the SSL certificate will be verified.
-      # For dev and test environments, it can be used to disable SSL certificate verification.
-      # For production environments, it is strongly recommended to set to true to avoid man-in-the-middle attacks.
+      # The broker certificate and host name are always verified with SASL_SSL, so this must stay true. false is
+      # refused at startup: without these checks anyone on the network path could read and change the events
+      # (man-in-the-middle attacks). To trust a private certificate authority, use ssl_truststore_location.
       ssl_verify_cert: true
       # The SSL keystore location. The file path to the keystore file (jks).
       ssl_keystore_location:

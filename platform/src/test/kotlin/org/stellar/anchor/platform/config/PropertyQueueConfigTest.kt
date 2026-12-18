@@ -1,6 +1,7 @@
 package org.stellar.anchor.platform.config
 
 import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -116,18 +117,42 @@ class PropertyQueueConfigTest {
     assertErrorCode(errors, "kafka-ssl-keystore-location-not-found")
   }
 
+  // KTLS-03: an empty truststore location is allowed (JVM default trust store).
   @ParameterizedTest
   @ValueSource(strings = [""])
   @NullSource
-  fun `test invalid truststore`(sslTruststoreLocation: String?) {
+  fun `test empty truststore is allowed`(sslTruststoreLocation: String?) {
     configs.kafka.saslMechanism = PLAIN
     configs.kafka.securityProtocol = SASL_SSL
     configs.kafka.sslKeystoreLocation = "classpath:secrets/keystore.jks"
     configs.kafka.sslTruststoreLocation = sslTruststoreLocation
     configs.validate(configs, errors)
 
-    assertTrue(1 <= errors.errorCount)
-    assertErrorCode(errors, 0, "kafka-ssl-truststore-location-empty")
+    assertFalse(errors.allErrors.any { it.code == "kafka-ssl-truststore-location-empty" })
+    assertFalse(errors.allErrors.any { it.code == "kafka-ssl-truststore-location-not-found" })
+  }
+
+  // KTLS-01: the opt-out is refused, whatever the protocol.
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.EnumSource(KafkaConfig.SecurityProtocol::class)
+  fun `test ssl_verify_cert false is refused`(protocol: KafkaConfig.SecurityProtocol) {
+    configs.kafka.saslMechanism = PLAIN
+    configs.kafka.securityProtocol = protocol
+    configs.kafka.sslVerifyCert = false
+    configs.validate(configs, errors)
+
+    assertErrorCode(errors, "kafka-ssl-verify-cert-false")
+    val message =
+      errors.allErrors.first { it.code == "kafka-ssl-verify-cert-false" }.defaultMessage!!
+    assertTrue(message.contains("ssl_verify_cert"), message)
+  }
+
+  @Test
+  fun `test ssl_verify_cert true is accepted`() {
+    configs.kafka.sslVerifyCert = true
+    configs.validate(configs, errors)
+
+    assertFalse(errors.allErrors.any { it.code == "kafka-ssl-verify-cert-false" })
   }
 
   @Test
