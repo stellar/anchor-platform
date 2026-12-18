@@ -27,6 +27,7 @@ class CallbackApiCertificateConfigTest {
 
     assertTrue(comment.contains("every certificate and every host name"), comment)
     assertTrue(comment.contains("dev and test"), comment)
+    assertTrue(comment.contains("For production environments, keep it true"), comment)
     assertTrue(comment.contains("man-in-the-middle"), comment)
     assertTrue(comment.contains("javax.net.ssl.trustStore"), comment)
   }
