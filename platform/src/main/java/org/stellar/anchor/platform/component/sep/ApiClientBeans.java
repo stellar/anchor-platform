@@ -17,6 +17,7 @@ import org.stellar.anchor.asset.AssetService;
 import org.stellar.anchor.platform.callback.RestCustomerIntegration;
 import org.stellar.anchor.platform.callback.RestRateIntegration;
 import org.stellar.anchor.platform.config.CallbackApiConfig;
+import org.stellar.anchor.util.Log;
 
 @Configuration
 public class ApiClientBeans {
@@ -51,6 +52,15 @@ public class ApiClientBeans {
             .followSslRedirects(false);
 
     if (!callbackApiConfig.getCheckCertificate()) {
+      String baseUrl = callbackApiConfig.getBaseUrl();
+      if (baseUrl != null && baseUrl.regionMatches(true, 0, "https://", 0, 8)) {
+        // The URL is not logged: it can carry userinfo.
+        Log.warn(
+            "callback_api.check_certificate is false and callback_api.base_url uses https: the"
+                + " certificate and the host name of the business server are not verified, so"
+                + " anyone on the network path can read the callback credential and the customer"
+                + " data and answer in its place. Use it only for dev and test environments.");
+      }
       SSLContext sslContext = SSLContext.getInstance("SSL");
       sslContext.init(null, trustAllCerts, new java.security.SecureRandom());
       builder

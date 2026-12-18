@@ -1,8 +1,13 @@
 package org.stellar.anchor.platform.component.sep
 
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkAll
+import io.mockk.unmockkStatic
 import java.io.File
 import java.security.KeyStore
+import java.util.Calendar
 import javax.net.ssl.SSLException
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -10,10 +15,14 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.stellar.anchor.api.callback.GetCustomerRequest
 import org.stellar.anchor.api.callback.GetRateRequest
 import org.stellar.anchor.api.callback.PutCustomerRequest
@@ -25,6 +34,7 @@ import org.stellar.anchor.platform.callback.RestCustomerIntegration
 import org.stellar.anchor.platform.callback.RestRateIntegration
 import org.stellar.anchor.platform.config.CallbackApiConfig
 import org.stellar.anchor.util.GsonUtils
+import org.stellar.anchor.util.Log
 
 /**
  * The callback client against a business server reached over HTTPS (HackerOne #4325434, #3895672
@@ -46,16 +56,25 @@ class ApiClientBeansCertificateTest {
 
   private val servers = mutableListOf<MockWebServer>()
 
+  @BeforeEach
+  fun setup() {
+    // See SepTomcatFormLimitsTest: another test leaves Calendar mocked, which breaks the
+    // certificate builders and the TLS handshake.
+    unmockkStatic(Calendar::class)
+  }
+
   @AfterEach
   fun teardown() {
     servers.forEach { it.shutdown() }
+    unmockkAll()
     savedProperties.forEach { (key, value) ->
       if (value == null) System.clearProperty(key) else System.setProperty(key, value)
     }
   }
 
-  private val privateCa =
+  private val privateCa by lazy {
     HeldCertificate.Builder().certificateAuthority(0).commonName("Private Test CA").build()
+  }
 
   private fun selfSigned(host: String) =
     HeldCertificate.Builder().commonName(host).addSubjectAlternativeName(host).build()
@@ -218,5 +237,55 @@ class ApiClientBeansCertificateTest {
 
     assertEquals("ACCEPTED", response.status)
     assertEquals(1, requestCount())
+  }
+
+  private fun warningsWhileBuilding(checkCertificate: Boolean, baseUrl: String?): List<String> {
+    mockkStatic(Log::class)
+    val warnings = mutableListOf<String>()
+    every { Log.warn(any<String>()) } answers
+      {
+        warnings.add(firstArg())
+        Unit
+      }
+    ApiClientBeans()
+      .httpClient(
+        CallbackApiConfig(null).apply {
+          this.checkCertificate = checkCertificate
+          this.baseUrl = baseUrl
+        }
+      )
+    return warnings
+  }
+
+  // CBTLS-06: an explicit opt-out with an https base URL logs one warning that names the key and
+  // does not echo the URL (it can carry userinfo).
+  @ParameterizedTest
+  @CsvSource(
+    "https://user:pass@business.example:8443/callback",
+    "HTTPS://user:pass@business.example:8443/callback",
+  )
+  fun `opt-out with an https base url logs one warning without the url`(baseUrl: String) {
+    val warnings = warningsWhileBuilding(false, baseUrl)
+
+    assertEquals(1, warnings.size, warnings.toString())
+    assertTrue(warnings[0].contains("callback_api.check_certificate"), warnings[0])
+    assertTrue(warnings[0].contains("not verified"), warnings[0])
+    assertFalse(warnings[0].contains("business.example"), warnings[0])
+    assertFalse(warnings[0].contains("pass"), warnings[0])
+  }
+
+  // CBTLS-07: no warning for http, a missing URL, or verification on.
+  @ParameterizedTest
+  @CsvSource(
+    "false,http://business.example:8081",
+    "false,",
+    "true,https://business.example:8443",
+    "true,http://business.example:8081",
+  )
+  fun `no warning for http, a missing base url, or verification on`(
+    checkCertificate: Boolean,
+    baseUrl: String?,
+  ) {
+    assertEquals(emptyList<String>(), warningsWhileBuilding(checkCertificate, baseUrl))
   }
 }

@@ -49,6 +49,7 @@ class ApiClientBeansRedirectTest {
   private fun httpClient(checkCertificate: Boolean = true): OkHttpClient {
     val config = mockk<CallbackApiConfig>()
     every { config.checkCertificate } returns checkCertificate
+    every { config.baseUrl } returns origin.url("/").toString()
     return ApiClientBeans().httpClient(config)
   }
 
