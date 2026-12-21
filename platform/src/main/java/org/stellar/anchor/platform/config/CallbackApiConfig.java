@@ -1,7 +1,9 @@
 package org.stellar.anchor.platform.config;
 
+import static org.stellar.anchor.platform.utils.ResourceHelper.findFileThenResource;
 import static org.stellar.anchor.util.StringHelper.isEmpty;
 
+import java.io.IOException;
 import java.util.List;
 import lombok.Data;
 import org.jetbrains.annotations.NotNull;
@@ -18,6 +20,12 @@ public class CallbackApiConfig implements Validator {
   String baseUrl;
 
   Boolean checkCertificate;
+
+  /**
+   * A truststore (file path or classpath resource) with the certificate authorities the business
+   * server's certificate may chain to. Empty: the JVM default trust store.
+   */
+  String sslTruststoreLocation;
 
   AuthConfig auth;
   PropertySecretConfig secretConfig;
@@ -39,7 +47,33 @@ public class CallbackApiConfig implements Validator {
   @Override
   public void validate(@NotNull Object target, @NotNull Errors errors) {
     validateBaseUrl(errors);
+    validateCertificateChecking(errors);
     validateAuth(errors);
+  }
+
+  void validateCertificateChecking(Errors errors) {
+    if (Boolean.FALSE.equals(checkCertificate)) {
+      errors.reject(
+          "callback-check-certificate-false",
+          "callback_api.check_certificate cannot be false: without certificate and host name"
+              + " checks anyone on the network path to the business server can read the callback"
+              + " credential and the customer data and answer in its place. To trust a private"
+              + " certificate authority, set callback_api.ssl_truststore_location.");
+    }
+    if (!isEmpty(sslTruststoreLocation)) {
+      try {
+        findFileThenResource(sslTruststoreLocation);
+      } catch (IOException e) {
+        errors.reject(
+            "callback-ssl-truststore-location-not-found",
+            "The callback_api.ssl_truststore_location file was not found.");
+      }
+    }
+  }
+
+  /** The password of {@link #sslTruststoreLocation}, from the secret store. Null when not set. */
+  public String getSslTruststorePassword() {
+    return secretConfig == null ? null : secretConfig.getCallbackApiSslTruststorePassword();
   }
 
   void validateBaseUrl(Errors errors) {

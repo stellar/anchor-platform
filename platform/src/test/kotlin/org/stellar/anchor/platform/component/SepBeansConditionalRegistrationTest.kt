@@ -27,6 +27,7 @@ import org.stellar.anchor.config.StellarNetworkConfig
 import org.stellar.anchor.event.EventService
 import org.stellar.anchor.ledger.LedgerClient
 import org.stellar.anchor.platform.component.sep.SepBeans
+import org.stellar.anchor.platform.component.sep.SepRouteMultipartResolver
 import org.stellar.anchor.platform.config.CallbackApiConfig
 import org.stellar.anchor.platform.config.PropertySep24Config
 import org.stellar.anchor.platform.config.PropertySep31Config
@@ -134,6 +135,7 @@ class SepBeansConditionalRegistrationTest {
             maxJsonDepth = 32
             maxFormBodySize = 16384
             maxParameterCount = 100
+            maxPartHeaderLines = 8
             requestBodyReadTimeoutSeconds = 30
           }
         },
@@ -232,6 +234,36 @@ class SepBeansConditionalRegistrationTest {
           context.getBeanNamesForType(SepBeans.SepTomcatFormLimitsCustomizer::class.java).size == 1
         ) {
           "expected exactly one SepTomcatFormLimitsCustomizer bean: without it the form limits never reach the connector"
+        }
+      }
+  }
+
+  // MPROUTE-05
+  @Test
+  fun `context registers the route-scoped multipart resolver and the part header limit valve`() {
+    baseRunner()
+      .withPropertyValues(
+        "sep6.enabled=false",
+        "sep24.enabled=false",
+        "sep31.enabled=false",
+        "sep10.enabled=false",
+      )
+      .run { context ->
+        assert(context.startupFailure == null) {
+          "context failed to start: ${context.startupFailure}"
+        }
+        val resolvers =
+          context.getBeanNamesForType(
+            org.springframework.web.multipart.MultipartResolver::class.java
+          )
+        assert(resolvers.toList() == listOf("multipartResolver")) {
+          "expected one MultipartResolver named multipartResolver, got ${resolvers.toList()}"
+        }
+        assert(context.getBean("multipartResolver") is SepRouteMultipartResolver) {
+          "multipartResolver is ${context.getBean("multipartResolver").javaClass}"
+        }
+        assert(context.containsBean("multipartPartHeaderLimitValveCustomizer")) {
+          "expected the multipartPartHeaderLimitValveCustomizer bean"
         }
       }
   }

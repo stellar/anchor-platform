@@ -9,6 +9,7 @@ import java.time.Instant
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.apache.commons.codec.binary.Hex
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -1610,6 +1611,49 @@ class NotifyOnchainFundsReceivedHandlerTest {
 
     assertEquals(PENDING_ANCHOR.toString(), txn.status)
     assertEquals(Instant.parse(STELLAR_PAYMENT_DATE), txn.transferReceivedAt)
+  }
+
+  // HackerOne #4298194: a RETURN memo carrying the bytes of the stored hash memo.
+  private val hashMemoHex = "07".repeat(32)
+
+  private fun returnMemoLedger(hex: String): LedgerTransaction =
+    ledgerOf(null, payment()).also {
+      it.memo =
+        org.stellar.sdk.xdr.Memo().apply {
+          discriminant = org.stellar.sdk.xdr.MemoType.MEMO_RETURN
+          retHash = org.stellar.sdk.xdr.Hash(Hex.decodeHex(hex))
+        }
+    }
+
+  private fun stubHashMemoSep24Withdrawal(): JdbcSep24Transaction =
+    (stubTransaction("24") as JdbcSep24Transaction).also {
+      it.memo = hashMemoHex
+      it.memoType = "hash"
+    }
+
+  @Test
+  fun test_handle_sep24_credits_a_return_memo_with_the_stored_hash_bytes() {
+    val txn = stubHashMemoSep24Withdrawal()
+
+    accept(returnMemoLedger(hashMemoHex))
+
+    verify(exactly = 1) { txn24Store.save(txn) }
+    assertEquals(PENDING_ANCHOR.toString(), txn.status)
+    assertEquals(STELLAR_TX_ID, txn.stellarTransactionId)
+    assertEquals(Instant.parse(STELLAR_PAYMENT_DATE), txn.transferReceivedAt)
+    assertEquals(STELLAR_TX_ID, txn.stellarTransactions.single().id)
+  }
+
+  @Test
+  fun test_handle_sep24_rejects_a_return_memo_with_other_bytes() {
+    val txn = stubHashMemoSep24Withdrawal()
+
+    val ex = rejection(returnMemoLedger("08".repeat(32)))
+
+    assertContains(ex.message!!, "memo")
+    verify(exactly = 0) { txn24Store.save(any()) }
+    assertEquals(PENDING_USR_TRANSFER_START.toString(), txn.status)
+    assertNull(txn.transferReceivedAt)
   }
 
   @Test

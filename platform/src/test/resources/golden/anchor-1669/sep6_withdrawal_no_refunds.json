@@ -1,0 +1,67 @@
+{
+  "answer": {
+    "id": "456",
+    "kind": "withdrawal",
+    "status": "pending_external",
+    "status_eta": 30,
+    "more_info_url": "http://localhost:8080/more_info_url?transaction_id=txn_456&token=<token>",
+    "amount_in": "100",
+    "amount_in_asset": "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "amount_out": "95",
+    "amount_out_asset": "iso4217:USD",
+    "fee_details": {
+      "total": "5",
+      "asset": "iso4217:USD",
+      "details": [
+        {
+          "name": "Service fee",
+          "description": "the fee",
+          "amount": "5"
+        }
+      ]
+    },
+    "quote_id": "quote_6",
+    "from": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "to": "IBAN123",
+    "withdraw_anchor_account": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "withdraw_memo": "memo-6",
+    "withdraw_memo_type": "text",
+    "started_at": "2026-01-01T01:02:03Z",
+    "updated_at": "2026-01-02T03:04:05Z",
+    "completed_at": "2026-01-03T04:05:06Z",
+    "user_action_required_by": "2026-01-09T00:00:00Z",
+    "stellar_transaction_id": "stellar_tx_6",
+    "external_transaction_id": "external_tx_6",
+    "message": "a message",
+    "required_info_message": "needs more",
+    "required_info_updates": {
+      "first_name": {
+        "description": "First name",
+        "optional": false
+      },
+      "bank_account_number": {
+        "description": "Bank account number",
+        "optional": false
+      }
+    },
+    "instructions": {
+      "organization.bank_number": {
+        "value": "121122676",
+        "description": "ABA"
+      }
+    }
+  },
+  "more_info_token_claims": {
+    "aud": [
+      "sep6_more_info"
+    ],
+    "client_domain": "lobstr.co",
+    "client_name": "lobstr",
+    "data": {
+      "amount_in": "Amount(amount=100, asset=stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN)",
+      "kind": "WITHDRAWAL",
+      "lang": "en",
+      "status": "pending_external"
+    }
+  }
+}

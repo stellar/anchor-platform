@@ -920,6 +920,27 @@ class Sep31ServiceTest {
   }
 
   @Test
+  fun `test PATCH transaction refuses a fields value holding a NUL and leaves the row as it was`() {
+    val token = TestHelper.createWebAuthJwt()
+    txn.status = "pending_transaction_info_update"
+    val fieldsBefore = HashMap(txn.fields)
+    every { txnStore.findByTransactionId("a2392add-87c9-42f0-a5c1-5f1728030b68") } returns txn
+
+    val request =
+      Sep31PatchTransactionRequest.builder()
+        .id(patchRequest.id)
+        .fields(Sep31TxnFields(hashMapOf("type" to "SWIFT\u0000")))
+        .build()
+    val ex = assertThrows<BadRequestException> { sep31Service.patchTransaction(token, request) }
+
+    assertEquals("fields.transaction value for [type] contains a NUL character", ex.message)
+    assertEquals(fieldsBefore, txn.fields)
+    assertEquals("pending_transaction_info_update", txn.status)
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { eventSession.publish(any()) }
+  }
+
+  @Test
   fun `test PATCH transaction stores a fields value of exactly 1024 characters`() {
     val token = TestHelper.createWebAuthJwt()
     txn.status = "pending_transaction_info_update"
@@ -2086,6 +2107,27 @@ class Sep31ServiceTest {
       ex!!.message,
     )
     assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes")
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { rateIntegration.getRate(any()) }
+    verify(exactly = 0) { customerIntegration.getCustomer(any()) }
+  }
+
+  // HackerOne #4287827: a NUL in a stored value cannot be updated under the jsonb binding.
+  @Test
+  fun `test postTransaction refuses a fields value holding a NUL before any callback or store write`() {
+    useNoSep12AssetService()
+    val postTxRequest =
+      ownershipTestRequest().apply {
+        fields = Sep31TxnFields(hashMapOf("receiver_account_number" to "123\u0000456"))
+      }
+    val jwtToken = TestHelper.createWebAuthJwt(accountMemo = TestHelper.TEST_MEMO)
+    val ex =
+      assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
+
+    assertEquals(
+      "fields.transaction value for [receiver_account_number] contains a NUL character",
+      ex.message,
+    )
     verify(exactly = 0) { txnStore.save(any()) }
     verify(exactly = 0) { rateIntegration.getRate(any()) }
     verify(exactly = 0) { customerIntegration.getCustomer(any()) }

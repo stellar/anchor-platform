@@ -104,4 +104,63 @@ class CallbackApiConfigTest {
     Assertions.assertTrue(errors.hasErrors())
     assertErrorCode(errors, "hmac-weak-secret")
   }
+
+  // CBTLS-09: the opt-out is refused.
+  @Test
+  fun `check_certificate false is refused and names the truststore key`() {
+    config.checkCertificate = false
+    config.validateCertificateChecking(errors)
+
+    assertEquals(1, errors.errorCount)
+    assertEquals("callback-check-certificate-false", errors.allErrors[0].code)
+    val message = errors.allErrors[0].defaultMessage!!
+    Assertions.assertTrue(message.contains("callback_api.check_certificate"), message)
+    Assertions.assertTrue(message.contains("callback_api.ssl_truststore_location"), message)
+  }
+
+  @Test
+  fun `check_certificate true with no truststore is accepted`() {
+    config.checkCertificate = true
+    config.validateCertificateChecking(errors)
+    assertEquals(0, errors.errorCount)
+
+    config.sslTruststoreLocation = ""
+    config.validateCertificateChecking(errors)
+    assertEquals(0, errors.errorCount)
+  }
+
+  // CBTLS-12: a truststore that cannot be found is refused, a found one is accepted.
+  @Test
+  fun `a missing ssl_truststore_location is refused`() {
+    config.checkCertificate = true
+    config.sslTruststoreLocation = "/no/such/dir/callback-truststore.p12"
+    config.validateCertificateChecking(errors)
+
+    assertEquals(1, errors.errorCount)
+    assertEquals("callback-ssl-truststore-location-not-found", errors.allErrors[0].code)
+  }
+
+  @Test
+  fun `a found ssl_truststore_location is accepted`(
+    @org.junit.jupiter.api.io.TempDir dir: java.io.File
+  ) {
+    val truststore =
+      java.io.File(dir, "callback-truststore.p12").apply { writeBytes(byteArrayOf(1)) }
+    config.checkCertificate = true
+    config.sslTruststoreLocation = truststore.absolutePath
+    config.validateCertificateChecking(errors)
+
+    assertEquals(0, errors.errorCount)
+  }
+
+  @Test
+  fun `validate runs the certificate checks`() {
+    secretConfig.setupMock()
+    config.baseUrl = "https://business.example"
+    config.checkCertificate = false
+    config.setAuth(AuthConfig(org.stellar.anchor.auth.AuthType.NONE, null, null, null))
+    config.validate(config, errors)
+
+    Assertions.assertTrue(errors.allErrors.any { it.code == "callback-check-certificate-false" })
+  }
 }

@@ -4,7 +4,6 @@ import io.mockk.MockKAnnotations
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
 import io.mockk.spyk
-import io.mockk.verify
 import java.util.*
 import org.apache.kafka.clients.CommonClientConfigs.SECURITY_PROTOCOL_CONFIG
 import org.apache.kafka.clients.consumer.ConsumerConfig
@@ -15,6 +14,7 @@ import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.config.SaslConfigs.SASL_MECHANISM
 import org.apache.kafka.common.config.SslConfigs.*
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -30,9 +30,9 @@ import org.stellar.anchor.platform.config.KafkaConfig
 import org.stellar.anchor.platform.config.KafkaConfig.SecurityProtocol.PLAINTEXT
 import org.stellar.anchor.platform.config.PropertySecretConfig.SECRET_EVENTS_QUEUE_KAFKA_PASSWORD
 import org.stellar.anchor.platform.config.PropertySecretConfig.SECRET_EVENTS_QUEUE_KAFKA_USERNAME
+import org.stellar.anchor.platform.config.PropertySecretConfig.SECRET_SSL_TRUSTSTORE_PASSWORD
 import org.stellar.anchor.platform.configurator.SecretManager
 import org.stellar.anchor.platform.utils.ResourceHelper
-import org.stellar.anchor.platform.utils.TrustAllSslEngineFactory
 
 @ExtendWith(LockAndMockTest::class)
 class KafkaSessionTest {
@@ -251,6 +251,8 @@ class KafkaSessionTest {
     )
   }
 
+  // KTLS-02 / KTLS-03: SASL_SSL never installs a trust-all engine or turns endpoint
+  // identification off, whatever ssl_verify_cert returns.
   @LockAndMockStatic([SecretManager::class, ResourceHelper::class])
   @ParameterizedTest
   @ValueSource(booleans = [true, false])
@@ -264,28 +266,65 @@ class KafkaSessionTest {
 
     every { SecretManager.secret(SECRET_EVENTS_QUEUE_KAFKA_USERNAME) } returns TEST_USERNAME
     every { SecretManager.secret(SECRET_EVENTS_QUEUE_KAFKA_PASSWORD) } returns TEST_PASSWORD
+    every { SecretManager.secret(SECRET_SSL_TRUSTSTORE_PASSWORD) } returns "truststore-password"
 
     kafkaSession.configureAuth(properties)
 
-    assert(properties.size == 5)
+    assertEquals(6, properties.size, properties.keys.toString())
     assert(
       properties.getProperty("sasl.jaas.config") ==
         "org.apache.kafka.common.security.plain.PlainLoginModule required username=\"$TEST_USERNAME\" password=\"$TEST_PASSWORD\";"
     )
     assertEquals("SASL_SSL", properties.getProperty(SECURITY_PROTOCOL_CONFIG))
     assertEquals("PLAIN", properties.getProperty(SASL_MECHANISM))
+    assertEquals("keystore.jks", properties.getProperty(SSL_KEYSTORE_LOCATION_CONFIG))
+    assertEquals("truststore.jks", properties.getProperty(SSL_TRUSTSTORE_LOCATION_CONFIG))
+    assertEquals("truststore-password", properties.getProperty(SSL_TRUSTSTORE_PASSWORD_CONFIG))
+    assertFalse(properties.containsKey(SSL_ENGINE_FACTORY_CLASS_CONFIG))
+    assertFalse(properties.containsKey(SSL_ENDPOINT_IDENTIFICATION_ALGORITHM_CONFIG))
+  }
 
-    if (sslVerifyCert) {
-      assertEquals("keystore.jks", properties.getProperty(SSL_KEYSTORE_LOCATION_CONFIG))
-      assertEquals("truststore.jks", properties.getProperty(SSL_TRUSTSTORE_LOCATION_CONFIG))
-    } else {
-      assertEquals("", properties.getProperty(SSL_ENDPOINT_IDENTIFICATION_ALGORITHM_CONFIG))
-      val cls = properties.get(SSL_ENGINE_FACTORY_CLASS_CONFIG) as Class<TrustAllSslEngineFactory>
-      assertEquals("org.stellar.anchor.platform.utils.TrustAllSslEngineFactory", cls.name)
+  // KTLS-03: no truststore location means the JVM default trust store.
+  @LockAndMockStatic([SecretManager::class, ResourceHelper::class])
+  @Test
+  fun `test SASL_SSL without a truststore leaves the JVM default trust store`() {
+    val properties = Properties()
+    every { kafkaConfig.securityProtocol } returns KafkaConfig.SecurityProtocol.SASL_SSL
+    every { kafkaConfig.saslMechanism } returns KafkaConfig.SaslMechanism.PLAIN
+    kafkaSession.sslKeystoreLocation = "keystore.jks"
+    kafkaSession.sslTruststoreLocation = null
 
-      // make sure we don't look for keystore and truststore
-      verify(exactly = 0) { kafkaSession.find(any()) }
-    }
+    every { SecretManager.secret(SECRET_EVENTS_QUEUE_KAFKA_USERNAME) } returns TEST_USERNAME
+    every { SecretManager.secret(SECRET_EVENTS_QUEUE_KAFKA_PASSWORD) } returns TEST_PASSWORD
+    every { SecretManager.secret(SECRET_SSL_TRUSTSTORE_PASSWORD) } returns "truststore-password"
+
+    kafkaSession.configureAuth(properties)
+
+    assertEquals("keystore.jks", properties.getProperty(SSL_KEYSTORE_LOCATION_CONFIG))
+    assertFalse(properties.containsKey(SSL_TRUSTSTORE_LOCATION_CONFIG))
+    assertFalse(properties.containsKey(SSL_TRUSTSTORE_PASSWORD_CONFIG))
+    assertFalse(properties.containsKey(SSL_ENGINE_FACTORY_CLASS_CONFIG))
+    assertFalse(properties.containsKey(SSL_ENDPOINT_IDENTIFICATION_ALGORITHM_CONFIG))
+  }
+
+  // KTLS-03: the session resolves the truststore only when one is configured.
+  @LockAndMockStatic([ResourceHelper::class])
+  @Test
+  fun `test SASL_SSL session resolves the truststore only when configured`() {
+    every { kafkaConfig.securityProtocol } returns KafkaConfig.SecurityProtocol.SASL_SSL
+    every { kafkaConfig.sslKeystoreLocation } returns "keystore.jks"
+    every { kafkaConfig.sslTruststoreLocation } returns ""
+    every { ResourceHelper.findFileThenResource("keystore.jks") } returns java.io.File("/k.jks")
+
+    val withoutTruststore = KafkaSession(kafkaConfig, "test", eventQueue)
+    assertEquals("/k.jks", withoutTruststore.sslKeystoreLocation)
+    assertEquals(null, withoutTruststore.sslTruststoreLocation)
+
+    every { kafkaConfig.sslTruststoreLocation } returns "truststore.jks"
+    every { ResourceHelper.findFileThenResource("truststore.jks") } returns java.io.File("/t.jks")
+
+    val withTruststore = KafkaSession(kafkaConfig, "test", eventQueue)
+    assertEquals("/t.jks", withTruststore.sslTruststoreLocation)
   }
 
   @Test

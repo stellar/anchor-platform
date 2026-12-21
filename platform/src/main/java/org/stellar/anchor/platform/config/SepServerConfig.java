@@ -10,6 +10,7 @@ public class SepServerConfig {
   long maxFormBodySize;
   long maxRequestBodySize;
   int maxParameterCount;
+  int maxPartHeaderLines;
   int maxJsonNodes;
   int maxJsonDepth;
   long requestBodyReadTimeoutSeconds;

@@ -94,8 +94,16 @@ public class PropertyQueueConfig implements QueueConfig, Validator {
         }
       }
 
-      if (kafkaConfig.getSecurityProtocol() == KafkaConfig.SecurityProtocol.SASL_SSL
-          && kafkaConfig.getSslVerifyCert()) {
+      if (Boolean.FALSE.equals(kafkaConfig.getSslVerifyCert())) {
+        errors.reject(
+            "kafka-ssl-verify-cert-false",
+            "events.queue.kafka.ssl_verify_cert cannot be false: without certificate and host name"
+                + " checks anyone on the network path to the broker can read and change the events."
+                + " To trust a private certificate authority, set"
+                + " events.queue.kafka.ssl_truststore_location.");
+      }
+
+      if (kafkaConfig.getSecurityProtocol() == KafkaConfig.SecurityProtocol.SASL_SSL) {
         if (kafkaConfig.getSaslMechanism() == null) {
           errors.reject(
               "kafka-sasl-mechanism-empty",
@@ -116,11 +124,8 @@ public class PropertyQueueConfig implements QueueConfig, Validator {
                     kafkaConfig.getSslKeystoreLocation()));
           }
         }
-        if (isEmpty(kafkaConfig.getSslTruststoreLocation())) {
-          errors.reject(
-              "kafka-ssl-truststore-location-empty",
-              "queue.kafka.ssl_truststore_location must be defined if securityProtocol is SASL_SSL.");
-        } else {
+        // Without a truststore, Kafka verifies the broker against the JVM default trust store.
+        if (!isEmpty(kafkaConfig.getSslTruststoreLocation())) {
           try {
             findFileThenResource(kafkaConfig.getSslTruststoreLocation());
           } catch (IOException e) {

@@ -23,13 +23,19 @@ import org.springframework.http.converter.json.GsonHttpMessageConverter
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import org.stellar.anchor.api.sep.sep10.ValidationResponse
+import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerResponse
 import org.stellar.anchor.auth.WebAuthJwt
 import org.stellar.anchor.filter.AbstractJwtFilter.JWT_TOKEN
 import org.stellar.anchor.platform.component.sep.SepBeans
+import org.stellar.anchor.platform.component.share.RequestLoggerBeans
+import org.stellar.anchor.platform.config.AppLoggingConfig
 import org.stellar.anchor.platform.config.SepServerConfig
+import org.stellar.anchor.platform.utils.ClientIpResolver
 import org.stellar.anchor.platform.utils.TransactionCreationRateLimiter
+import org.stellar.anchor.platform.utils.TrustedProxies
 import org.stellar.anchor.sep10.Sep10Service
 import org.stellar.anchor.sep12.Sep12Service
+import org.stellar.anchor.sep24.Sep24Service
 import org.stellar.anchor.sep45.Sep45Service
 import org.stellar.anchor.sep6.Sep6Service
 import org.stellar.anchor.util.GsonUtils
@@ -47,10 +53,11 @@ class ParameterProbeController {
 }
 
 /**
- * The SEP server's request stack on a real Tomcat (random port): the real SEP-10, SEP-45, SEP-12
- * and SEP-6 controllers over the given services, the shared exception handler, and the filter, the
- * multipart config and the connector customizer that [SepBeans] builds from [config]. MockMvc skips
- * the connector, which is where the form limits live, so these tests start the server.
+ * The SEP server's request stack on a real Tomcat (random port): the real SEP-10, SEP-45, SEP-12,
+ * SEP-6 and SEP-24 controllers over the given services, the shared exception handler, and the
+ * filter, the multipart config, the multipart resolver, the part header limit valve and the
+ * connector customizer that [SepBeans] builds from [config]. MockMvc skips the connector, which is
+ * where the form limits live, so these tests start the server.
  *
  * Also runnable as `main` in a forked JVM (`-Xmx256m`) for the flood test.
  */
@@ -61,6 +68,8 @@ class SepFormStack(
   sep6Service: Sep6Service,
   config: SepServerConfig,
   port: Int = 0,
+  sep24Service: Sep24Service = mockk(relaxed = true),
+  requestLogger: Boolean = false,
 ) : AutoCloseable {
   val probe = ParameterProbeController()
   private val ctx = AnnotationConfigServletWebServerApplicationContext()
@@ -88,12 +97,29 @@ class SepFormStack(
     bean("sep6Controller") {
       Sep6Controller(sep6Service, mockk<TransactionCreationRateLimiter>(relaxed = true))
     }
+    bean("sep24Controller") {
+      Sep24Controller(sep24Service, mockk<TransactionCreationRateLimiter>(relaxed = true))
+    }
     bean("sepControllerExceptionHandler") { SepControllerExceptionHandler() }
     bean("parameterProbeController") { probe }
     bean("gsonConverter") { GsonHttpMessageConverter(GsonUtils.getInstance()) }
     bean("sepRequestBodySizeLimitFilter") { beans.sepRequestBodySizeLimitFilter(config) }
     bean("sepMultipartConfigElement") { beans.sepMultipartConfigElement(config) }
     bean("sepTomcatFormLimitsCustomizer") { beans.sepTomcatFormLimitsCustomizer(config) }
+    bean("multipartPartHeaderLimitValveCustomizer") {
+      beans.multipartPartHeaderLimitValveCustomizer(config)
+    }
+    bean("multipartResolver") { beans.multipartResolver() }
+    if (requestLogger) {
+      // The shared request logger, enabled, as the Helm chart sets it.
+      bean("requestLoggerFilter") {
+        RequestLoggerBeans()
+          .requestLoggerFilter(
+            AppLoggingConfig().apply { isRequestLoggerEnabled = true },
+            ClientIpResolver(TrustedProxies.parse(listOf())),
+          )
+      }
+    }
     bean("tokenFilter") {
       val token = mockk<WebAuthJwt>(relaxed = true)
       FilterRegistrationBean<Filter>(
@@ -120,9 +146,22 @@ class SepFormStack(
           maxRequestBodySize = 1048576
           maxFormBodySize = 16384
           maxParameterCount = 100
+          maxPartHeaderLines = 8
         }
+      // Answers the valid multipart PUT sent after a flood; the refused ones never reach it.
+      val sep12 = mockk<Sep12Service>()
+      every { sep12.putCustomer(any(), any()) } returns
+        Sep12PutCustomerResponse.builder().id("c1").build()
       val stack =
-        SepFormStack(sep10, mockk(), mockk(), mockk(), config, args.firstOrNull()?.toInt() ?: 0)
+        SepFormStack(
+          sep10,
+          mockk(),
+          sep12,
+          mockk(),
+          config,
+          args.firstOrNull()?.toInt() ?: 0,
+          requestLogger = System.getProperty("sepStack.requestLogger").toBoolean(),
+        )
       println("READY ${stack.port}")
       Thread.currentThread().join()
     }

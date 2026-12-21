@@ -79,8 +79,15 @@ callback_api:
   # at port 8081 of the host, the base_url should be http://host.docker.internal:8081
   #
   base_url: http://localhost:8081
-  # If the flag is set to false, all certificates from the business servers will be trusted.
-  check_certificate: false
+  # The certificate and the host name of the business server are always verified on https base URLs, so this
+  # must stay true. false is refused at startup: without these checks anyone on the network path could read the
+  # callback credential and the customer data and answer in its place (man-in-the-middle attacks). To trust a
+  # private certificate authority, use ssl_truststore_location below or the JVM truststore (-Djavax.net.ssl.trustStore).
+  check_certificate: true
+  # A truststore (file path or classpath resource) with the certificate authority of a business server that uses
+  # a private or self-signed certificate. Its password is the secret SECRET_CALLBACK_API_SSL_TRUSTSTORE_PASSWORD.
+  # When empty, the JVM default trust store is used.
+  ssl_truststore_location:
   # This defines the authentication method used by the Anchor Platform to authenticate with the business server.
   auth:
     #
@@ -151,6 +158,14 @@ payment_observer:
   # The management_server_port is the port used by Spring actuator.
   # https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html
   management_server_port: 9083
+  # The maximum number of connections the payment observer keeps open at once, on its port and on its management
+  # port. Each open connection holds up to about 220 KB of heap while it waits for a request; see
+  # `sep_server.max_connections` for how to size it.
+  max_connections: 500
+  # The maximum number of requests the payment observer answers on one connection before it closes it,
+  # on its port and on its management port. 1 keeps a client that sends many requests and reads no
+  # answer from holding the workers; see `sep_server.max_keep_alive_requests`.
+  max_keep_alive_requests: 1
   #
   # The type of the observer.
   # Currently, only `stellar` is supported.
@@ -188,6 +203,14 @@ event_processor:
   # The management_server_port is the port used by Spring actuator.
   # https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html
   management_server_port: 9088
+  # The maximum number of connections the event processor keeps open at once, on its port and on its management
+  # port. Each open connection holds up to about 220 KB of heap while it waits for a request; see
+  # `sep_server.max_connections` for how to size it.
+  max_connections: 500
+  # The maximum number of requests the event processor answers on one connection before it closes it,
+  # on its port and on its management port. 1 keeps a client that sends many requests and reads no
+  # answer from holding the workers; see `sep_server.max_keep_alive_requests`.
+  max_keep_alive_requests: 1
   # The configuration of the status callback to the client domain
   client_status_callback:
     # Whether to enable the status callback to the client domain
@@ -208,6 +231,14 @@ platform_server:
   # The management_server_port is the port used by Spring actuator.
   # https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html
   management_server_port: 9085
+  # The maximum number of connections the Platform server keeps open at once, on its port and on its management
+  # port. Each open connection holds up to about 220 KB of heap while it waits for a request; see
+  # `sep_server.max_connections` for how to size it.
+  max_connections: 500
+  # The maximum number of requests the Platform server answers on one connection before it closes it,
+  # on its port and on its management port. 1 keeps a client that sends many requests and reads no
+  # answer from holding the workers; see `sep_server.max_keep_alive_requests`.
+  max_keep_alive_requests: 1
   # The maximum size, in bytes, of a request body the Platform server accepts. Larger requests
   # are rejected with HTTP 413 before they are read into memory.
   max_request_body_size: 1048576
@@ -258,6 +289,26 @@ sep_server:
   # The management_server_port is the port used by Spring actuator.
   # https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html
   management_server_port: 9080
+  # The maximum number of connections the SEP server keeps open at once, on its port and on its management port.
+  # Each open connection holds heap while it waits for a request: about 57 KB with the bundled web server for a
+  # connection that has sent a single byte, and up to about 220 KB for one that has already been served a request with
+  # a large head and has started the next one (the web server keeps what it built for the first request). At 500 that
+  # is about 110 MiB, inside the 256 MiB heap that a 1 GiB container gives the JVM by default; raise it only together
+  # with the heap. While the limit is reached, a new
+  # connection waits until an open one closes. A proxy that reads the whole request head before it contacts the
+  # server (ingress-nginx, the Helm chart's default ingress, and most HTTP load balancers) keeps slow or idle
+  # connections away from the server; a TCP (L4) forwarder or a directly exposed port does not.
+  max_connections: 500
+  # The maximum number of requests the SEP server answers on one connection before it closes it, on its port and on
+  # its management port. A client may send many requests on a connection without waiting for the answers and then
+  # read none of them; the server writes the answers until the connection's buffers are full and then waits, holding
+  # a worker, for up to 60 seconds. Enough such connections hold every worker and no other client is served. With 1,
+  # the server answers one request and closes the connection, and one answer fits the buffers, so no worker waits.
+  # The cost is that a client, or a proxy in front of the server, opens a new connection for each request. A single
+  # answer larger than the buffers (about 16 KB plus what the client allows) can still hold a worker while the client
+  # reads nothing. A proxy that sends the server one request at a time and reads the whole answer (ingress-nginx,
+  # the Helm chart's default ingress) absorbs slow readers; a TCP (L4) forwarder or a directly exposed port does not.
+  max_keep_alive_requests: 1
   # The maximum size, in bytes, of a request body the SEP server accepts, including multipart
   # uploads such as SEP-12 KYC documents. Oversized requests are rejected before the body is read
   # into memory (HTTP 413, or 400 for an oversized multipart body). Raise this to allow larger
@@ -292,6 +343,11 @@ sep_server:
   # fields) and the maximum number of multipart parts (text fields and files). Parameters past the limit are not
   # read and a multipart request with more parts is refused. A SEP-12 request has about 45 fields.
   max_parameter_count: 100
+  # The maximum number of header lines in each part of a multipart request, `Content-Disposition` included. A part
+  # with more lines, or a part that nests another multipart body (`multipart/mixed`), is refused before it is parsed.
+  # Every distinct header line of every part is held in memory until the request ends, so many short lines across
+  # max_parameter_count parts cost megabytes for a body of a few KiB. A normal part has 1 to 4 lines.
+  max_part_header_lines: 8
   # The maximum time, in seconds, a request body may take to arrive in full. A request whose body is still
   # incomplete when the time is up is cut off and its connection is closed; a rejected request is answered first.
   # The limit counts from when the server starts reading the body, not from each read, so a sender that trickles
@@ -642,10 +698,12 @@ events:
       #   - SECRET_EVENTS_QUEUE_KAFKA_USERNAME
       #   - SECRET_EVENTS_QUEUE_KAFKA_PASSWORD
       #
-      # If the SASL_SSL is used, the following values must be set
+      # If the SASL_SSL is used, the following value must be set
       #   - ssl_keystore_location
-      #   - ssl_keystore_password
-      # the following secrets must be set:
+      # and the following one can be set to trust a private certificate authority (when it is empty, the broker
+      # certificate is verified against the JVM default trust store):
+      #   - ssl_truststore_location
+      # the following secrets are used when set:
       #   - SECRET_SSL_KEYSTORE_PASSWORD
       #   - SECRET_SSL_TRUSTSTORE_PASSWORD
       #   - SECRET_SSL_KEY_PASSWORD
@@ -655,9 +713,9 @@ events:
       # `sasl_mechanism` can be one of the following supported mechanisms:
       #   `PLAIN`: PLAIN SASL mechanism
       sasl_mechanism: PLAIN
-      # The configuration to enable SSL certificate verification. If true, the SSL certificate will be verified.
-      # For dev and test environments, it can be used to disable SSL certificate verification.
-      # For production environments, it is strongly recommended to set to true to avoid man-in-the-middle attacks.
+      # The broker certificate and host name are always verified with SASL_SSL, so this must stay true. false is
+      # refused at startup: without these checks anyone on the network path could read and change the events
+      # (man-in-the-middle attacks). To trust a private certificate authority, use ssl_truststore_location.
       ssl_verify_cert: true
       # The SSL keystore location. The file path to the keystore file (jks).
       ssl_keystore_location:

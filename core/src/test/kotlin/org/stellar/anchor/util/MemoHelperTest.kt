@@ -129,6 +129,31 @@ internal class MemoHelperTest {
     assertEquals(null, xdrMemoToString(noneMemo))
   }
 
+  private fun xdrHashMemo(type: org.stellar.sdk.xdr.MemoType, bytes: ByteArray?) =
+    org.stellar.sdk.xdr.Memo().apply {
+      discriminant = type
+      if (bytes != null) {
+        if (type == MEMO_HASH) hash = org.stellar.sdk.xdr.Hash(bytes)
+        else retHash = org.stellar.sdk.xdr.Hash(bytes)
+      }
+    }
+
+  @Test
+  fun `test xdrMemoToString reads the return hash of a RETURN memo`() {
+    // HackerOne #4298194: the same 32 bytes as a HASH and as a RETURN memo give the same value.
+    val bytes = ByteArray(32) { 7 }
+    val expected = Base64.getEncoder().encodeToString(bytes)
+
+    assertEquals(expected, xdrMemoToString(xdrHashMemo(MEMO_HASH, bytes)))
+    assertEquals(expected, xdrMemoToString(xdrHashMemo(MEMO_RETURN, bytes)))
+  }
+
+  @Test
+  fun `test xdrMemoToString returns null for a hash or RETURN memo without its bytes`() {
+    assertEquals(null, xdrMemoToString(xdrHashMemo(MEMO_HASH, null)))
+    assertEquals(null, xdrMemoToString(xdrHashMemo(MEMO_RETURN, null)))
+  }
+
   @Test
   fun `test toXdr()`() {
     val memoId: MemoId = makeMemo("123", MEMO_ID) as MemoId
