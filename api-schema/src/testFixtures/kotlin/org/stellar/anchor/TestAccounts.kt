@@ -85,9 +85,8 @@ object TestAccounts {
   /** The account of the 32-byte public key `01 01 … 01`. */
   const val ALL_ONES_KEY_ACCOUNT = "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
 
-  // Addresses with the right shape and a wrong checksum: the code under test only copies or
-  // compares
-  // them. Do not use them where the address is decoded.
+  // Addresses with the right shape and a wrong checksum. The code under test only copies or
+  // compares them. Do not use them where the address is decoded.
   const val BAD_CHECKSUM_USER_ACCOUNT = "GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"
   const val BAD_CHECKSUM_USER_ACCOUNT_2 = "GBDKQ7WGJTTALCH7RPRNUUUTPTRF5NTFMPPGB5FAPQPYUYWJNP3DDSZ4"
   const val BAD_CHECKSUM_USER_ACCOUNT_3 = "GBDYDBJKQBJK4GY4V7FAONSFF2ISA6RSEYEHPTYYLVNEZTLXZ5O37YLL"

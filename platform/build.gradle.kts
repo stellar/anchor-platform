@@ -70,6 +70,16 @@ dependencies {
 }
 
 tasks.test {
+  // TestAccountsGuardTest reads the tests of every module: run it again when any of them changes.
+  inputs
+    .files(
+      rootProject.subprojects.map {
+        fileTree(it.file("src")) { include("test/**", "testFixtures/**") }
+      }
+    )
+    .withPropertyName("testSourcesOfAllModules")
+    .withPathSensitivity(PathSensitivity.RELATIVE)
+
   testLogging {
     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     events = setOf(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)
