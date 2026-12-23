@@ -217,6 +217,24 @@ class CommittedSecretsGuardTest {
   }
 
   @Test
+  fun `test a key body may hold every base64 character`() {
+    val path = "service/src/main/resources/key.pem"
+    write(path, pem("PRIVATE KEY", "Ab+/".repeat(9) + "Ab+="))
+
+    assertEquals(listOf("$path:1: a PEM private key is committed"), scan())
+  }
+
+  @Test
+  fun `test the body of the next PEM block does not count for a header without a key`() {
+    write(
+      "service/src/main/resources/chain.pem",
+      "-----BEGIN PRIVATE KEY-----\n" + pem("CERTIFICATE"),
+    )
+
+    assertEquals(emptyList(), scan())
+  }
+
+  @Test
   fun `test a PEM header without a key and public PEM blocks are not flagged`() {
     write(
       "service/src/main/java/Pem.java",
@@ -286,10 +304,17 @@ class CommittedSecretsGuardTest {
   }
 
   @Test
-  fun `test every exempt Kafka test file still exists`() {
-    val gone = CommittedSecretsScanner.KAFKA_TEST_KEY_FILES.filterNot { File("..", it).isFile }
+  fun `test every exempt Kafka test file is still committed`() {
+    // Git and not the disk: a generated, ignored file at the same path needs no exemption.
+    val git = ProcessBuilder("git", "-C", "..", "ls-files", "--cached").start()
+    val committed = git.inputStream.bufferedReader().readLines().toSet()
+    assumeTrue(git.waitFor() == 0, "git is not available")
 
-    assertEquals(emptyList(), gone, "remove the exemption together with the file")
+    assertEquals(
+      emptySet(),
+      CommittedSecretsScanner.KAFKA_TEST_KEY_FILES - committed,
+      "remove the exemption together with the file",
+    )
   }
 
   @Test
