@@ -7,6 +7,7 @@ import java.math.BigInteger
 import kotlin.test.assertEquals
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.exception.LedgerException
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.sdk.Address
@@ -29,7 +30,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -39,16 +40,16 @@ internal class LedgerClientHelperTest {
 
     assertEquals(OperationType.PAYMENT, ledgerOperation.type)
     assertEquals(
-      "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+      TestAccounts.LEDGER_PAYMENT_SOURCE,
       ledgerOperation.paymentOperation.from,
     )
     assertEquals(
-      "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+      TestAccounts.LEDGER_PAYMENT_DESTINATION,
       ledgerOperation.paymentOperation.to,
     )
     assertEquals(BigInteger.valueOf(1230L), ledgerOperation.paymentOperation.amount)
     assertEquals(
-      "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+      TestAccounts.LEDGER_PAYMENT_SOURCE,
       ledgerOperation.paymentOperation.sourceAccount,
     )
   }
@@ -59,7 +60,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -69,16 +70,16 @@ internal class LedgerClientHelperTest {
 
     assertEquals(PATH_PAYMENT_STRICT_RECEIVE, ledgerOperation.type)
     assertEquals(
-      "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+      TestAccounts.LEDGER_PAYMENT_SOURCE,
       ledgerOperation.pathPaymentOperation.from,
     )
     assertEquals(
-      "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+      TestAccounts.LEDGER_PAYMENT_DESTINATION,
       ledgerOperation.pathPaymentOperation.to,
     )
     assertEquals(BigInteger.valueOf(1230L), ledgerOperation.pathPaymentOperation.amount)
     assertEquals(
-      "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+      TestAccounts.LEDGER_PAYMENT_SOURCE,
       ledgerOperation.pathPaymentOperation.sourceAccount,
     )
   }
@@ -88,7 +89,7 @@ internal class LedgerClientHelperTest {
     val operation = GsonUtils.getInstance().fromJson(testUnhandledOpJson, Operation::class.java)
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -105,7 +106,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -126,7 +127,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -146,7 +147,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -169,7 +170,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -187,7 +188,7 @@ internal class LedgerClientHelperTest {
 
     assertThrows(LedgerException::class.java) {
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -218,7 +219,7 @@ internal class LedgerClientHelperTest {
 
     assertThrows(LedgerException::class.java) {
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -240,7 +241,7 @@ internal class LedgerClientHelperTest {
 
     assertThrows(LedgerException::class.java) {
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -276,7 +277,7 @@ internal class LedgerClientHelperTest {
 
     assertThrows(LedgerException::class.java) {
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -313,7 +314,7 @@ internal class LedgerClientHelperTest {
 
     assertThrows(LedgerException::class.java) {
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -333,7 +334,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -360,7 +361,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -384,7 +385,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -412,7 +413,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -439,7 +440,7 @@ internal class LedgerClientHelperTest {
 
     val ledgerOperation =
       LedgerClientHelper.convert(
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         1708638L,
         5,
         1,
@@ -810,7 +811,7 @@ internal class LedgerClientHelperTest {
     val parseResult =
       LedgerClientHelper.ParseResult(
         operations,
-        "GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP",
+        TestAccounts.LEDGER_PAYMENT_SOURCE,
         null,
       )
     val operationResults =
@@ -848,7 +849,7 @@ internal class LedgerClientHelperTest {
     // Verify the result
     assertNotNull(result)
     assertArrayEquals(operations, result.operations())
-    assertEquals("GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H", result.sourceAccount())
+    assertEquals(TestAccounts.ALL_ONES_KEY_ACCOUNT, result.sourceAccount())
     assertEquals(memo, result.memo())
     assertEquals(operations, result.operations())
   }
@@ -885,7 +886,7 @@ internal class LedgerClientHelperTest {
     // Verify the result
     assertNotNull(result)
     assertArrayEquals(operations, result.operations())
-    assertEquals("GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H", result.sourceAccount())
+    assertEquals(TestAccounts.ALL_ONES_KEY_ACCOUNT, result.sourceAccount())
     assertEquals(memo, result.memo())
     assertEquals(operations, result.operations())
   }
@@ -935,7 +936,7 @@ internal class LedgerClientHelperTest {
     // Verify the result
     assertNotNull(result)
     assertArrayEquals(operations, result.operations())
-    assertEquals("GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H", result.sourceAccount())
+    assertEquals(TestAccounts.ALL_ONES_KEY_ACCOUNT, result.sourceAccount())
     assertEquals(memo, result.memo())
     assertEquals(operations, result.operations())
   }

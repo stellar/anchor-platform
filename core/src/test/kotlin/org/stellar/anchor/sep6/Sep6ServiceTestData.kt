@@ -1,5 +1,7 @@
 package org.stellar.anchor.sep6
 
+import org.stellar.anchor.TestAccounts
+
 class Sep6ServiceTestData {
   companion object {
     val infoJson =
@@ -180,11 +182,11 @@ class Sep6ServiceTestData {
           "kind": "deposit",
           "type": "bank_account",
           "requestAssetCode": "USDC",
-          "requestAssetIssuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "requestAssetIssuer": "${TestAccounts.USDC_ISSUER}",
           "amountExpected": "100",
-          "webAuthAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "webAuthAccount": "${TestAccounts.USER_ACCOUNT}",
           "webAuthAccountMemo": "123",
-          "toAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "toAccount": "${TestAccounts.USER_ACCOUNT}",
           "clientDomain": "vibrant.stellar.org",
           "clientName": "vibrant"
         }
@@ -202,18 +204,18 @@ class Sep6ServiceTestData {
             "status": "incomplete",
             "amount_expected": {
               "amount": "100",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
-            "destination_account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+            "destination_account": "${TestAccounts.USER_ACCOUNT}",
             "client_domain": "vibrant.stellar.org",
             "client_name": "vibrant",
             "customers": {
               "sender": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               },
               "receiver": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               }
             }
@@ -228,10 +230,10 @@ class Sep6ServiceTestData {
           "status": "incomplete",
           "kind": "deposit",
           "requestAssetCode": "USDC",
-          "requestAssetIssuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
-          "webAuthAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "requestAssetIssuer": "${TestAccounts.USDC_ISSUER}",
+          "webAuthAccount": "${TestAccounts.USER_ACCOUNT}",
           "webAuthAccountMemo": "123",
-          "toAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "toAccount": "${TestAccounts.USER_ACCOUNT}",
           "clientDomain": "vibrant.stellar.org",
           "clientName": "vibrant"
         }
@@ -249,18 +251,18 @@ class Sep6ServiceTestData {
             "kind": "deposit",
             "status": "incomplete",
             "amount_expected": {
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
-            "destination_account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+            "destination_account": "${TestAccounts.USER_ACCOUNT}",
             "client_domain": "vibrant.stellar.org",
             "client_name": "vibrant",
             "customers": {
               "sender": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               },
               "receiver": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               }
             }
@@ -276,17 +278,17 @@ class Sep6ServiceTestData {
           "kind": "deposit-exchange",
           "type": "SWIFT",
           "requestAssetCode": "USDC",
-          "requestAssetIssuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "requestAssetIssuer": "${TestAccounts.USDC_ISSUER}",
           "amountIn": "100",
           "amountInAsset": "iso4217:USD",
           "amountOut": "98",
-          "amountOutAsset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amountOutAsset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
           "amountFee": "2",
-          "amountFeeAsset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amountFeeAsset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
           "amountExpected": "100",
-          "webAuthAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "webAuthAccount": "${TestAccounts.USER_ACCOUNT}",
           "webAuthAccountMemo": "123",
-          "toAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "toAccount": "${TestAccounts.USER_ACCOUNT}",
           "clientDomain": "vibrant.stellar.org",
           "clientName": "vibrant",
           "quoteId": "test-quote-id"
@@ -305,28 +307,28 @@ class Sep6ServiceTestData {
             "status": "incomplete",
             "amount_expected": {
               "amount": "100",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
             "amount_in": { "amount": "100", "asset": "iso4217:USD" },
             "amount_out": {
               "amount": "98",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
             "fee_details": {
               "total": "2",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
             "quote_id": "test-quote-id",
-            "destination_account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+            "destination_account": "${TestAccounts.USER_ACCOUNT}",
             "client_domain": "vibrant.stellar.org",
             "client_name": "vibrant",
             "customers": {
               "sender": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               },
               "receiver": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               }
             }
@@ -342,17 +344,17 @@ class Sep6ServiceTestData {
           "kind": "deposit-exchange",
           "type": "SWIFT",
           "requestAssetCode": "USDC",
-          "requestAssetIssuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "requestAssetIssuer": "${TestAccounts.USDC_ISSUER}",
           "amountIn": "100",
           "amountInAsset": "iso4217:USD",
           "amountOut": "0",
-          "amountOutAsset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amountOutAsset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
           "amountFee": "0",
           "amountFeeAsset": "iso4217:USD",
           "amountExpected": "100",
-          "webAuthAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "webAuthAccount": "${TestAccounts.USER_ACCOUNT}",
           "webAuthAccountMemo": "123",
-          "toAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "toAccount": "${TestAccounts.USER_ACCOUNT}",
           "clientDomain": "vibrant.stellar.org",
           "clientName": "vibrant"
         }
@@ -371,24 +373,24 @@ class Sep6ServiceTestData {
             "type": "SWIFT",
             "amount_expected": {
               "amount": "100",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
             "amount_in": { "amount": "100", "asset": "iso4217:USD" },
             "amount_out": {
               "amount": "0",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
             "fee_details": { "total": "0", "asset": "iso4217:USD" },
-            "destination_account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+            "destination_account": "${TestAccounts.USER_ACCOUNT}",
             "client_domain": "vibrant.stellar.org",
             "client_name": "vibrant",
             "customers": {
               "sender": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               },
               "receiver": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               }
             }
@@ -411,13 +413,13 @@ class Sep6ServiceTestData {
           "kind": "withdrawal",
           "type": "bank_account",
           "requestAssetCode": "USDC",
-          "requestAssetIssuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "requestAssetIssuer": "${TestAccounts.USDC_ISSUER}",
           "amountIn": "100",
-          "amountInAsset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amountInAsset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
           "amountExpected": "100",
-          "webAuthAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "webAuthAccount": "${TestAccounts.USER_ACCOUNT}",
           "webAuthAccountMemo": "123",
-          "fromAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "fromAccount": "${TestAccounts.USER_ACCOUNT}",
           "clientDomain": "vibrant.stellar.org",
           "clientName": "vibrant",
           "refundMemo": "some text",
@@ -437,24 +439,24 @@ class Sep6ServiceTestData {
             "status": "incomplete",
             "amount_expected": {
               "amount": "100",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
             "amount_in": {
               "amount": "100",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
-            "source_account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+            "source_account": "${TestAccounts.USER_ACCOUNT}",
             "refund_memo": "some text",
             "refund_memo_type": "text",
             "client_domain": "vibrant.stellar.org",
             "client_name": "vibrant",
             "customers": {
               "sender": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               },
               "receiver": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               }
             }
@@ -469,11 +471,11 @@ class Sep6ServiceTestData {
           "status": "incomplete",
           "kind": "withdrawal",
           "requestAssetCode": "USDC",
-          "requestAssetIssuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
-          "amountInAsset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
-          "webAuthAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "requestAssetIssuer": "${TestAccounts.USDC_ISSUER}",
+          "amountInAsset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
+          "webAuthAccount": "${TestAccounts.USER_ACCOUNT}",
           "webAuthAccountMemo": "123",
-          "fromAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "fromAccount": "${TestAccounts.USER_ACCOUNT}",
           "clientDomain": "vibrant.stellar.org",
           "clientName": "vibrant",
           "refundMemo": "some text",
@@ -492,20 +494,20 @@ class Sep6ServiceTestData {
             "kind": "withdrawal",
             "status": "incomplete",
             "amount_expected": {
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
-            "source_account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+            "source_account": "${TestAccounts.USER_ACCOUNT}",
             "refund_memo": "some text",
             "refund_memo_type": "text",
             "client_domain": "vibrant.stellar.org",
             "client_name": "vibrant",
             "customers": {
               "sender": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               },
               "receiver": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               }
             }
@@ -521,17 +523,17 @@ class Sep6ServiceTestData {
           "kind": "withdrawal-exchange",
           "type": "bank_account",
           "requestAssetCode": "USDC",
-          "requestAssetIssuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "requestAssetIssuer": "${TestAccounts.USDC_ISSUER}",
           "amountIn": "100",
-          "amountInAsset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amountInAsset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
           "amountOut": "98",
           "amountOutAsset": "iso4217:USD",
           "amountFee": "2",
           "amountFeeAsset": "iso4217:USD",
           "amountExpected": "100",
-          "webAuthAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "webAuthAccount": "${TestAccounts.USER_ACCOUNT}",
           "webAuthAccountMemo": "123",
-          "fromAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "fromAccount": "${TestAccounts.USER_ACCOUNT}",
           "clientDomain": "vibrant.stellar.org",
           "clientName": "vibrant",
           "quoteId": "test-quote-id",
@@ -552,27 +554,27 @@ class Sep6ServiceTestData {
             "status": "incomplete",
             "amount_expected": {
               "amount": "100",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
             "amount_in": {
               "amount": "100",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
             "amount_out": { "amount": "98", "asset": "iso4217:USD" },
             "fee_details": { "total": "2", "asset": "iso4217:USD" },
             "quote_id": "test-quote-id",
-            "source_account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+            "source_account": "${TestAccounts.USER_ACCOUNT}",
             "refund_memo": "some text",
             "refund_memo_type": "text",
             "client_domain": "vibrant.stellar.org",
             "client_name": "vibrant",
             "customers": {
               "sender": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               },
               "receiver": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               }
             }
@@ -588,17 +590,17 @@ class Sep6ServiceTestData {
           "kind": "withdrawal-exchange",
           "type": "bank_account",
           "requestAssetCode": "USDC",
-          "requestAssetIssuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "requestAssetIssuer": "${TestAccounts.USDC_ISSUER}",
           "amountIn": "100",
-          "amountInAsset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amountInAsset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
           "amountOut": "0",
           "amountOutAsset": "iso4217:USD",
           "amountFee": "0",
-          "amountFeeAsset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amountFeeAsset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
           "amountExpected": "100",
-          "webAuthAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "webAuthAccount": "${TestAccounts.USER_ACCOUNT}",
           "webAuthAccountMemo": "123",
-          "fromAccount": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "fromAccount": "${TestAccounts.USER_ACCOUNT}",
           "clientDomain": "vibrant.stellar.org",
           "clientName": "vibrant",
           "refundMemo": "some text",
@@ -619,29 +621,29 @@ class Sep6ServiceTestData {
             "type": "bank_account",
             "amount_expected": {
               "amount": "100",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
             "amount_in": {
               "amount": "100",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
             "amount_out": { "amount": "0", "asset": "iso4217:USD" },
             "fee_details": {
               "total": "0",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
             },
-            "source_account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+            "source_account": "${TestAccounts.USER_ACCOUNT}",
             "refund_memo": "some text",
             "refund_memo_type": "text",
             "client_domain": "vibrant.stellar.org",
             "client_name": "vibrant",
             "customers": {
               "sender": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               },
               "receiver": {
-                "account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+                "account": "${TestAccounts.USER_ACCOUNT}",
                 "memo": "123"
               }
             }

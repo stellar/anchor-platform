@@ -46,6 +46,7 @@ dependencies {
   testImplementation(libs.servlet.api)
   testImplementation(libs.slf4j.api)
   testImplementation(libs.stellar.wallet.sdk)
+  testImplementation(testFixtures(project(":api-schema")))
 }
 
 publishing {

@@ -15,6 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.skyscreamer.jsonassert.JSONCompareMode.STRICT
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.TestHelper.Companion.createWebAuthJwt
 import org.stellar.anchor.api.asset.Sep38Info
 import org.stellar.anchor.api.callback.GetRateRequest
@@ -61,15 +62,13 @@ class Sep38ServiceTest {
   }
 
   companion object {
-    private const val ACCOUNT = "GBJDSMTMG4YBP27ZILV665XBISBBNRP62YB7WZA2IQX2HIPK7ABLF4C2"
+    private const val ACCOUNT = TestAccounts.USER_ACCOUNT_2
     private const val SMART_WALLET_ACCOUNT =
       "CCAASCQKVVBSLREPEUGPOTQZ4BC2NDBY2MW7B2LGIGFUPIY4Z3XUZRVTX"
     private const val CLIENT_ID = "1234"
-    private const val stellarUSDC =
-      "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    private const val stellarUSDC = "stellar:USDC:${TestAccounts.USDC_ISSUER}"
     private const val fiatUSD = "iso4217:USD"
-    private const val stellarJPYC =
-      "stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+    private const val stellarJPYC = "stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"
   }
 
   private lateinit var sep38Service: Sep38Service
@@ -113,13 +112,11 @@ class Sep38ServiceTest {
     assertNull(usdcAsset!!.countryCodes)
     assertNull(usdcAsset.sellDeliveryMethods)
     assertNull(usdcAsset.buyDeliveryMethods)
-    var wantAssets =
-      listOf(fiatUSD, "stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+    var wantAssets = listOf(fiatUSD, "stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}")
     assertTrue(usdcAsset.exchangeableAssetNames.containsAll(wantAssets))
     assertTrue(wantAssets.containsAll(usdcAsset.exchangeableAssetNames))
 
-    val stellarJPYC =
-      assetMap["stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"]
+    val stellarJPYC = assetMap["stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"]
     assertNotNull(stellarJPYC)
     assertNull(stellarJPYC!!.countryCodes)
     assertNull(stellarJPYC.sellDeliveryMethods)
@@ -138,8 +135,7 @@ class Sep38ServiceTest {
     val wantBuyDeliveryMethod =
       Sep38Info.DeliveryMethod("WIRE", "Have USD sent directly to your bank account.")
     assertEquals(listOf(wantBuyDeliveryMethod), fiatUSD.buyDeliveryMethods)
-    wantAssets =
-      listOf("stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", stellarUSDC)
+    wantAssets = listOf("stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}", stellarUSDC)
     assertTrue(fiatUSD.exchangeableAssetNames.containsAll(wantAssets))
     assertTrue(wantAssets.containsAll(fiatUSD.exchangeableAssetNames))
 
@@ -148,7 +144,7 @@ class Sep38ServiceTest {
     assertNull(stellarNative!!.countryCodes)
     assertNull(stellarNative.sellDeliveryMethods)
     assertNull(stellarNative.buyDeliveryMethods)
-    wantAssets = listOf("stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+    wantAssets = listOf("stellar:USDC:${TestAccounts.USDC_ISSUER}")
     assertTrue(stellarNative.exchangeableAssetNames.containsAll(wantAssets))
     assertTrue(wantAssets.containsAll(stellarNative.exchangeableAssetNames))
   }
@@ -211,7 +207,7 @@ class Sep38ServiceTest {
       GetRateRequest.builder()
         .type(INDICATIVE)
         .sellAsset(fiatUSD)
-        .buyAsset("stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+        .buyAsset("stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}")
         .sellAmount("100")
         .build()
     every { mockRateIntegration.getRate(getRateReq1) } returns
@@ -245,7 +241,7 @@ class Sep38ServiceTest {
       GetRateRequest.builder()
         .type(INDICATIVE)
         .sellAsset(fiatUSD)
-        .buyAsset("stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+        .buyAsset("stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}")
         .sellAmount("100")
         .countryCode("US")
         .sellDeliveryMethod("WIRE")
@@ -1598,7 +1594,7 @@ class Sep38ServiceTest {
     }
 
     // jwt token account is different from quote account
-    val wrongAccount = "GB3MX4G2RSN5UC2GXLIQI7YAY3G5SH3TJZHT2WEDHGJLU5UW6IVXKGLL"
+    val wrongAccount = TestAccounts.OTHER_USER_ACCOUNT_2
     var mockQuote = mockQuoteBuilder().creatorAccountId(wrongAccount).build()
     var slotQuoteId = slot<String>()
     every { mockQuoteStore.findByQuoteId(capture(slotQuoteId)) } returns mockQuote

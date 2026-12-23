@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.skyscreamer.jsonassert.JSONCompareMode
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.asset.DefaultAssetService
 import org.stellar.anchor.client.DefaultClientService.gson
 
@@ -43,11 +44,11 @@ class DefaultClientServiceTest {
       [
         {
           "name": "referenceCustodial",
-          "signing_keys": ["GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"]
+          "signing_keys": ["${TestAccounts.LEDGER_PAYMENT_DESTINATION}"]
         },
         {
           "name": "stellar_anchor_tests",
-          "signing_keys": ["GDOHXZYP5ABGCTKAEROOJFN6X5GY7VQNXFNK2SHSAD32GSVMUJBPG75E"]
+          "signing_keys": ["${TestAccounts.CUSTODIAL_SIGNING_KEY_2}"]
         },
         {
           "name": "reference",

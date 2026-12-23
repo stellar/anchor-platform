@@ -18,6 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.skyscreamer.jsonassert.JSONCompareMode
 import org.stellar.anchor.MoreInfoUrlConstructor
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.TestConstants.Companion.TEST_ACCOUNT
 import org.stellar.anchor.TestConstants.Companion.TEST_ASSET
 import org.stellar.anchor.TestConstants.Companion.TEST_ASSET_SEP38_FORMAT
@@ -2514,8 +2515,8 @@ class Sep6ServiceTest {
 
   @Test
   fun `test deposit enforces destination policy — rejects account not on allowlist`() {
-    val allowedAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
-    val attackerAccount = "GC6TP2RCW665CBOTMR5Q2JXNRK77FWV2FCTHNQXS3FNDMWZCGJBJ4QCY"
+    val allowedAccount = TestAccounts.USDC_ISSUER
+    val attackerAccount = TestAccounts.OTHER_USER_ACCOUNT
     every { clientService.getClientConfigBySigningKey(TEST_ACCOUNT) } returns
       CustodialClient.builder()
         .name("referenceCustodial")
@@ -2537,7 +2538,7 @@ class Sep6ServiceTest {
 
   @Test
   fun `test deposit enforces destination policy — allows account on allowlist`() {
-    val whitelistedAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val whitelistedAccount = TestAccounts.USDC_ISSUER
     every { clientService.getClientConfigBySigningKey(TEST_ACCOUNT) } returns
       CustodialClient.builder()
         .name("referenceCustodial")
@@ -2562,8 +2563,8 @@ class Sep6ServiceTest {
 
   @Test
   fun `test depositExchange enforces destination policy — rejects account not on allowlist`() {
-    val allowedAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
-    val attackerAccount = "GC6TP2RCW665CBOTMR5Q2JXNRK77FWV2FCTHNQXS3FNDMWZCGJBJ4QCY"
+    val allowedAccount = TestAccounts.USDC_ISSUER
+    val attackerAccount = TestAccounts.OTHER_USER_ACCOUNT
     every { clientService.getClientConfigBySigningKey(TEST_ACCOUNT) } returns
       CustodialClient.builder()
         .name("referenceCustodial")
@@ -2589,7 +2590,7 @@ class Sep6ServiceTest {
 
   @Test
   fun `test deposit allows any destination when allowAnyDestination is true`() {
-    val anyAccount = "GC6TP2RCW665CBOTMR5Q2JXNRK77FWV2FCTHNQXS3FNDMWZCGJBJ4QCY"
+    val anyAccount = TestAccounts.OTHER_USER_ACCOUNT
     every { clientService.getClientConfigBySigningKey(TEST_ACCOUNT) } returns
       CustodialClient.builder()
         .name("referenceCustodial")

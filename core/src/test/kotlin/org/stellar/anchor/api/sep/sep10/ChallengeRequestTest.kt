@@ -2,10 +2,11 @@ package org.stellar.anchor.api.sep.sep10
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 
 internal class ChallengeRequestTest {
   companion object {
-    const val TEST_ACCOUNT = "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+    const val TEST_ACCOUNT = TestAccounts.ANCHOR_SIGNING_KEY
     const val TEST_MEMO = "test memo"
     const val TEST_HOME_DOMAIN = "test.stellar.org"
     const val TEST_CLIENT_DOMAIN = "test.client.stellar.org"

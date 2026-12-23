@@ -11,6 +11,7 @@ import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.callback.GetCustomerResponse
 import org.stellar.anchor.api.platform.CustomerUpdatedResponse
 import org.stellar.anchor.api.platform.GetTransactionResponse
@@ -203,7 +204,7 @@ class Sep6EventProcessorTest {
       assertEquals(RpcMethod.REQUEST_OFFCHAIN_FUNDS.toString(), method.captured)
     }
 
-  private val usdc = "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+  private val usdc = "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"
 
   private fun pendingAnchorDeposit(id: String) =
     SendEventRequest(
