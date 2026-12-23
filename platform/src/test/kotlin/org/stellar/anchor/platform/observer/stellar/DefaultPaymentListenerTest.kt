@@ -28,6 +28,7 @@ import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.dao.QueryTimeoutException
 import org.springframework.jdbc.CannotGetJdbcConnectionException
 import org.springframework.transaction.CannotCreateTransactionException
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.asset.AssetInfo
 import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.api.exception.SepException
@@ -211,8 +212,8 @@ class DefaultPaymentListenerTest {
   @Test
   fun `test validate() takes from and to from the event for an invoke-host-function operation`() {
     val event = createTestInvokeHostFunctionTransferEvent(eventAsset = "native")
-    val verifiedFrom = "GCKFBEIYTKP5RDBKIXFJMA4GOUBBZ6EE7F6KF4LWE6BJN7KGRCTN6IZH"
-    val verifiedTo = "GDRVLGOSWUD3IUZVZKK4QRDT6ZSZAHULP5Y32TDSI2FIRVHZC7QIHVKP"
+    val verifiedFrom = TestAccounts.BAD_CHECKSUM_PAYMENT_SOURCE
+    val verifiedTo = TestAccounts.BAD_CHECKSUM_PAYMENT_DESTINATION
     event.from = verifiedFrom
     event.to = verifiedTo
     val ledgerTransaction = event.ledgerTransaction
@@ -307,7 +308,7 @@ class DefaultPaymentListenerTest {
 
     verify(exactly = 1) {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_1",
         "pending_sender",
       )
@@ -316,7 +317,7 @@ class DefaultPaymentListenerTest {
     verify(exactly = 1) { paymentListener.handleSep31Transaction(ledgerTransaction, any(), any()) }
 
     assertEquals("my_memo_1", slotMemo.captured)
-    assertEquals("GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364", slotAccount.captured)
+    assertEquals(TestAccounts.OBSERVED_PAYMENT_DESTINATION, slotAccount.captured)
     assertEquals("pending_sender", slotStatus.captured)
   }
 
@@ -348,7 +349,7 @@ class DefaultPaymentListenerTest {
 
     verify(exactly = 1) {
       sep24TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_1",
         "pending_user_transfer_start",
       )
@@ -357,7 +358,7 @@ class DefaultPaymentListenerTest {
     verify(exactly = 1) { paymentListener.handleSep24Transaction(ledgerTransaction, any(), any()) }
 
     assertEquals("my_memo_1", slotMemo.captured)
-    assertEquals("GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364", slotAccount.captured)
+    assertEquals(TestAccounts.OBSERVED_PAYMENT_DESTINATION, slotAccount.captured)
     assertEquals("pending_user_transfer_start", slotStatus.captured)
   }
 
@@ -433,7 +434,7 @@ class DefaultPaymentListenerTest {
 
     verify(exactly = 1) {
       sep6TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_1",
         "pending_user_transfer_start",
       )
@@ -442,7 +443,7 @@ class DefaultPaymentListenerTest {
     verify(exactly = 1) { paymentListener.handleSep6Transaction(ledgerTransaction, any(), any()) }
 
     assertEquals("my_memo_1", slotMemo.captured)
-    assertEquals("GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364", slotAccount.captured)
+    assertEquals(TestAccounts.OBSERVED_PAYMENT_DESTINATION, slotAccount.captured)
     assertEquals("pending_user_transfer_start", slotStatus.captured)
   }
 
@@ -479,11 +480,7 @@ class DefaultPaymentListenerTest {
     val payment = event.ledgerTransaction.operations[0].paymentOperation
     payment.from = StrKey.encodeContract(ByteArray(32))
     payment.to =
-      MuxedAccount(
-          "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
-          BigInteger.valueOf(42)
-        )
-        .address
+      MuxedAccount(TestAccounts.OBSERVED_PAYMENT_DESTINATION, BigInteger.valueOf(42)).address
     // The database rejects a NUL in a text parameter.
     every {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(any(), "ab\u0000c", any())
@@ -496,14 +493,14 @@ class DefaultPaymentListenerTest {
     }
     verify(exactly = 1) {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "42",
         "pending_sender",
       )
     }
     verify(exactly = 1) {
       sep24TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "42",
         "pending_user_transfer_start",
       )
@@ -522,7 +519,7 @@ class DefaultPaymentListenerTest {
 
     verify(exactly = 1) {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "ordinary_memo",
         "pending_sender",
       )
@@ -544,15 +541,14 @@ class DefaultPaymentListenerTest {
 
     verify(exactly = 1) {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         java.util.Base64.getEncoder().encodeToString(bytes),
         "pending_sender",
       )
     }
   }
 
-  private val underpaidAsset =
-    "stellar:FOO:GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
+  private val underpaidAsset = "stellar:FOO:${TestAccounts.OBSERVED_PAYMENT_DESTINATION}"
 
   /**
    * A payment of 99 FOO for the memo `my_memo_1`, in a ledger transaction created at a fixed time.
@@ -574,7 +570,7 @@ class DefaultPaymentListenerTest {
     JdbcSep31Transaction().apply {
       id = "sep31-underpaid"
       status = SepTransactionStatus.PENDING_SENDER.toString()
-      toAccount = "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
+      toAccount = TestAccounts.OBSERVED_PAYMENT_DESTINATION
       stellarMemo = "my_memo_1"
       stellarMemoType = "text"
       amountInAsset = asset
@@ -603,14 +599,11 @@ class DefaultPaymentListenerTest {
     val payment = entries[0].payments[0]
     assertEquals(event.operationId, payment.id)
     assertEquals(
-      Amount("99.0000000", "FOO:GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"),
+      Amount("99.0000000", "FOO:${TestAccounts.OBSERVED_PAYMENT_DESTINATION}"),
       payment.amount
     )
-    assertEquals("GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5", payment.sourceAccount)
-    assertEquals(
-      "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
-      payment.destinationAccount
-    )
+    assertEquals(TestAccounts.OBSERVED_PAYMENT_SOURCE, payment.sourceAccount)
+    assertEquals(TestAccounts.OBSERVED_PAYMENT_DESTINATION, payment.destinationAccount)
   }
 
   @Test
@@ -858,7 +851,7 @@ class DefaultPaymentListenerTest {
   ) {
     assertEquals(listOf(hash), entries.map { it.id })
     assertEquals(
-      Amount("99.0000000", "FOO:GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"),
+      Amount("99.0000000", "FOO:${TestAccounts.OBSERVED_PAYMENT_DESTINATION}"),
       entries[0].payments[0].amount,
     )
     val published = slot<AnchorEvent>()
@@ -1066,17 +1059,13 @@ class DefaultPaymentListenerTest {
   @Test
   fun `test underpayment matched through the muxed fallback is recorded`() {
     val event = underpaidEvent()
-    val muxed =
-      MuxedAccount(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
-        BigInteger.valueOf(1234)
-      )
+    val muxed = MuxedAccount(TestAccounts.OBSERVED_PAYMENT_DESTINATION, BigInteger.valueOf(1234))
     event.ledgerTransaction.operations[0].paymentOperation.to = muxed.address
     val txn = pendingSep31()
     val saved = slot<Sep31Transaction>()
     every {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "1234",
         any(),
       )
@@ -1165,7 +1154,7 @@ class DefaultPaymentListenerTest {
             .amount(BigInteger.valueOf(5_000_000L))
             .sourceAccount(first.paymentOperation.sourceAccount)
             .from(first.paymentOperation.from)
-            .to("GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7")
+            .to(TestAccounts.DIRECT_PAYMENT_ACCOUNT)
             .build()
         )
         .build()
@@ -1426,7 +1415,7 @@ class DefaultPaymentListenerTest {
       org.stellar.sdk.Asset.create(
         null,
         "FOO",
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
       )
 
     val ledgerTransaction =
@@ -1443,9 +1432,9 @@ class DefaultPaymentListenerTest {
                   .id(testTOID.toInt64().toString())
                   .asset(testAssetFoo.toXdr())
                   .amount(BigInteger.valueOf(1))
-                  .sourceAccount("GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5")
-                  .from("GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5")
-                  .to("GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364")
+                  .sourceAccount(TestAccounts.OBSERVED_PAYMENT_SOURCE)
+                  .from(TestAccounts.OBSERVED_PAYMENT_SOURCE)
+                  .to(TestAccounts.OBSERVED_PAYMENT_DESTINATION)
                   .build()
               )
               .build()
@@ -1454,8 +1443,8 @@ class DefaultPaymentListenerTest {
         .build()
 
     return PaymentTransferEvent.builder()
-      .from("GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5")
-      .to("GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364")
+      .from(TestAccounts.OBSERVED_PAYMENT_SOURCE)
+      .to(TestAccounts.OBSERVED_PAYMENT_DESTINATION)
       .amount(BigInteger.valueOf(1))
       .sep11Asset(getSep11AssetName(testAssetFoo.toXdr()))
       .txHash("1ad62e48724426be96cf2cdb65d5dacb8fac2e403e50bedb717bfc8eaf05af30")
@@ -1487,9 +1476,9 @@ class DefaultPaymentListenerTest {
                   .id(testTOID.toInt64().toString())
                   .asset(nativeAsset)
                   .amount(ledgerAmount)
-                  .sourceAccount("GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5")
-                  .from("GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5")
-                  .to("GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364")
+                  .sourceAccount(TestAccounts.OBSERVED_PAYMENT_SOURCE)
+                  .from(TestAccounts.OBSERVED_PAYMENT_SOURCE)
+                  .to(TestAccounts.OBSERVED_PAYMENT_DESTINATION)
                   .build()
               )
               .build()
@@ -1498,8 +1487,8 @@ class DefaultPaymentListenerTest {
         .build()
 
     return PaymentTransferEvent.builder()
-      .from("GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5")
-      .to("GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364")
+      .from(TestAccounts.OBSERVED_PAYMENT_SOURCE)
+      .to(TestAccounts.OBSERVED_PAYMENT_DESTINATION)
       .amount(eventAmount)
       .sep11Asset(eventAsset)
       .txHash("2bd62e48724426be96cf2cdb65d5dacb8fac2e403e50bedb717bfc8eaf05af31")
@@ -1528,9 +1517,9 @@ class DefaultPaymentListenerTest {
                   .hostFunction("transfer")
                   .id(testTOID.toInt64().toString())
                   .amount(ledgerAmount)
-                  .sourceAccount("GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5")
-                  .from("GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5")
-                  .to("GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364")
+                  .sourceAccount(TestAccounts.OBSERVED_PAYMENT_SOURCE)
+                  .from(TestAccounts.OBSERVED_PAYMENT_SOURCE)
+                  .to(TestAccounts.OBSERVED_PAYMENT_DESTINATION)
                   .build()
               )
               .build()
@@ -1539,8 +1528,8 @@ class DefaultPaymentListenerTest {
         .build()
 
     return PaymentTransferEvent.builder()
-      .from("GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5")
-      .to("GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364")
+      .from(TestAccounts.OBSERVED_PAYMENT_SOURCE)
+      .to(TestAccounts.OBSERVED_PAYMENT_DESTINATION)
       .amount(eventAmount)
       .sep11Asset(eventAsset)
       .txHash("3cd62e48724426be96cf2cdb65d5dacb8fac2e403e50bedb717bfc8eaf05af32")
@@ -1642,7 +1631,7 @@ class DefaultPaymentListenerTest {
 
     every {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_3",
         "pending_sender",
       )
@@ -1657,7 +1646,7 @@ class DefaultPaymentListenerTest {
 
     verify(exactly = 1) {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_3",
         "pending_sender",
       )
@@ -1684,7 +1673,7 @@ class DefaultPaymentListenerTest {
       emptyList()
     every {
       sep24TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_3",
         "pending_user_transfer_start",
       )
@@ -1699,7 +1688,7 @@ class DefaultPaymentListenerTest {
 
     verify(exactly = 1) {
       sep24TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_3",
         "pending_user_transfer_start",
       )
@@ -1729,7 +1718,7 @@ class DefaultPaymentListenerTest {
     } returns emptyList()
     every {
       sep6TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_3",
         "pending_user_transfer_start",
       )
@@ -1744,7 +1733,7 @@ class DefaultPaymentListenerTest {
 
     verify(exactly = 1) {
       sep6TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_3",
         "pending_user_transfer_start",
       )
@@ -1773,14 +1762,14 @@ class DefaultPaymentListenerTest {
     }
     verify(exactly = 1) {
       sep24TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_3",
         "pending_user_transfer_start",
       )
     }
     verify(exactly = 1) {
       sep6TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_3",
         "pending_user_transfer_start",
       )
@@ -1866,11 +1855,7 @@ class DefaultPaymentListenerTest {
   fun `test onReceived() holds the payment when the muxed fallback lookup throws a DataAccessException`() {
     val event = createEventWithTextMemo("my_memo_5")
     val muxedTo =
-      MuxedAccount(
-          "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
-          BigInteger.valueOf(42)
-        )
-        .address
+      MuxedAccount(TestAccounts.OBSERVED_PAYMENT_DESTINATION, BigInteger.valueOf(42)).address
     event.ledgerTransaction.operations[0].paymentOperation.to = muxedTo
     val cause = QueryTimeoutException("timeout")
     every {
@@ -1878,14 +1863,14 @@ class DefaultPaymentListenerTest {
     } returns emptyList()
     every {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "42",
         any(),
       )
     } throws cause
     every {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         DefaultPaymentListener.LOOKUP_PROBE_MEMO,
         any(),
       )
@@ -2021,14 +2006,14 @@ class DefaultPaymentListenerTest {
     )
     verify(exactly = 1) {
       sep24TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_5",
         "pending_user_transfer_start",
       )
     }
     verify(exactly = 1) {
       sep6TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_5",
         "pending_user_transfer_start",
       )
@@ -2059,14 +2044,14 @@ class DefaultPaymentListenerTest {
 
     verify(exactly = 2) {
       sep24TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         DefaultPaymentListener.LOOKUP_PROBE_MEMO,
         "pending_user_transfer_start",
       )
     }
     verify(exactly = 2) {
       sep24TransactionStore.findAllByWithdrawAnchorAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_5",
         "pending_user_transfer_start",
       )
@@ -2100,7 +2085,7 @@ class DefaultPaymentListenerTest {
           "31",
           event.ledgerTransaction.hash,
           event.operationId,
-          "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+          TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         )
       }
     } finally {
@@ -2266,13 +2251,13 @@ class DefaultPaymentListenerTest {
     paymentListener.onReceived(event)
     verify(exactly = 1) {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "my_memo_4",
         "pending_sender",
       )
     }
     assertEquals("my_memo_4", slotMemo.captured)
-    assertEquals("GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364", slotAccount.captured)
+    assertEquals(TestAccounts.OBSERVED_PAYMENT_DESTINATION, slotAccount.captured)
     assertEquals("pending_sender", slotStatus.captured)
   }
 
@@ -3168,7 +3153,7 @@ class DefaultPaymentListenerTest {
     verify(exactly = 0) { paymentListener.handleSep31Transaction(any(), any(), any()) }
   }
 
-  private val muxedBaseAccount = "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
+  private val muxedBaseAccount = TestAccounts.OBSERVED_PAYMENT_DESTINATION
 
   private fun eventToMuxedDestination(): PaymentTransferEvent {
     val event = eventWithMemo("my_memo_5")
@@ -3281,7 +3266,7 @@ class DefaultPaymentListenerTest {
 
   // ---- ANCHOR-1364: credit payments finer than the asset's significant_decimals ----
 
-  private val fooAssetId = "stellar:FOO:GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
+  private val fooAssetId = "stellar:FOO:${TestAccounts.OBSERVED_PAYMENT_DESTINATION}"
 
   private fun fooAsset(decimals: Int?): AssetInfo {
     val asset = mockk<AssetInfo>()
@@ -3530,11 +3515,7 @@ class DefaultPaymentListenerTest {
   fun `test onReceived truncates the amount when the SEP-31 match comes from the muxed-account fallback`() {
     every { assetService.assets } returns listOf(fooAsset(2))
     val muxedTo =
-      MuxedAccount(
-          "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
-          BigInteger.valueOf(123)
-        )
-        .address
+      MuxedAccount(TestAccounts.OBSERVED_PAYMENT_DESTINATION, BigInteger.valueOf(123)).address
     val event = eventWithStroops(12345678)
     event.to = muxedTo
     event.ledgerTransaction.operations[0].paymentOperation.to = muxedTo
@@ -3546,7 +3527,7 @@ class DefaultPaymentListenerTest {
     } returns emptyList()
     every {
       sep31TransactionStore.findAllByToAccountAndMemoAndStatus(
-        "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364",
+        TestAccounts.OBSERVED_PAYMENT_DESTINATION,
         "123",
         any(),
       )

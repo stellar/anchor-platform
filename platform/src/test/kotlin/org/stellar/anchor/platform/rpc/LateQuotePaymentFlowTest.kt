@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.exception.rpc.InvalidRequestException
 import org.stellar.anchor.api.platform.PlatformTransactionData.Kind.WITHDRAWAL
 import org.stellar.anchor.api.rpc.method.AmountAssetRequest
@@ -55,10 +56,8 @@ class LateQuotePaymentFlowTest {
     private const val QUOTE_ID = "q1"
     private const val STELLAR_TX_ID = "stellarTxId"
     private const val FIAT_USD = "iso4217:USD"
-    private const val STELLAR_USDC =
-      "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
-    private const val USDC_CODE_ISSUER =
-      "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val STELLAR_USDC = "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
+    private const val USDC_CODE_ISSUER = "USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
     private const val ACCOUNT = "testTo"
     private val quoteExpiresAt = Instant.parse("2026-11-19T12:43:39Z")
     private val lateLedgerTime = Instant.parse("2026-11-19T12:44:08Z")

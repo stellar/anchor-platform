@@ -66,6 +66,7 @@ dependencies {
   testImplementation(libs.okhttp3.tls)
   testImplementation(libs.testcontainers.junit.jupiter)
   testImplementation(libs.testcontainers.postgresql)
+  testImplementation(testFixtures(project(":api-schema")))
 }
 
 tasks.test {

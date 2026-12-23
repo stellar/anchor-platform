@@ -12,6 +12,7 @@ import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
 import org.springframework.web.util.UriComponentsBuilder
 import org.stellar.anchor.LockStatic
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.asset.AssetService
 import org.stellar.anchor.auth.JwtService
 import org.stellar.anchor.auth.MoreInfoUrlJwt.Sep24MoreInfoUrlJwt
@@ -57,7 +58,7 @@ class Sep24MoreInfoUrlConstructorTest {
     val jwt = jwtService.decode(cipher, Sep24MoreInfoUrlJwt::class.java)
     val claims = jwt.claims()
     testJwt(jwt)
-    assertEquals("GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO:1234", jwt.sub)
+    assertEquals("${TestAccounts.USER_ACCOUNT}:1234", jwt.sub)
     assertEquals("lobstr.co", claims["client_domain"])
     assertEquals("lobstr", claims["client_name"])
   }
@@ -78,7 +79,7 @@ class Sep24MoreInfoUrlConstructorTest {
     val jwt = jwtService.decode(cipher, Sep24MoreInfoUrlJwt::class.java)
     val claims = jwt.claims()
     testJwt(jwt)
-    assertEquals("GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO", jwt.sub)
+    assertEquals(TestAccounts.USER_ACCOUNT, jwt.sub)
     assertEquals("unknown.com", claims["client_domain"])
   }
 
@@ -88,7 +89,7 @@ class Sep24MoreInfoUrlConstructorTest {
     val config = gson.fromJson(SIMPLE_CONFIG_JSON, MoreInfoUrlConfig::class.java)
     val constructor = Sep24MoreInfoUrlConstructor(assetService, clientService, config, jwtService)
     val txn = gson.fromJson(TXN_JSON, JdbcSep24Transaction::class.java)
-    txn.webAuthAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    txn.webAuthAccount = TestAccounts.USDC_ISSUER
     txn.clientDomain = null
 
     val url = constructor.construct(txn, LANG)
@@ -99,7 +100,7 @@ class Sep24MoreInfoUrlConstructorTest {
     val jwt = jwtService.decode(cipher, Sep24MoreInfoUrlJwt::class.java)
     val claims = jwt.claims()
     testJwt(jwt)
-    assertEquals("GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP:1234", jwt.sub)
+    assertEquals("${TestAccounts.USDC_ISSUER}:1234", jwt.sub)
     assertEquals(null, claims["client_domain"])
     assertEquals("some-wallet", claims["client_name"])
   }
@@ -133,8 +134,8 @@ private const val TXN_JSON =
   "status": "incomplete",
   "kind" : "deposit",
   "amount_in": "100",
-  "amount_in_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
-  "web_auth_account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+  "amount_in_asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
+  "web_auth_account": "${TestAccounts.USER_ACCOUNT}",
   "web_auth_account_memo": "1234",
   "client_domain": "lobstr.co"
 }  
