@@ -30,6 +30,7 @@ import org.stellar.anchor.auth.AuthHelper
 import org.stellar.anchor.client.*
 import org.stellar.anchor.platform.TestConfig
 import org.stellar.anchor.platform.TestSecrets.CLIENT_WALLET_SECRET
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.sdk.KeyPair
 import org.stellar.walletsdk.asset.IssuedAssetId
@@ -254,7 +255,7 @@ class RpcPlatformApiTests : PlatformApiTests() {
 // TODO add refund flow test for withdrawal: https://stellarorg.atlassian.net/browse/ANCHOR-694
 abstract class PlatformApiTests : PlatformAPITestBase(TestConfig()) {
   companion object {
-    val USDC = IssuedAssetId("USDC", "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+    val USDC = IssuedAssetId("USDC", TestnetAccounts.USDC_ISSUER)
     val clientWalletAccount: String = KeyPair.fromSecretSeed(CLIENT_WALLET_SECRET).accountId
   }
 
@@ -392,14 +393,14 @@ const val CUSTOMER_ID_KEY = "CUSTOMER_ID"
 
 private const val TEST_PAYMENT_HASH_KEY = "%TESTPAYMENT_TXN_HASH%"
 
-private const val RPC_DEPOSIT_REQUEST =
+private val RPC_DEPOSIT_REQUEST =
   """{
     "asset_code": "USDC",
-    "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "asset_issuer": "${TestnetAccounts.CIRCLE_USDC_ISSUER}",
     "lang": "en"
   }"""
 
-private const val REQUEST_OFFCHAIN_FUNDS_PARAMS =
+private val REQUEST_OFFCHAIN_FUNDS_PARAMS =
   """{
     "transaction_id": "%TX_ID%",
     "message": "test message",
@@ -409,7 +410,7 @@ private const val REQUEST_OFFCHAIN_FUNDS_PARAMS =
     },
     "amount_out": {
         "amount": "0.9",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
     },
     "fee_details": {
         "total": "0.1",
@@ -437,7 +438,7 @@ private const val NOTIFY_OFFCHAIN_FUNDS_RECEIVED_PARAMS =
     "external_transaction_id": "1"
   }"""
 
-private const val EXPECTED_RPC_RESPONSE =
+private val EXPECTED_RPC_RESPONSE =
   """
         [
           {
@@ -449,30 +450,30 @@ private const val EXPECTED_RPC_RESPONSE =
               "status": "pending_user_transfer_start",
               "amount_expected": {
                 "amount": "1",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": { "amount": "1", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "0.9",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "0.1", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:36:17.651248Z",
               "updated_at": "2024-06-25T20:36:18.683321Z",
               "message": "test message",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "client_name": "referenceCustodial",
               "request_client_ip_address": "127.0.0.1",
               "customers": {
                 "sender": {
-                  "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                  "account": "${TestnetAccounts.CLIENT_WALLET}"
                 },
                 "receiver": {
-                  "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                  "account": "${TestnetAccounts.CLIENT_WALLET}"
                 }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": 1
@@ -480,7 +481,7 @@ private const val EXPECTED_RPC_RESPONSE =
         ]
       """
 
-private const val EXPECTED_RPC_BATCH_RESPONSE =
+private val EXPECTED_RPC_BATCH_RESPONSE =
   """
         [
           {
@@ -492,30 +493,30 @@ private const val EXPECTED_RPC_BATCH_RESPONSE =
               "status": "pending_user_transfer_start",
               "amount_expected": {
                 "amount": "1",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": { "amount": "1", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "0.9",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "0.1", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:37:50.883071Z",
               "updated_at": "2024-06-25T20:37:51.908872Z",
               "message": "test message",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "client_name": "referenceCustodial",
               "request_client_ip_address": "127.0.0.1",
               "customers": {
                 "sender": {
-                  "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                  "account": "${TestnetAccounts.CLIENT_WALLET}"
                 },
                 "receiver": {
-                  "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                  "account": "${TestnetAccounts.CLIENT_WALLET}"
                 }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": 1
@@ -529,31 +530,31 @@ private const val EXPECTED_RPC_BATCH_RESPONSE =
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "1",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": { "amount": "1", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "0.9",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "0.1", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:37:50.883071Z",
               "updated_at": "2024-06-25T20:37:52.922103Z",
               "message": "test message",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "1",
               "client_name": "referenceCustodial",
               "request_client_ip_address": "127.0.0.1",              
               "customers": {
                 "sender": {
-                  "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                  "account": "${TestnetAccounts.CLIENT_WALLET}"
                 },
                 "receiver": {
-                  "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                  "account": "${TestnetAccounts.CLIENT_WALLET}"
                 }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": 2
@@ -561,7 +562,7 @@ private const val EXPECTED_RPC_BATCH_RESPONSE =
         ]
       """
 
-private const val EXPECTED_GET_TRANSACTION_BY_RPC_RESPONSE =
+private val EXPECTED_GET_TRANSACTION_BY_RPC_RESPONSE =
   """
           {
             "id": "%TX_ID%",
@@ -570,23 +571,23 @@ private const val EXPECTED_GET_TRANSACTION_BY_RPC_RESPONSE =
             "status": "incomplete",
             "amount_expected": {
               "asset":
-"stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+"stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
             },
             "started_at": "2024-08-07T20:36:18.344467Z",
             "destination_account":
-"GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+"${TestnetAccounts.CLIENT_WALLET}",
             "client_name": "referenceCustodial",
             "request_client_ip_address": "127.0.0.1",
             "customers": {
               "sender": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               },
               "receiver": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "creator": {
-              "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+              "account": "${TestnetAccounts.CLIENT_WALLET}"
             }
           }
           """

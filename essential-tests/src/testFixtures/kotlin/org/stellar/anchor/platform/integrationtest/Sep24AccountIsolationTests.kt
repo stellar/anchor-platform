@@ -13,6 +13,7 @@ import org.stellar.anchor.api.exception.SepValidationException
 import org.stellar.anchor.client.Sep24Client
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.sdk.KeyPair
 import org.stellar.walletsdk.anchor.auth
 import org.stellar.walletsdk.asset.IssuedAssetId
@@ -147,7 +148,6 @@ class Sep24AccountIsolationTests : IntegrationTestBase(TestConfig()) {
   }
 
   companion object {
-    private val USDC =
-      IssuedAssetId("USDC", "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+    private val USDC = IssuedAssetId("USDC", TestnetAccounts.USDC_ISSUER)
   }
 }

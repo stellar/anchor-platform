@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.platform.Sep1TomlRules
 
 /**
@@ -19,8 +20,8 @@ import org.stellar.anchor.platform.Sep1TomlRules
  */
 class Sep1TomlRulesTests {
   private val host = "anchor.example.com"
-  private val signingKey = "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
-  private val issuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+  private val signingKey = TestAccounts.ANCHOR_SIGNING_KEY
+  private val issuer = TestAccounts.USDC_ISSUER
 
   private val good =
     """

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.MethodOrderer
 import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestMethodOrder
+import org.stellar.anchor.platform.TestnetAccounts
 
 @TestMethodOrder(MethodOrderer.OrderAnnotation::class)
 class Sep24PlatformApiTests : PlatformApiTests() {
@@ -160,7 +161,7 @@ class Sep24PlatformApiTests : PlatformApiTests() {
   }
 }
 
-private const val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_REQUESTS =
+private val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_REQUESTS =
   """
 [
   {
@@ -176,7 +177,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_REQUESTS =
       },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "5",
@@ -214,7 +215,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_REQUESTS =
 ]
   """
 
-private const val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
+private val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
   """
         [
           {
@@ -226,18 +227,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
               "status": "pending_user_transfer_start",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "100", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "95",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "5", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:18:34.205694Z",
               "updated_at": "2024-06-25T20:18:35.274007Z",
               "message": "test message 1",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "client_name": "referenceCustodial"
             },
             "id": "1"
@@ -251,18 +252,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "100", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "95",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "5", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:18:34.205694Z",
               "updated_at": "2024-06-25T20:18:36.290857Z",
               "message": "test message 2",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -277,12 +278,12 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
               "status": "completed",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "100", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "95",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "5", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:18:34.205694Z",
@@ -306,7 +307,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
                   ]
                 }
               ],
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -315,7 +316,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
         ]
       """
 
-private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_REQUESTS =
+private val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_REQUESTS =
   """
 [
   {
@@ -331,7 +332,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_REQUESTS =
       },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "5",
@@ -355,7 +356,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_REQUESTS =
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "1.11",
@@ -421,7 +422,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_REQUESTS =
 ]
   """
 
-private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES =
+private val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES =
   """
         [
           {
@@ -433,18 +434,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES 
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "3",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "100", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "95",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "5", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:19:48.818752Z",
               "updated_at": "2024-06-25T20:19:49.849169Z",
               "message": "test message 1",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "client_name": "referenceCustodial"
             },
             "id": "1"
@@ -458,18 +459,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES 
               "status": "pending_user_transfer_start",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:19:48.818752Z",
               "updated_at": "2024-06-25T20:19:50.877987Z",
               "message": "test message 2",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "client_name": "referenceCustodial"
             },
             "id": "2"
@@ -483,18 +484,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES 
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:19:48.818752Z",
               "updated_at": "2024-06-25T20:19:51.894806Z",
               "message": "test message 3",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -509,18 +510,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES 
               "status": "pending_trust",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:19:48.818752Z",
               "updated_at": "2024-06-25T20:19:52.914135Z",
               "message": "test message 4",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -535,18 +536,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES 
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:19:48.818752Z",
               "updated_at": "2024-06-25T20:19:53.940893Z",
               "message": "test message 5",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -561,12 +562,12 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES 
               "status": "completed",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:19:48.818752Z",
@@ -590,7 +591,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES 
                   ]
                 }
               ],
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -599,7 +600,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES 
         ]
       """
 
-private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_REQUESTS =
+private val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_REQUESTS =
   """
 [
   {
@@ -615,7 +616,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_REQUEST
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "fee_details": {
         "total": "1.11",
@@ -681,7 +682,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_REQUEST
 ]
   """
 
-private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONSES =
+private val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONSES =
   """
         [
           {
@@ -693,18 +694,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "pending_user_transfer_start",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:21:24.266127Z",
               "updated_at": "2024-06-25T20:21:25.299818Z",
               "message": "test message 1",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "client_name": "referenceCustodial"
             },
             "id": "1"
@@ -718,18 +719,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:21:24.266127Z",
               "updated_at": "2024-06-25T20:21:26.312882Z",
               "message": "test message 2",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -744,18 +745,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "error",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:21:24.266127Z",
               "updated_at": "2024-06-25T20:21:27.330339Z",
               "message": "test message 3",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -770,18 +771,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:21:24.266127Z",
               "updated_at": "2024-06-25T20:21:28.350485Z",
               "message": "test message 4",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -796,12 +797,12 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "completed",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:21:24.266127Z",
@@ -825,7 +826,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
                   ]
                 }
               ],
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -834,7 +835,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
         ]
       """
 
-private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_REQUESTS =
+private val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_REQUESTS =
   """
 [
   {
@@ -850,7 +851,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_REQUE
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "fee_details": {
         "total": "1.11",
@@ -938,7 +939,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_REQUE
 ]    
   """
 
-private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPONSES =
+private val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPONSES =
   """
         [
           {
@@ -950,18 +951,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPO
               "status": "pending_user_transfer_start",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "10.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:24:52.680611Z",
               "updated_at": "2024-06-25T20:24:53.700986Z",
               "message": "test message 1",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "client_name": "referenceCustodial"
             },
             "id": "1"
@@ -975,18 +976,18 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPO
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "1000.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:24:52.680611Z",
               "updated_at": "2024-06-25T20:24:54.714524Z",
               "message": "test message 2",
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -1001,12 +1002,12 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPO
               "status": "pending_external",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "1000.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:24:52.680611Z",
@@ -1024,7 +1025,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPO
                   }
                 ]
               },
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -1039,12 +1040,12 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPO
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "1000.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:24:52.680611Z",
@@ -1062,7 +1063,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPO
                   }
                 ]
               },
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -1077,12 +1078,12 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPO
               "status": "completed",
               "amount_expected": {
                 "amount": "10.11",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "amount_in": { "amount": "1000.11", "asset": "iso4217:USD" },
               "amount_out": {
                 "amount": "9",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee_details": { "total": "1.11", "asset": "iso4217:USD" },
               "started_at": "2024-06-25T20:24:52.680611Z",
@@ -1118,7 +1119,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPO
                   ]
                 }
               ],
-              "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+              "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
               "external_transaction_id": "ext-123456",
               "client_name": "referenceCustodial"
             },
@@ -1127,7 +1128,7 @@ private const val SEP_24_DEPOSIT_COMPLETE_SHORT_PARTIAL_REFUND_FLOW_ACTION_RESPO
         ]
       """
 
-private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_REQUESTS =
+private val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_REQUESTS =
   """
 [
   {
@@ -1139,7 +1140,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_REQUESTS =
       "message": "test message 1",
       "amount_in": {
         "amount": "100",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "amount_out": {
         "amount": "95",
@@ -1147,7 +1148,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_REQUESTS =
       },
       "fee_details": {
         "total": "5",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "amount_expected": {
         "amount": "100"
@@ -1177,7 +1178,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_REQUESTS =
 ]
   """
 
-private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
+private val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
   """
         [
           {
@@ -1189,22 +1190,22 @@ private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
               "status": "pending_user_transfer_start",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:26:19.128384Z",
               "updated_at": "2024-06-25T20:26:20.153836Z",
               "message": "test message 1",
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "memo": "ZjdiMzQ0YmUtZjNlZC00NWYwLThlNWItYWQ0NjAzMzY=",
               "memo_type": "id",
               "client_name": "referenceCustodial"
@@ -1220,16 +1221,16 @@ private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:26:19.128384Z",
               "updated_at": "2024-06-25T20:26:21.203470Z",
@@ -1253,8 +1254,8 @@ private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
                   ]
                 }
               ],
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "memo": "ZjdiMzQ0YmUtZjNlZC00NWYwLThlNWItYWQ0NjAzMzY=",
               "memo_type": "id",
               "client_name": "referenceCustodial"
@@ -1270,16 +1271,16 @@ private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
               "status": "completed",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:26:19.128384Z",
               "updated_at": "2024-06-25T20:26:22.218796Z",
@@ -1304,8 +1305,8 @@ private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
                   ]
                 }
               ],
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "external_transaction_id": "ext-123456",
               "memo": "ZjdiMzQ0YmUtZjNlZC00NWYwLThlNWItYWQ0NjAzMzY=",
               "memo_type": "id",
@@ -1316,7 +1317,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_SHORT_FLOW_ACTION_RESPONSES =
         ]
       """
 
-private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION_REQUESTS =
+private val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION_REQUESTS =
   """
 [
   {
@@ -1328,7 +1329,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
       "message": "test message 1",
       "amount_in": {
         "amount": "100",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "amount_out": {
         "amount": "95",
@@ -1336,7 +1337,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
       },
       "fee_details": {
         "total": "5",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "amount_expected": {
         "amount": "100"
@@ -1376,7 +1377,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
 ]
   """
 
-private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION_RESPONSES =
+private val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION_RESPONSES =
   """
         [
           {
@@ -1388,22 +1389,22 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
               "status": "pending_user_transfer_start",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:27:29.594082Z",
               "updated_at": "2024-06-25T20:27:30.616647Z",
               "message": "test message 1",
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "memo": "NGQwMDk3NTgtODg3My00OGE1LWE4M2UtYTllOGU0OGM=",
               "memo_type": "id",
               "client_name": "referenceCustodial"
@@ -1419,16 +1420,16 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:27:29.594082Z",
               "updated_at": "2024-06-25T20:27:31.668161Z",
@@ -1452,8 +1453,8 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
                   ]
                 }
               ],
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "memo": "NGQwMDk3NTgtODg3My00OGE1LWE4M2UtYTllOGU0OGM=",
               "memo_type": "id",
               "client_name": "referenceCustodial"
@@ -1469,16 +1470,16 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
               "status": "pending_external",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:27:29.594082Z",
               "updated_at": "2024-06-25T20:27:32.684285Z",
@@ -1502,8 +1503,8 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
                   ]
                 }
               ],
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "external_transaction_id": "ext-123456",
               "memo": "NGQwMDk3NTgtODg3My00OGE1LWE4M2UtYTllOGU0OGM=",
               "memo_type": "id",
@@ -1520,16 +1521,16 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
               "status": "completed",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:27:29.594082Z",
               "updated_at": "2024-06-25T20:27:33.698792Z",
@@ -1554,8 +1555,8 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
                   ]
                 }
               ],
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "external_transaction_id": "ext-123456",
               "memo": "NGQwMDk3NTgtODg3My00OGE1LWE4M2UtYTllOGU0OGM=",
               "memo_type": "id",
@@ -1566,7 +1567,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_EXTERNAL_FLOW_ACTION
         ]
       """
 
-private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_RESPONSES =
+private val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_RESPONSES =
   """
         [
           {
@@ -1578,22 +1579,22 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_RES
               "status": "pending_user_transfer_start",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:28:41.409930Z",
               "updated_at": "2024-06-25T20:28:42.430584Z",
               "message": "test message 1",
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "memo": "ZWZhNWI5YWUtNWJiNS00ZmQyLThiZjQtOWY5M2NmNmY=",
               "memo_type": "id",
               "client_name": "referenceCustodial"
@@ -1609,16 +1610,16 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_RES
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:28:41.409930Z",
               "updated_at": "2024-06-25T20:28:43.477431Z",
@@ -1642,8 +1643,8 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_RES
                   ]
                 }
               ],
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "memo": "ZWZhNWI5YWUtNWJiNS00ZmQyLThiZjQtOWY5M2NmNmY=",
               "memo_type": "id",
               "client_name": "referenceCustodial"
@@ -1659,16 +1660,16 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_RES
               "status": "pending_user_transfer_complete",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:28:41.409930Z",
               "updated_at": "2024-06-25T20:28:44.490809Z",
@@ -1692,8 +1693,8 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_RES
                   ]
                 }
               ],
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "external_transaction_id": "ext-123456",
               "memo": "ZWZhNWI5YWUtNWJiNS00ZmQyLThiZjQtOWY5M2NmNmY=",
               "memo_type": "id",
@@ -1710,16 +1711,16 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_RES
               "status": "completed",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:28:41.409930Z",
               "updated_at": "2024-06-25T20:28:45.505773Z",
@@ -1744,8 +1745,8 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_RES
                   ]
                 }
               ],
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "external_transaction_id": "ext-123456",
               "memo": "ZWZhNWI5YWUtNWJiNS00ZmQyLThiZjQtOWY5M2NmNmY=",
               "memo_type": "id",
@@ -1756,7 +1757,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_RES
         ]
       """
 
-private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_REQUESTS =
+private val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_REQUESTS =
   """
 [
   {
@@ -1768,7 +1769,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_REQ
       "message": "test message 1",
       "amount_in": {
         "amount": "100",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "amount_out": {
         "amount": "95",
@@ -1776,7 +1777,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_REQ
       },
       "fee_details": {
         "total": "5",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "amount_expected": {
         "amount": "100"
@@ -1816,7 +1817,7 @@ private const val SEP_24_WITHDRAW_COMPLETE_FULL_VIA_PENDING_USER_FLOW_ACTION_REQ
 ]
   """
 
-private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_REQUESTS =
+private val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_REQUESTS =
   """
 [
   {
@@ -1828,7 +1829,7 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_REQUESTS =
       "message": "test message 1",
       "amount_in": {
         "amount": "100",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "amount_out": {
         "amount": "95",
@@ -1836,7 +1837,7 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_REQUESTS =
       },
       "fee_details": {
         "total": "5",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "amount_expected": {
         "amount": "100"
@@ -1864,11 +1865,11 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_REQUESTS =
         "id": "123456",
         "amount": {
           "amount": 95,
-          "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+          "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
         },
         "amount_fee": {
           "amount": 5,
-          "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+          "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
         }
       }
     }
@@ -1876,7 +1877,7 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_REQUESTS =
 ]
   """
 
-private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_RESPONSES =
+private val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_RESPONSES =
   """
         [
           {
@@ -1888,22 +1889,22 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_RESPONSES =
               "status": "pending_user_transfer_start",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:29:52.637982Z",
               "updated_at": "2024-06-25T20:29:53.671452Z",
               "message": "test message 1",
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "memo": "NmUyZTcyYjktNzIyMC00OGRiLTkwZDItNDkyOWU1OWU=",
               "memo_type": "id",
               "client_name": "referenceCustodial"
@@ -1919,16 +1920,16 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_RESPONSES =
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:29:52.637982Z",
               "updated_at": "2024-06-25T20:29:54.713859Z",
@@ -1952,8 +1953,8 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_RESPONSES =
                   ]
                 }
               ],
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "memo": "NmUyZTcyYjktNzIyMC00OGRiLTkwZDItNDkyOWU1OWU=",
               "memo_type": "id",
               "client_name": "referenceCustodial"
@@ -1969,16 +1970,16 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_RESPONSES =
               "status": "refunded",
               "amount_expected": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "100",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": { "amount": "95", "asset": "iso4217:USD" },
               "fee_details": {
                 "total": "5",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:29:52.637982Z",
               "updated_at": "2024-06-25T20:29:55.727918Z",
@@ -1987,11 +1988,11 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_RESPONSES =
               "refunds": {
                 "amount_refunded": {
                   "amount": "100",
-                  "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                  "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
                 },
                 "amount_fee": {
                   "amount": "5",
-                  "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                  "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
                 },
                 "payments": [
                   {
@@ -1999,11 +2000,11 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_RESPONSES =
                     "id_type": "stellar",
                     "amount": {
                       "amount": "95",
-                      "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                      "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
                     },
                     "fee": {
                       "amount": "5",
-                      "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                      "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
                     }
                   }
                 ]
@@ -2027,8 +2028,8 @@ private const val SEP_24_WITHDRAW_FULL_REFUND_FLOW_ACTION_RESPONSES =
                   ]
                 }
               ],
-              "source_account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
-              "destination_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+              "source_account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
+              "destination_account": "${TestnetAccounts.DISTRIBUTION_ACCOUNT}",
               "memo": "NmUyZTcyYjktNzIyMC00OGRiLTkwZDItNDkyOWU1OWU=",
               "memo_type": "id",
               "client_name": "referenceCustodial"
@@ -2044,16 +2045,16 @@ private const val SEP_24_DEPOSIT_FLOW_REQUEST = """
 }
   """
 
-private const val SEP_24_WITHDRAW_FLOW_REQUEST =
+private val SEP_24_WITHDRAW_FLOW_REQUEST =
   """{
     "amount": "10",
     "asset_code": "USDC",
-    "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-    "account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
+    "asset_issuer": "${TestnetAccounts.CIRCLE_USDC_ISSUER}",
+    "account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
     "lang": "en"
 }"""
 
-private const val VALIDATIONS_AND_ERRORS_REQUESTS =
+private val VALIDATIONS_AND_ERRORS_REQUESTS =
   """
 [
   {
@@ -2069,7 +2070,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "5",
@@ -2092,7 +2093,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "5",
@@ -2116,7 +2117,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "5",
@@ -2140,7 +2141,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "5",
@@ -2164,7 +2165,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "1.11",
@@ -2184,7 +2185,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       "message": "test message 6",
       "amount_in": {
         "amount": "10.11",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "amount_out": {
         "amount": "9",
@@ -2192,7 +2193,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "fee_details": {
         "total": "1.11",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "amount_expected": {
         "amount": "10.11"
@@ -2212,7 +2213,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5iso4217:USD"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}iso4217:USD"
       },
       "fee_details": {
         "total": "1.11",
@@ -2236,7 +2237,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "0",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5iso4217:USD"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}iso4217:USD"
       },
       "fee_details": {
         "total": "1.11",
@@ -2260,7 +2261,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "1.11",
@@ -2284,7 +2285,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "5",
@@ -2308,7 +2309,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "5",
@@ -2332,7 +2333,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "1.11",
@@ -2356,7 +2357,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "1.11",
@@ -2455,11 +2456,11 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
         "id": "123456",
         "amount": {
           "amount": "989.11",
-          "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+          "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
         },
         "amount_fee": {
           "amount": "1",
-          "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+          "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
         }
       }
     }
@@ -2487,7 +2488,7 @@ private const val VALIDATIONS_AND_ERRORS_REQUESTS =
 ]
   """
 
-private const val VALIDATIONS_AND_ERRORS_RESPONSES =
+private val VALIDATIONS_AND_ERRORS_RESPONSES =
   """
 [
   {
@@ -2548,7 +2549,7 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
     "error": {
       "id": "%TX_ID%",
       "code": -32602,
-      "message": "'stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5iso4217:USD' is not a supported asset."
+      "message": "'stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}iso4217:USD' is not a supported asset."
     },
     "id": "7"
   },
@@ -2557,7 +2558,7 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
     "error": {
       "id": "%TX_ID%",
       "code": -32602,
-      "message": "'stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5iso4217:USD' is not a supported asset."
+      "message": "'stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}iso4217:USD' is not a supported asset."
     },
     "id": "8"
   },
@@ -2579,7 +2580,7 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
       "status": "pending_anchor",
       "amount_expected": {
         "amount": "3",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "amount_in": {
         "amount": "100",
@@ -2587,14 +2588,14 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
       },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "5",
         "asset": "iso4217:USD"
       },
       "message": "test message 10",
-      "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+      "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
       "client_name": "referenceCustodial"
     },
     "id": "10"
@@ -2617,7 +2618,7 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
       "status": "pending_user_transfer_start",
       "amount_expected": {
         "amount": "10.11",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "amount_in": {
         "amount": "10.11",
@@ -2625,14 +2626,14 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "1.11",
         "asset": "iso4217:USD"
       },
       "message": "test message 12",
-      "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+      "destination_account": "${TestnetAccounts.CLIENT_WALLET}"
     },
     "id": "12"
   },
@@ -2663,7 +2664,7 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
       "status": "pending_anchor",
       "amount_expected": {
         "amount": "10.11",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "amount_in": {
         "amount": "10.11",
@@ -2671,14 +2672,14 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "1.11",
         "asset": "iso4217:USD"
       },
       "message": "test message 15",
-      "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+      "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
       "external_transaction_id": "ext-123456"
     },
     "id": "15"
@@ -2719,7 +2720,7 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
       "status": "completed",
       "amount_expected": {
         "amount": "10.11",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "amount_in": {
         "amount": "10.11",
@@ -2727,7 +2728,7 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
       },
       "amount_out": {
         "amount": "9",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": {
         "total": "1.11",
@@ -2749,7 +2750,7 @@ private const val VALIDATIONS_AND_ERRORS_RESPONSES =
           ]
         }
       ],
-      "destination_account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+      "destination_account": "${TestnetAccounts.CLIENT_WALLET}",
       "external_transaction_id": "ext-123456"
     },
     "id": "19"

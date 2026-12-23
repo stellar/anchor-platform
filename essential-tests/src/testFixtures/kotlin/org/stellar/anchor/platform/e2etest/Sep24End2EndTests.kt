@@ -38,6 +38,7 @@ import org.stellar.anchor.platform.TestSecrets.DEPOSIT_FUND_CLIENT_SECRET_1
 import org.stellar.anchor.platform.TestSecrets.DEPOSIT_FUND_CLIENT_SECRET_2
 import org.stellar.anchor.platform.TestSecrets.WITHDRAW_FUND_CLIENT_SECRET_1
 import org.stellar.anchor.platform.TestSecrets.WITHDRAW_FUND_CLIENT_SECRET_2
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.WalletClient
 import org.stellar.anchor.platform.assertCallbackSignatures
 import org.stellar.anchor.util.GsonUtils
@@ -143,7 +144,7 @@ open class Sep24End2EndTests : IntegrationTestBase(TestConfig()) {
     val request =
       mapOf(
         "asset_code" to "USDC",
-        "asset_issuer" to "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "asset_issuer" to TestnetAccounts.USDC_ISSUER,
         "amount" to "1",
       )
     val response = wallet.sep24.deposit(request)
@@ -319,7 +320,7 @@ open class Sep24End2EndTests : IntegrationTestBase(TestConfig()) {
     val request =
       mapOf(
         "asset_code" to "USDC",
-        "asset_issuer" to "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "asset_issuer" to TestnetAccounts.USDC_ISSUER,
         "account" to CLIENT_SMART_WALLET_ACCOUNT,
         "amount" to "1",
         "memo" to memo,
@@ -481,8 +482,7 @@ open class Sep24End2EndTests : IntegrationTestBase(TestConfig()) {
   }
 
   companion object {
-    private val USDC =
-      IssuedAssetId("USDC", "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+    private val USDC = IssuedAssetId("USDC", TestnetAccounts.USDC_ISSUER)
 
     @JvmStatic
     fun depositAssetsAndAmounts(): Stream<Arguments> {

@@ -41,6 +41,7 @@ import org.stellar.anchor.auth.Sep24InteractiveUrlJwt
 import org.stellar.anchor.client.Sep24Client
 import org.stellar.anchor.client.Sep38Client
 import org.stellar.anchor.platform.*
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.anchor.util.StringHelper.json
 import org.stellar.sdk.KeyPair
@@ -91,10 +92,10 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
       anchor
         .sep24()
         .withdraw(
-          IssuedAssetId("USDC", "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"),
+          IssuedAssetId("USDC", TestnetAccounts.USDC_ISSUER),
           token,
           withdrawRequest,
-          "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
+          TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION,
         )
     printResponse(
       "POST /transactions/withdraw/interactive response:",
@@ -106,7 +107,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
     assertNotNull(savedWithdrawTxn.moreInfoUrl)
     assertEquals("INCOMPLETE", savedWithdrawTxn.status.name)
     assertEquals(
-      "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
+      TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION,
       savedWithdrawTxn.from?.address,
     )
 
@@ -150,7 +151,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
     assertNotNull(savedDepositTxn.moreInfoUrl)
     assertEquals("INCOMPLETE", savedDepositTxn.status.name)
     assertEquals(
-      "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+      TestnetAccounts.CLIENT_WALLET,
       savedDepositTxn.to?.address,
     )
     // check the returning Sep24InteractiveUrlJwt
@@ -169,7 +170,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
       """{
       "amount": "10",
       "asset_code": "USDC",
-      "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+      "account": "${TestnetAccounts.CLIENT_WALLET}",
       "lang": "en"
   }"""
 
@@ -197,7 +198,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
       assertNotNull(savedDepositTxn.moreInfoUrl)
       assertEquals("INCOMPLETE", savedDepositTxn.status.name)
       assertEquals(
-        "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+        TestnetAccounts.CLIENT_WALLET,
         savedDepositTxn.to?.address
       )
       // check the returning Sep24InteractiveUrlJwt
@@ -218,7 +219,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
         .getTransactionBy(
           token,
           savedDepositTxn.id,
-          "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         )
 
     val params = UriComponentsBuilder.fromUriString(txn.moreInfoUrl).build().queryParams
@@ -1409,17 +1410,17 @@ private const val QUOTE_AMOUNT = "5"
 
 private const val USD = "iso4217:USD"
 
-private const val USDC_GDQO_ISSUER = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+private val USDC_GDQO_ISSUER = TestnetAccounts.USDC_ISSUER
 
 /** The second USDC issuer configured with SEP-24 enabled. */
-private const val USDC_GBBD_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+private val USDC_GBBD_ISSUER = TestnetAccounts.CIRCLE_USDC_ISSUER
 
 /** A request the interactive endpoints accept; each negative test breaks exactly one field. */
 private val validInteractiveRequest =
   mapOf(
     "asset_code" to "USDC",
-    "asset_issuer" to "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
-    "account" to "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+    "asset_issuer" to TestnetAccounts.USDC_ISSUER,
+    "account" to TestnetAccounts.CLIENT_WALLET,
   )
 
 /**
@@ -1427,7 +1428,7 @@ private val validInteractiveRequest =
  * (Sep24PlatformApiTests.kt), with the external transaction id left to the caller so each run looks
  * up a value no other test uses.
  */
-private const val SEP24_EXTERNAL_TRANSACTION_ID_FLOW_ACTION_REQUESTS =
+private val SEP24_EXTERNAL_TRANSACTION_ID_FLOW_ACTION_REQUESTS =
   """
 [
   {
@@ -1440,7 +1441,7 @@ private const val SEP24_EXTERNAL_TRANSACTION_ID_FLOW_ACTION_REQUESTS =
       "amount_in": { "amount": "100", "asset": "iso4217:USD" },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
       },
       "fee_details": { "total": "5", "asset": "iso4217:USD" },
       "amount_expected": { "amount": "100" }
@@ -1466,7 +1467,7 @@ private const val SEP24_EXTERNAL_TRANSACTION_ID_FLOW_ACTION_REQUESTS =
  * issuer the test's deposit was created with. Nothing advances it afterwards: the reference server
  * routes SEP-24 events to a no-op processor.
  */
-private const val SEP24_PENDING_DEPOSIT_RPC =
+private val SEP24_PENDING_DEPOSIT_RPC =
   """
 [
   {
@@ -1479,7 +1480,7 @@ private const val SEP24_PENDING_DEPOSIT_RPC =
       "amount_in": { "amount": "100", "asset": "iso4217:USD" },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "fee_details": { "total": "5", "asset": "iso4217:USD" },
       "amount_expected": { "amount": "100" }
@@ -1492,7 +1493,7 @@ private const val SEP24_PENDING_DEPOSIT_RPC =
  * Holds a fresh SEP-24 deposit for review. `%HOLD_MESSAGE%` is replaced by the test, so the message
  * read back through `GET /transaction` is one this test chose.
  */
-private const val SEP24_ON_HOLD_RPC =
+private val SEP24_ON_HOLD_RPC =
   """
 [
   {
@@ -1505,7 +1506,7 @@ private const val SEP24_ON_HOLD_RPC =
       "amount_in": { "amount": "100", "asset": "iso4217:USD" },
       "amount_out": {
         "amount": "95",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "fee_details": { "total": "5", "asset": "iso4217:USD" },
       "amount_expected": { "amount": "100" }
@@ -1561,7 +1562,7 @@ private const val SEP24_ERROR_RPC =
  * A deposit of 100 USD with a fee of 2, paid out as 46 USDC, then refunded in two payments (30 with
  * a fee of 1, and 20 with a fee of 1): 100 - 2 - 50 - 2 = 46.
  */
-private const val SEP24_TWO_REFUND_PAYMENTS_RPC =
+private val SEP24_TWO_REFUND_PAYMENTS_RPC =
   """
 [
   {
@@ -1574,7 +1575,7 @@ private const val SEP24_TWO_REFUND_PAYMENTS_RPC =
       "amount_in": { "amount": "100", "asset": "iso4217:USD" },
       "amount_out": {
         "amount": "46",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "fee_details": { "total": "2", "asset": "iso4217:USD" },
       "amount_expected": { "amount": "100" }
@@ -1645,7 +1646,7 @@ private const val SEP24_EXPIRE_RPC =
  * `memo` or `destination_account`: the test profile's SEP-24 deposit info generator is `self`,
  * which fills them in itself and rejects a request that carries them.
  */
-private const val SEP24_PENDING_WITHDRAWAL_RPC =
+private val SEP24_PENDING_WITHDRAWAL_RPC =
   """
 [
   {
@@ -1657,12 +1658,12 @@ private const val SEP24_PENDING_WITHDRAWAL_RPC =
       "message": "pending withdrawal fixture",
       "amount_in": {
         "amount": "100",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "amount_out": { "amount": "95", "asset": "iso4217:USD" },
       "fee_details": {
         "total": "5",
-        "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
       },
       "amount_expected": { "amount": "100" }
     }
@@ -1670,25 +1671,25 @@ private const val SEP24_PENDING_WITHDRAWAL_RPC =
 ]
 """
 
-private const val withdrawRequest =
+private val withdrawRequest =
   """{
     "amount": "10",
     "asset_code": "USDC",
-    "asset_issuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
-    "account": "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4",
+    "asset_issuer": "${TestnetAccounts.USDC_ISSUER}",
+    "account": "${TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION}",
     "lang": "en"
 }"""
 
-private const val depositRequestJson =
+private val depositRequestJson =
   """{
     "amount": "10",
     "asset_code": "USDC",
-    "asset_issuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
-    "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+    "asset_issuer": "${TestnetAccounts.USDC_ISSUER}",
+    "account": "${TestnetAccounts.CLIENT_WALLET}",
     "lang": "en"
 }"""
 
-private const val patchWithdrawTransactionRequest =
+private val patchWithdrawTransactionRequest =
   """
 {
   "records": [
@@ -1698,7 +1699,7 @@ private const val patchWithdrawTransactionRequest =
         "status": "completed",
         "amount_in": {
           "amount": "10",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         },
         "amount_out": {
           "amount": "10",
@@ -1706,17 +1707,17 @@ private const val patchWithdrawTransactionRequest =
         },
         "fee_details": {
           "total": "1",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         },
         "message": "this is the message",
         "refunds": {
           "amount_refunded": {
             "amount": "1",
-            "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+            "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
           },
           "amount_fee": {
             "amount": "0.1",
-            "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+            "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
           },
           "payments": [
             {
@@ -1724,11 +1725,11 @@ private const val patchWithdrawTransactionRequest =
               "id_type": "stellar",
               "amount": {
                 "amount": "0.6",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee": {
                 "amount": "0.1",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               }
             },
             {
@@ -1736,11 +1737,11 @@ private const val patchWithdrawTransactionRequest =
               "id_type": "stellar",
               "amount": {
                 "amount": "0.4",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee": {
                 "amount": "0",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               }
             }
           ]
@@ -1757,7 +1758,7 @@ private const val patchWithdrawTransactionRequest =
         },
         "amount_out": {
           "amount": "100",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         },
         "fee_details": {
           "total": "1",
@@ -1770,7 +1771,7 @@ private const val patchWithdrawTransactionRequest =
 }    
 """
 
-private const val expectedAfterPatchWithdraw =
+private val expectedAfterPatchWithdraw =
   """
 {
   "sep": "24",
@@ -1778,7 +1779,7 @@ private const val expectedAfterPatchWithdraw =
   "status": "completed",
   "amount_in": {
     "amount": "10",
-    "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
   },
   "amount_out": {
     "amount": "10",
@@ -1786,16 +1787,16 @@ private const val expectedAfterPatchWithdraw =
   },
   "fee_details": {
     "total": "1",
-    "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
   },
   "refunds": {
     "amount_refunded": {
       "amount": "1",
-      "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+      "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
     },
     "amount_fee": {
       "amount": "0.1",
-      "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+      "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
     },
     "payments": [
       {
@@ -1803,11 +1804,11 @@ private const val expectedAfterPatchWithdraw =
         "id_type": "stellar",
         "amount": {
           "amount": "0.6",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         },
         "fee": {
           "amount": "0.1",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         }
       },
       {
@@ -1815,18 +1816,18 @@ private const val expectedAfterPatchWithdraw =
         "id_type": "stellar",
         "amount": {
           "amount": "0.4",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         },
         "fee": {
           "amount": "0",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         }
       }
     ]
   }
 }"""
 
-private const val expectedAfterPatchDeposit =
+private val expectedAfterPatchDeposit =
   """
   {
     "sep": "24",
@@ -1838,7 +1839,7 @@ private const val expectedAfterPatchDeposit =
     },
     "amount_out": {
       "amount": "100",
-      "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+      "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
     },
     "fee_details": {
       "total": "1",
