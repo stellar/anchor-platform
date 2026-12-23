@@ -205,7 +205,7 @@ class SepMultipartFloodTest {
   @Timeout(180)
   fun `200 connections of the reporter's body on POST auth do not stop the server`() {
     // /auth does not accept multipart: the body is never parsed and the Content-Type is refused.
-    run("POST", "/auth", reporterBody(), "500")
+    run("POST", "/auth", reporterBody(), "415")
   }
 
   // RLOG-01 (HackerOne #4299136): with the request logger on, a body declared at the full
