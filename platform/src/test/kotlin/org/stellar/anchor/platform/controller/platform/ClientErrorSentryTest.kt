@@ -158,6 +158,10 @@ class ClientErrorSentryTest {
     val response = sep(post("/auth").contentType(MediaType.TEXT_XML).content("<a/>"))
 
     assertError(415, "Content-Type 'text/xml' is not supported.", response)
+    assertEquals(
+      setOf("application/json", "application/x-www-form-urlencoded"),
+      response.getHeader("Accept")!!.split(",").map { it.trim() }.toSet(),
+    )
     assertSentryEvents(0)
   }
 
@@ -168,6 +172,7 @@ class ClientErrorSentryTest {
     val response = sep(get("/auth").param("account", "G").accept(MediaType.TEXT_HTML))
 
     assertError(406, "Acceptable representations: [application/json].", response)
+    assertEquals("application/json", response.getHeader("Accept"))
     assertSentryEvents(0)
   }
 
