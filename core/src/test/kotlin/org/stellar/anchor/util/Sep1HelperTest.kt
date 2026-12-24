@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.exception.InvalidConfigException
 
 class Sep1HelperTest {
@@ -105,9 +106,7 @@ class Sep1HelperTest {
     val tomlText =
       Sep1HelperTest::class.java.classLoader.getResource("test_stellar.toml")!!.readText()
     val content = Sep1Helper.parse(tomlText)
-    assertTrue(
-      content.getString("SIGNING_KEY") == "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
-    )
+    assertTrue(content.getString("SIGNING_KEY") == TestAccounts.ANCHOR_SIGNING_KEY)
     assertTrue(content.getString("DOCUMENTATION.ORG_NAME") == "Stellar Development Foundation")
   }
 
@@ -129,7 +128,7 @@ class Sep1HelperTest {
       """
         |[[CURRENCIES]]
         |code = "USDC"
-        |issuer = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+        |issuer = "${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"
         |
         |[DOCUMENTATION]
         |ORG_NAME = "Stellar Development Foundation"
@@ -146,19 +145,17 @@ class Sep1HelperTest {
   fun `test top-level keys only parse unchanged`() {
     val toml =
       """
-        |SIGNING_KEY = "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+        |SIGNING_KEY = "${TestAccounts.ANCHOR_SIGNING_KEY}"
         |NETWORK_PASSPHRASE = "Test SDF Network ; September 2015"
         """
         .trimMargin()
     val content = Sep1Helper.parse(toml)
-    assertTrue(
-      content.getString("SIGNING_KEY") == "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
-    )
+    assertTrue(content.getString("SIGNING_KEY") == TestAccounts.ANCHOR_SIGNING_KEY)
   }
 
   // ---- extractSigningKey (ANCHOR-1533): the client_domain path never hands the document to toml4j
 
-  private val signingKey = "GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F"
+  private val signingKey = TestAccounts.CLIENT_SIGNING_KEY
 
   /** Each header shape from reports 4196233, 4217496, 4227934 and 4234079, `n` dotted repeats. */
   private fun attackHeaders(n: Int): Map<String, String> =
@@ -251,10 +248,7 @@ class Sep1HelperTest {
   fun `test extractSigningKey reads the committed test_stellar toml fixture`() {
     val tomlText =
       Sep1HelperTest::class.java.classLoader.getResource("test_stellar.toml")!!.readText()
-    assertEquals(
-      "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR",
-      Sep1Helper.extractSigningKey(tomlText)
-    )
+    assertEquals(TestAccounts.ANCHOR_SIGNING_KEY, Sep1Helper.extractSigningKey(tomlText))
   }
 
   @Test

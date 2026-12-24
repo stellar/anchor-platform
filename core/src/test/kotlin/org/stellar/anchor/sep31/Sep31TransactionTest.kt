@@ -9,6 +9,7 @@ import java.time.Instant
 import kotlin.test.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.asset.AssetInfo.Field
 import org.stellar.anchor.api.asset.Sep31Info
 import org.stellar.anchor.api.sep.SepTransactionStatus
@@ -19,9 +20,8 @@ import org.stellar.anchor.api.shared.*
 class Sep31TransactionTest {
   companion object {
     private const val fiatUSD = "iso4217:USD"
-    private const val stellarUSDC =
-      "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
-    private const val TEST_ACCOUNT = "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+    private const val stellarUSDC = "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"
+    private const val TEST_ACCOUNT = TestAccounts.ANCHOR_SIGNING_KEY
     private const val TEST_MEMO = "test memo"
   }
 
@@ -83,8 +83,8 @@ class Sep31TransactionTest {
               .id("4609238642995201")
               .amount(Amount("100.0000", fiatUSD))
               .paymentType(StellarPayment.Type.PAYMENT)
-              .sourceAccount("GAS4OW4HKJCC2D6VWUHVFR3MJRRVQBXBFQ3LCZJXBR7TWOOBJWE4SRWZ")
-              .destinationAccount("GBQC7NCZMQIPWN6ASUJYIDKDPRK34IOIZNQE5WOHPQH536VMOMQVJTN7")
+              .sourceAccount(TestAccounts.PAYMENT_SOURCE)
+              .destinationAccount(TestAccounts.PAYMENT_DESTINATION)
               .build()
           )
         )

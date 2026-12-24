@@ -13,6 +13,7 @@ import org.stellar.anchor.ledger.LedgerTransaction.LedgerOperation
 import org.stellar.anchor.ledger.StellarRpc
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.util.AssetHelper
 import org.stellar.anchor.util.AssetHelper.fromXdrAmount
 import org.stellar.anchor.util.Log.info
@@ -39,9 +40,8 @@ open class PlatformAPITestBase(config: TestConfig) : IntegrationTestBase(config)
 
     // the test payment values
     const val TEST_PAYMENT_MEMO = "22bf7341574e4b1082516a2e84a8"
-    const val TEST_PAYMENT_DEST_ACCOUNT = "GBDYDBJKQBJK4GY4V7FAONSFF2IBJSKNTBYJ65F5KCGBY2BIGPGGLJOH"
-    const val TEST_PAYMENT_ASSET_CIRCLE_USDC =
-      "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+    val TEST_PAYMENT_DEST_ACCOUNT = TestnetAccounts.PAYMENT_DESTINATION
+    val TEST_PAYMENT_ASSET_CIRCLE_USDC = "USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
 
     private val paymentValuesByClass = ConcurrentHashMap<String, List<Pair<String, String>>>()
     private val classLocks = ConcurrentHashMap<String, Any>()
@@ -148,8 +148,7 @@ open class PlatformAPITestBase(config: TestConfig) : IntegrationTestBase(config)
   /** The shared payment of the class: the fixed destination and memo, in Circle's testnet USDC. */
   private fun sendTestPayment(ledgerClient: LedgerClient): LedgerTransaction? {
     val usdcAsset =
-      Asset.create(null, "USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
-        as AssetTypeCreditAlphaNum
+      Asset.create(null, "USDC", TestnetAccounts.CIRCLE_USDC_ISSUER) as AssetTypeCreditAlphaNum
     return sendPayment(
       ledgerClient,
       TEST_PAYMENT_DEST_ACCOUNT,
@@ -314,8 +313,7 @@ open class PlatformAPITestBase(config: TestConfig) : IntegrationTestBase(config)
   private fun sendTestPaymentToHorizon(server: Server) {
     // send test payment of 1 USDC from distribution account to the test receiver account
     val usdcAsset =
-      Asset.create(null, "USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
-        as AssetTypeCreditAlphaNum
+      Asset.create(null, "USDC", TestnetAccounts.CIRCLE_USDC_ISSUER) as AssetTypeCreditAlphaNum
     val sourceKey = KeyPair.fromSecretSeed(config.get("app..payment.signing.seed"))
 
     info(

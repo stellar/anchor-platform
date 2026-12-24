@@ -19,6 +19,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.sep.sep24.GetTransactionsRequest
 import org.stellar.anchor.api.sep.sep24.GetTransactionsResponse
 import org.stellar.anchor.asset.DefaultAssetService
@@ -48,10 +49,10 @@ class Sep24TransactionListAllocationTest {
   companion object {
     @Container @JvmStatic val postgres = PostgreSQLContainer("postgres:15.2-alpine")
 
-    private const val PLAIN_ACCOUNT = "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO"
-    private const val MANY_ROWS_ACCOUNT = "GCEZWKCA5VLDNRLN3RPRJMRZOX3Z6G5CHCGSNFHEYVXM3XOJMDS674JZ"
-    private const val HEAVY_ACCOUNT = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
-    private const val USDC = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val PLAIN_ACCOUNT = TestAccounts.USER_ACCOUNT
+    private const val MANY_ROWS_ACCOUNT = TestAccounts.CLIENT_DESTINATION_ACCOUNT_3
+    private const val HEAVY_ACCOUNT = TestAccounts.USDC_ISSUER
+    private const val USDC = TestAccounts.CIRCLE_USDC_ISSUER_MAINNET
     private const val ROWS = 100
     private const val WARM_UP_RUNS = 3
     private const val MEASURED_RUNS = 5
@@ -97,7 +98,7 @@ class Sep24TransactionListAllocationTest {
         UPDATE sep24_transaction
         SET amount_in = '100', amount_in_asset = 'stellar:USDC:$USDC', amount_out = '95',
             amount_out_asset = 'iso4217:USD', amount_fee = '5', amount_fee_asset = 'iso4217:USD',
-            to_account = 'IBAN123', from_account = 'GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP',
+            to_account = 'IBAN123', from_account = '${TestAccounts.USDC_ISSUER}',
             request_asset_issuer = '$USDC', client_domain = 'lobstr.co', memo = 'memo-1',
             memo_type = 'text', status = 'pending_user_transfer_start'
         """

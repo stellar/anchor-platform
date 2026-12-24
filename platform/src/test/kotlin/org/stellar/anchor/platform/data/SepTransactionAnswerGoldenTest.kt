@@ -15,6 +15,7 @@ import org.junit.jupiter.api.parallel.ExecutionMode
 import org.springframework.web.util.UriComponentsBuilder
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.asset.DefaultAssetService
 import org.stellar.anchor.auth.JwtService
 import org.stellar.anchor.auth.MoreInfoUrlJwt.Sep24MoreInfoUrlJwt
@@ -45,8 +46,8 @@ class SepTransactionAnswerGoldenTest {
     private val gson = GsonUtils.getInstance()
     private val prettyGson = GsonUtils.builder().setPrettyPrinting().create()
     private const val LANG = "en"
-    private const val USDC = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
-    private const val ACCOUNT = "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO"
+    private const val USDC = TestAccounts.CIRCLE_USDC_ISSUER_MAINNET
+    private const val ACCOUNT = TestAccounts.USER_ACCOUNT
   }
 
   @MockK(relaxed = true) private lateinit var secretConfig: SecretConfig
@@ -118,10 +119,10 @@ class SepTransactionAnswerGoldenTest {
     row["message"] = "a message"
     row["refunded"] = null
     row["refunds"] = null
-    row["withdraw_anchor_account"] = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    row["withdraw_anchor_account"] = TestAccounts.USDC_ISSUER
     row["memo"] = "memo-1"
     row["memo_type"] = "text"
-    row["from_account"] = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    row["from_account"] = TestAccounts.USDC_ISSUER
     row["to_account"] = "IBAN123"
     row["request_asset_code"] = "USDC"
     row["request_asset_issuer"] = USDC
@@ -173,8 +174,8 @@ class SepTransactionAnswerGoldenTest {
     row["request_asset_issuer"] = USDC
     row["web_auth_account"] = ACCOUNT
     row["web_auth_account_memo"] = "1234"
-    row["withdraw_anchor_account"] = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
-    row["from_account"] = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    row["withdraw_anchor_account"] = TestAccounts.USDC_ISSUER
+    row["from_account"] = TestAccounts.USDC_ISSUER
     row["to_account"] = "IBAN123"
     row["memo"] = "memo-6"
     row["memo_type"] = "text"

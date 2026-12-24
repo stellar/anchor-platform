@@ -41,6 +41,7 @@ import org.stellar.anchor.client.Sep6Client
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
 import org.stellar.anchor.platform.TestSecrets.CLIENT_WALLET_SECRET
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.gson
 import org.stellar.anchor.util.Log
 import org.stellar.reference.client.AnchorReferenceServerClient
@@ -1007,7 +1008,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
       postQuote(
         "iso4217:USD",
         "10",
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
       )
     val request =
       mapOf(
@@ -1038,7 +1039,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
       postQuote(
         "iso4217:USD",
         "10",
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         sellDeliveryMethod = "WIRE",
       )
     val request =
@@ -1080,7 +1081,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
       postQuote(
         "iso4217:USD",
         "10",
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
       )
     val request =
       mapOf(
@@ -1118,7 +1119,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
 
     val ex = assertThrows<SepException> { sep6Client.deposit(request, exchange = true) }
     Assertions.assertEquals(
-      "destination asset(stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP) " +
+      "destination asset(stellar:USDC:${TestnetAccounts.USDC_ISSUER}) " +
         "does not match quote buy asset(stellar:native)",
       errorMessage(ex),
     )
@@ -1130,7 +1131,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
       postQuote(
         "iso4217:USD",
         "10",
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
       )
     val mismatchedRequest =
       mapOf(
@@ -1246,7 +1247,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
   fun `test sep6 withdraw-exchange with quote`() {
     val quoteId =
       postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
         "iso4217:USD",
       )
@@ -1276,7 +1277,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
   fun `test sep6 withdraw-exchange rejects a funding method that conflicts with the quote`() {
     val quoteId =
       postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
         "iso4217:USD",
         buyDeliveryMethod = "WIRE",
@@ -1330,7 +1331,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
 
     val ex = assertThrows<SepException> { sep6Client.withdraw(request, exchange = true) }
     Assertions.assertEquals(
-      "source asset(stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP) " +
+      "source asset(stellar:USDC:${TestnetAccounts.USDC_ISSUER}) " +
         "does not match quote sell asset(stellar:native)",
       errorMessage(ex),
     )
@@ -1340,7 +1341,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
   fun `test sep6 withdraw-exchange rejects a destination asset that conflicts with the quote`() {
     val quoteId =
       postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
         "iso4217:USD",
       )
@@ -1364,7 +1365,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
   fun `test sep6 withdraw-exchange rejects an amount that conflicts with the quote, then accepts a matching request with the same quote_id`() {
     val quoteId =
       postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
         "iso4217:USD",
       )
@@ -2401,7 +2402,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
         .postQuote(
           "iso4217:USD",
           "10",
-          "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
           Sep38Context.SEP6,
         )
         .id
@@ -2432,7 +2433,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
     val quoteId =
       quoteClient
         .postQuote(
-          "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
           "10",
           "iso4217:USD",
           Sep38Context.SEP6,
@@ -2679,7 +2680,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
             "amount_in": { "amount": "1", "asset": "iso4217:USD" },
             "amount_out": {
               "amount": "1",
-              "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+              "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
             },
             "fee_details": { "total": "0", "asset": "iso4217:USD" },
             "amount_expected": { "amount": "1" }
@@ -2719,7 +2720,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
             "amount_in": { "amount": "1", "asset": "iso4217:USD" },
             "amount_out": {
               "amount": "1",
-              "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+              "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
             },
             "fee_details": { "total": "0", "asset": "iso4217:USD" },
             "amount_expected": { "amount": "1" }
@@ -2894,7 +2895,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
     {
         "transaction": {
             "kind": "deposit",
-            "to": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+            "to": "${TestnetAccounts.CLIENT_WALLET}"
         }
     }
   """
@@ -2909,12 +2910,12 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
           "amount_in": "1",
           "amount_in_asset": "iso4217:USD",
           "amount_out": "0",
-          "amount_out_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amount_out_asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
           "fee_details": {
               "total": "0",
               "asset": "iso4217:USD"
           },
-          "to": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+          "to": "${TestnetAccounts.CLIENT_WALLET}"
         }
       }
     """
@@ -2929,12 +2930,12 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
           "amount_in": "10",
           "amount_in_asset": "iso4217:USD",
           "amount_out": "8.8235",
-          "amount_out_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amount_out_asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
           "fee_details": {
             "total": "1.00",
             "asset": "iso4217:USD"
           },
-          "to": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+          "to": "${TestnetAccounts.CLIENT_WALLET}"
         }
       }
     """
@@ -2946,7 +2947,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
           "transaction": {
               "kind": "withdrawal",
               "status": "incomplete",
-              "from": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+              "from": "${TestnetAccounts.CLIENT_WALLET}"
           }
       }
     """
@@ -2959,14 +2960,14 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
           "kind": "withdrawal-exchange",
           "status": "incomplete",
           "amount_in": "1",
-          "amount_in_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amount_in_asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
           "amount_out": "0",
           "amount_out_asset": "iso4217:USD",
           "fee_details": {
             "total": "0",
-            "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+            "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
           },
-          "from": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+          "from": "${TestnetAccounts.CLIENT_WALLET}"
         }
       }
     """
@@ -2979,14 +2980,14 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
           "kind": "withdrawal-exchange",
           "status": "incomplete",
           "amount_in": "10",
-          "amount_in_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "amount_in_asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
           "amount_out": "8.5714",
           "amount_out_asset": "iso4217:USD",
           "fee_details": {
             "total": "1.00",
-            "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+            "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
           },
-          "from": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+          "from": "${TestnetAccounts.CLIENT_WALLET}"
         }
       }
     """

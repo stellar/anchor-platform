@@ -22,6 +22,7 @@ import org.stellar.anchor.auth.AuthHelper
 import org.stellar.anchor.platform.*
 import org.stellar.anchor.platform.TestConfig
 import org.stellar.anchor.platform.TestSecrets.CLIENT_WALLET_SECRET
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.integrationtest.Sep12Tests.Companion.testCustomer1Json
 import org.stellar.anchor.platform.integrationtest.Sep12Tests.Companion.testCustomer2Json
 import org.stellar.anchor.util.GsonUtils
@@ -319,8 +320,7 @@ open class Sep31End2EndTests : IntegrationTestBase(TestConfig()) {
   }
 
   companion object {
-    private val USDC =
-      IssuedAssetId("USDC", "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+    private val USDC = IssuedAssetId("USDC", TestnetAccounts.USDC_ISSUER)
     private const val FIAT_USD = "iso4217:USD"
     private val expectedStatusesWithPendingCustomerInfo =
       listOf(
@@ -352,7 +352,7 @@ open class Sep31End2EndTests : IntegrationTestBase(TestConfig()) {
     """{
     "amount": "2",
     "asset_code": "USDC",
-    "asset_issuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "asset_issuer": "${TestnetAccounts.USDC_ISSUER}",
     "receiver_id": "MOCK_RECEIVER_ID",
     "sender_id": "MOCK_SENDER_ID",
     "fields": {

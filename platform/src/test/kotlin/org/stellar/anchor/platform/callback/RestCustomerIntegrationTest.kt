@@ -15,6 +15,7 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.callback.GetCustomerRequest
 import org.stellar.anchor.api.callback.GetCustomerResponse
 import org.stellar.anchor.api.callback.PutCustomerRequest
@@ -31,7 +32,7 @@ import org.stellar.anchor.util.GsonUtils
 
 class RestCustomerIntegrationTest {
   companion object {
-    private const val TEST_ACCOUNT = "GBFZNZTFSI6TWLVAID7VOLCIFX2PMUOS2X7U6H4TNK4PAPSHPWMMUIZG"
+    private const val TEST_ACCOUNT = TestAccounts.USER_ACCOUNT_3
   }
 
   private val httpClient: OkHttpClient =

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.sep.sep10.ValidationRequest
 import org.stellar.anchor.auth.JwtService
 import org.stellar.anchor.auth.NonceManager
@@ -205,7 +206,11 @@ class Sep10ServiceIntegrationTests : IntegrationTestBase(TestConfig()) {
     mockHorizon.enqueue(
       MockResponse()
         .addHeader("Content-Type", "application/json")
-        .setBody(testAccountWithNonCompliantSigner.replace("%ACCOUNT_ID%", clientKP.accountId))
+        .setBody(
+          testAccountWithNonCompliantSigner
+            .replace("%ACCOUNT_ID%", clientKP.accountId)
+            .replace("%NONCOMPLIANT_SIGNER%", TestAccounts.NONCOMPLIANT_SIGNER)
+        )
     )
     val mockHorizonUrl = mockHorizon.url("").toString()
 

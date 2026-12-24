@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.web.util.UriComponentsBuilder
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.asset.AssetInfo
 import org.stellar.anchor.api.callback.CustomerIntegration
 import org.stellar.anchor.api.callback.GetCustomerResponse
@@ -85,8 +86,7 @@ class SimpleInteractiveUrlConstructorTest {
     MockKAnnotations.init(this, relaxUnitFun = true)
     secretConfig.setupMock()
     clientService = DefaultClientService.fromYamlResourceFile("test_clients.yaml")
-    every { testAsset.id } returns
-      "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    every { testAsset.id } returns "stellar:USDC:${TestAccounts.USDC_ISSUER}"
     every { webAuthJwt.homeDomain } returns TEST_HOME_DOMAIN
     every { customerIntegration.getCustomer(any()) } returns
       GetCustomerResponse.builder().id("123").build()
@@ -125,7 +125,7 @@ class SimpleInteractiveUrlConstructorTest {
       )
     testJwt(jwt)
     var claims = jwt.claims
-    assertEquals("GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO:1234", jwt.sub)
+    assertEquals("${TestAccounts.USER_ACCOUNT}:1234", jwt.sub)
     assertEquals("lobstr.co", claims[CLIENT_DOMAIN] as String)
     assertEquals("lobstr", claims[CLIENT_NAME] as String)
     assertEquals(TEST_HOME_DOMAIN, claims[HOME_DOMAIN])
@@ -136,19 +136,19 @@ class SimpleInteractiveUrlConstructorTest {
     jwt = parseJwtFromUrl(constructor.construct(testTxn, testRequest, testAsset, webAuthJwt))
     claims = jwt.claims
     testJwt(jwt)
-    assertEquals("GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO", jwt.sub)
+    assertEquals(TestAccounts.USER_ACCOUNT, jwt.sub)
     assertEquals("unknown.com", claims["client_domain"] as String)
     assertEquals(TEST_HOME_DOMAIN, claims[HOME_DOMAIN])
     assertNull(claims["client_name"])
 
     // Custodial wallet
-    testTxn.webAuthAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    testTxn.webAuthAccount = TestAccounts.USDC_ISSUER
     testTxn.webAuthAccountMemo = "1234"
     testTxn.clientDomain = null
     jwt = parseJwtFromUrl(constructor.construct(testTxn, testRequest, testAsset, webAuthJwt))
     claims = jwt.claims
     testJwt(jwt)
-    assertEquals("GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP:1234", jwt.sub)
+    assertEquals("${TestAccounts.USDC_ISSUER}:1234", jwt.sub)
     assertEquals(TEST_HOME_DOMAIN, claims[HOME_DOMAIN])
     assertNull(claims["client_domain"])
     assertEquals("some-wallet", claims["client_name"] as String)
@@ -1002,8 +1002,7 @@ class SimpleInteractiveUrlConstructorTest {
         customerIdOwnerStore,
       )
     sep24Config.kycFieldsForwarding.isEnabled = true
-    val baseAccountRegisteredAsSomeWallet =
-      "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val baseAccountRegisteredAsSomeWallet = TestAccounts.USDC_ISSUER
     every { webAuthJwt.account }.returns(baseAccountRegisteredAsSomeWallet)
     every { webAuthJwt.accountMemo }.returns(null)
     every { webAuthJwt.ownerAccount }
@@ -1045,8 +1044,7 @@ class SimpleInteractiveUrlConstructorTest {
         customerIdOwnerStore,
       )
     sep24Config.kycFieldsForwarding.isEnabled = true
-    val baseAccountRegisteredAsSomeWallet =
-      "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val baseAccountRegisteredAsSomeWallet = TestAccounts.USDC_ISSUER
     every { webAuthJwt.account }.returns(baseAccountRegisteredAsSomeWallet)
     every { webAuthJwt.accountMemo }.returns(null)
     every { webAuthJwt.ownerAccount }
@@ -1087,7 +1085,7 @@ class SimpleInteractiveUrlConstructorTest {
     assertEquals("en", data["lang"] as String)
     assertEquals("123", data["customer_id"] as String)
     assertEquals(
-      "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+      "stellar:USDC:${TestAccounts.USDC_ISSUER}",
       data["asset"] as String,
     )
     assertEquals("en", data["lang"] as String)
@@ -1138,10 +1136,10 @@ private const val TXN_JSON_1 =
   "transaction_id": "txn_123",
   "status": "incomplete",
   "kind" : "deposit",
-  "web_auth_account": "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+  "web_auth_account": "${TestAccounts.USER_ACCOUNT}",
   "web_auth_account_memo": "1234",
   "amount_in": "100",
-  "amount_in_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+  "amount_in_asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
   "client_domain": "lobstr.co"
 }  
 """

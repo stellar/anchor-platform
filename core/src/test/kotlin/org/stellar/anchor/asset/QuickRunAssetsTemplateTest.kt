@@ -5,6 +5,7 @@ import java.nio.file.Path
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.asset.AssetInfo
 import org.stellar.anchor.api.asset.StellarAssetInfo
 
@@ -20,10 +21,7 @@ internal class QuickRunAssetsTemplateTest {
   private fun loadTemplate(): DefaultAssetService {
     val yaml =
       Files.readString(templatePath)
-        .replace(
-          "\${DISTRIBUTION_ACCOUNT}",
-          "GD4KHPYMI4HBD3HMC5DZS4GLCS3G2F7ME2TWPDD2WFUGPXNAF4IKWRXG"
-        )
+        .replace("\${DISTRIBUTION_ACCOUNT}", TestAccounts.QUICK_RUN_DISTRIBUTION_ACCOUNT)
     return DefaultAssetService.fromYamlContent(yaml)
   }
 

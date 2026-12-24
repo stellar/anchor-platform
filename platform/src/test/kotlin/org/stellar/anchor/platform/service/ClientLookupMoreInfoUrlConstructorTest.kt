@@ -16,6 +16,7 @@ import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
 import org.springframework.web.util.UriComponentsBuilder
 import org.stellar.anchor.SepTransaction
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.asset.AssetService
 import org.stellar.anchor.auth.JwtService
 import org.stellar.anchor.auth.MoreInfoUrlJwt.Sep24MoreInfoUrlJwt
@@ -37,7 +38,7 @@ import org.stellar.anchor.platform.utils.setupMock
 @Execution(ExecutionMode.SAME_THREAD)
 class ClientLookupMoreInfoUrlConstructorTest {
   companion object {
-    private const val ACCOUNT = "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO"
+    private const val ACCOUNT = TestAccounts.USER_ACCOUNT
   }
 
   @MockK(relaxed = true) private lateinit var assetService: AssetService
@@ -181,7 +182,7 @@ class ClientLookupMoreInfoUrlConstructorTest {
 
   @Test
   fun `two accounts of the same domain in one request each get their own client`() {
-    val other = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val other = TestAccounts.USDC_ISSUER
     every { clientService.getClientConfigByDomainAndAccount("lobstr.co", ACCOUNT) } returns
       client("first")
     every { clientService.getClientConfigByDomainAndAccount("lobstr.co", other) } returns

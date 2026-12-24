@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.stellar.anchor.client.Sep38Client
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.sdk.KeyPair
 import org.stellar.walletsdk.anchor.auth
 import org.stellar.walletsdk.horizon.SigningKeyPair
@@ -130,9 +131,9 @@ class CorsTests : IntegrationTestBase(TestConfig()) {
     val quote =
       Sep38Client(toml.getString("ANCHOR_QUOTE_SERVER"), jwt)
         .postQuote(
-          "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
           "10",
-          "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
         )
     val paths =
       listOf(

@@ -26,6 +26,7 @@ dependencies {
 
   testImplementation(libs.bundles.junit)
   testImplementation(libs.ktor.server.test.host)
+  testImplementation(testFixtures(project(":api-schema")))
 }
 
 tasks {

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.Logger
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.sep.sep24.InteractiveTransactionResponse
 import org.stellar.anchor.auth.WebAuthJwt
 import org.stellar.anchor.filter.AbstractJwtFilter.JWT_TOKEN
@@ -118,7 +119,7 @@ class Sep24ControllerTest {
           "customer_id" to "cust-4207658",
           "memo" to "memo-4207658",
           "refund_memo" to "refund-memo-4207658",
-          "account" to "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
+          "account" to TestAccounts.USER_ACCOUNT,
           "bank_account_number" to "123456789012",
         )
     )
@@ -130,7 +131,7 @@ class Sep24ControllerTest {
     assertFalse(allLogged.contains("cust-4207658"))
     assertFalse(allLogged.contains("memo-4207658"))
     assertFalse(allLogged.contains("refund-memo-4207658"))
-    assertFalse(allLogged.contains("GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO"))
+    assertFalse(allLogged.contains(TestAccounts.USER_ACCOUNT))
     assertFalse(allLogged.contains("123456789012"))
     // every allowlisted value stays visible
     for ((name, value) in allowlisted) {

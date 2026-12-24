@@ -5,6 +5,7 @@ import com.google.gson.JsonParser
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.platform.integrationtest.Sep24SchemaCase.*
 
 /**
@@ -26,19 +27,17 @@ class Sep24TransactionSchemaTests {
     "amount_in": "100",
     "amount_in_asset": "iso4217:USD",
     "amount_out": "95",
-    "amount_out_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "amount_out_asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
     """
 
   private fun pendingDeposit() =
-    json(
-      """{ $common "kind": "deposit", "to": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG" }"""
-    )
+    json("""{ $common "kind": "deposit", "to": "${TestAccounts.LEDGER_PAYMENT_DESTINATION}" }""")
 
   private fun pendingWithdrawal() =
     json(
       """{ $common "kind": "withdrawal",
-           "from": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
-           "withdraw_anchor_account": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+           "from": "${TestAccounts.LEDGER_PAYMENT_DESTINATION}",
+           "withdraw_anchor_account": "${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
            "withdraw_memo": "123456",
            "withdraw_memo_type": "id" }"""
     )
@@ -47,14 +46,14 @@ class Sep24TransactionSchemaTests {
     json(
       """{ "id": "x", "kind": "deposit", "status": "incomplete",
            "more_info_url": "https://example.com/info", "started_at": "2026-10-01T12:00:00Z",
-           "to": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG" }"""
+           "to": "${TestAccounts.LEDGER_PAYMENT_DESTINATION}" }"""
     )
 
   private fun incompleteWithdrawal() =
     json(
       """{ "id": "x", "kind": "withdrawal", "status": "incomplete",
            "more_info_url": "https://example.com/info", "started_at": "2026-10-01T12:00:00Z",
-           "from": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG" }"""
+           "from": "${TestAccounts.LEDGER_PAYMENT_DESTINATION}" }"""
     )
 
   /**
