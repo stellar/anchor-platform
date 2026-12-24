@@ -1,6 +1,23 @@
+> [!WARNING]
+> **The Anchor Platform is deprecated.**
+>
+> This project is no longer under active development and will reach end-of-life (EOL) **no earlier than
+> the end of Q1 2027**. We will announce a firm EOL date here and on the
+> [releases page](https://github.com/stellar/anchor-platform/releases) at least **60 days** in advance.
+>
+> **Until EOL:**
+> - We will only ship fixes for **critical** security vulnerabilities, as determined by the Stellar Development
+>   Foundation.
+> - We are not accepting new features or feature requests.
+>
+> **At EOL:**
+> - This repository will be archived and become read-only.
+> - Existing releases and Docker images will remain available, but will no longer receive updates of any kind,
+>   including security fixes.
+
 [![License](https://badgen.net/badge/license/Apache%202/blue?icon=github&label=License)](https://github.com/stellar/anchor-platform/blob/develop/LICENSE)
 [![GitHub Version](https://badgen.net/github/release/stellar/anchor-platform?icon=github&label=Latest%20release)](https://github.com/stellar/anchor-platform/releases)
-[![Docker](https://badgen.net/badge/Latest%20Release/4.0.0/blue?icon=docker)](https://hub.docker.com/r/stellar/anchor-platform/tags?page=1&name=4.0.0)
+[![Docker](https://badgen.net/badge/Latest%20Release/v5.0.3/blue?icon=docker)](https://hub.docker.com/r/stellar/anchor-platform/tags?page=1&name=5.0.3)
 ![Develop Branch](https://github.com/stellar/anchor-platform/actions/workflows/on_push_to_develop.yml/badge.svg?branch=develop)
 
 <div style="text-align: center">
@@ -35,16 +52,16 @@ contribute to this project.
 ## Directory Layout
 
 - __docs__: Contains the documentation for the Anchor Platform.
-- __api_schema__: Contains the Java classes and interfaces that represent the API schema.
+- __api-schema__: Contains the Java classes and interfaces that represent the API schema.
 - __core__: Contains the core Anchor Platform implementation. Most of the SEP business logics are implemented here. No
   infrastructures, such as database, configuration, queue, or logging implementations are assumed in this sub-project.
 - __platform__: Contains the Anchor Platform implementation that uses Spring Boot as the underlying framework. This
   sub-project is responsible for providing the infrastructure implementations, such as database, configuration, queue,
   and logging. The `sep-server`, `platform-server`, `event-processor` and `stellar-observer` services
   are also implemented here.
-- __kotlin_reference_server__: Contains the anchor's reference server implementation in Kotlin.
-- __wallet_reference_server__: Contains the wallet's reference server implementation in Kotlin.
-- __service_runner__: Contains the service runner implementation that runs services, such as SEP, platform, payment
+- __kotlin-reference-server__: Contains the anchor's reference server implementation in Kotlin.
+- __wallet-reference-server__: Contains the wallet's reference server implementation in Kotlin.
+- __service-runner__: Contains the service runner implementation that runs services, such as SEP, platform, payment
   observer, and reference servers, etc. It also contains the main entry point of the Anchor Platform.
 - __essential-tests__: Contains the essential integration tests and end-2-end tests for the Anchor Platform.
 - __extended-tests__: Contains the extended integration tests and end-2-end tests for the Anchor Platform.
@@ -53,29 +70,28 @@ contribute to this project.
 
 Anchor Platform can be run locally using Docker Compose.
 
-### For version 2.x.x stable release
+Run the Anchor Platform using Docker Compose:
+
 ```shell
-# In the root directory of the project
-docker compose --profile v2-stable up -d
+cd quick-run
+docker-compose up -d
 ```
 
-### For latest release
+This will start all services:
+- **Platform** (ports 8080, 8085) - SEP server, platform API, event processor, and observer
+- **Reference Server** (port 8091) - Reference anchor backend implementation
+- **SEP-24 UI** (port 3000) - Interactive flow reference UI
+- **Kafka** (port 29092) - Event processing message broker
+- **PostgreSQL** (ports 5432, 5433) - Databases for platform and reference server
+
+Verify the platform is running:
 ```shell
-# In the root directory of the project
-docker compose --profile latest up -d
+curl http://localhost:8080/.well-known/stellar.toml
 ```
 
-### For locally built image
-To build the Anchor Platform image locally, run the following command in the root directory of the project.
+To stop all services:
 ```shell
-# In the root directory of the project
-docker build -t stellar/anchor-platform:local .
-```
-
-Then, run the following command to start the Anchor Platform.
-```shell
-# In the root directory of the project
-docker compose --profile local up -d
+docker-compose down
 ```
 
 The [Stellar Demo Wallet](https://demo-wallet.stellar.org) can be used to interact with the Anchor Platform. To get
@@ -89,9 +105,24 @@ started, create and fund a new account, then add a new asset with the following 
 
 Now you can deposit and withdraw USDC using the Stellar Demo Wallet.
 
+## JVM options for the official image
+
+The image starts the platform with `scripts/docker-start.sh`, which runs `java $JVM_FLAGS -jar ...`, so extra JVM
+options go in the `JVM_FLAGS` environment variable.
+
+JDK 17 from 17.0.6 up to, but not including, 17.0.21.1 has CVE-2026-114938, a memory-safety flaw in the accelerated
+`java.util.Base64` decoder. Images are built on a fixed JDK. If you run an older image tag, or your own JDK below
+17.0.21.1, upgrade, and until then disable the accelerated decoder:
+
+```shell
+JVM_FLAGS=-XX:-UseBASE64Intrinsics
+```
+
+The option needs no other flag and takes effect on restart.
+
 ## References
 
-[SEP-1](https://stellar.org/protocol/sep-6): Stellar Info File
+[SEP-1](https://stellar.org/protocol/sep-1): Stellar Info File
 
 [SEP-6](https://stellar.org/protocol/sep-6): Deposit and Withdrawal API
 
@@ -104,3 +135,5 @@ Now you can deposit and withdraw USDC using the Stellar Demo Wallet.
 [SEP-31](https://stellar.org/protocol/sep-31): Cross-Border Payments API
 
 [SEP-38](https://stellar.org/protocol/sep-38): Anchor RFQ API
+
+[SEP-45](https://stellar.org/protocol/sep-45): Stellar Web Authentication for Contract Accounts

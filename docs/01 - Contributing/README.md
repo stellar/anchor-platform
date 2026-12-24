@@ -5,8 +5,11 @@
 * [How to contribute](#how-to-contribute)
     * [Set up the Development Environment](#set-up-the-development-environment)
     * [Git Guidelines](#git-guidelines)
+    * [Secret Management](#secret-management)
     * [Logging Guidelines](#logging-guidelines)
     * [Database Migration](#database-migration)
+    * [Github Workflows](#github-workflows)
+    * [Flow Diagrams](#flow-diagrams)
 
 <!-- TOC -->
 
@@ -44,3 +47,8 @@ this topic.
 ## Github Workflows
 
 Please refer to [Github Workflows](E%20-%20Github%20Workflows.md) for information on how the Github workflows are setup.
+
+## Flow Diagrams
+
+The SEP-6 [deposit](../diagrams/sep6/deposit.md) and [withdraw](../diagrams/sep6/withdraw.md) diagrams show the calls
+between the wallet, the platform and the anchor.

@@ -15,7 +15,7 @@ assignees: ''
 - [ ] Decide on a version number based on the current version number and the common rules defined in [Semantic Versioning](https://semver.org). E.g. `3.x.x`.
 - [ ] Update this ticket name to reflect the new version number, following the pattern "Release `3.x.x`".
 - [ ] Update `version` string (Eg: `3.x.x`) attribute in the `build.gradle.kts`
-- [ ] Update the badges versions in [docs/README.md].
+- [ ] Update the badges versions in [README.md] and copy the file to [docs/README.md].
 ### Release Publication
 - [ ] Create a new release draft on GitHub with the name `3.x.x` and tag: `3.x.x` (without the `release-` prefix).
 - [ ] Write the proper release notes.
@@ -27,8 +27,7 @@ assignees: ''
 - [ ] After reviewing the release draft, publish!!!
 ### Post Release Publication
 - [ ] Check the docker image of the release automatically published to [Docker Hub](https://hub.docker.com/r/stellar/anchor-platform).
-- [ ] If necessary, update the docker image version in [docs/README.md].
-- [ ] If necessary, update the badges versions in [docs/00 - Stellar Anchor Platform.md].
+- [ ] If necessary, update the docker image version in [README.md] and [docs/README.md].
 - [ ] Create the pull request `chore/3.x.x -> main`. DO NOT squash merge.
 - [ ] Checkout the `develop` branch, create a merge commit from `main` to `develop`. 
 - [ ] Create a pull request to push the merge commit to `develop`.

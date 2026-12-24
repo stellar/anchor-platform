@@ -4,6 +4,9 @@ This diagram illustrates the withdraw flow. The flow starts after the user has a
 
 For more information on the withdraw flow, see the [SEP-6](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md) specification.
 
+The Anchor updates the transaction with the JSON-RPC methods of the Platform API (`POST /`). The older
+`PATCH /transactions` endpoint is deprecated.
+
 ```mermaid
 sequenceDiagram
   participant User
@@ -20,15 +23,21 @@ sequenceDiagram
   loop until status is pending_user_transfer_start
     Anchor->>Anchor: Evaluates whether additional KYC/financial account information is required
     alt requires additional KYC or financial account information
-      Anchor->>+Platform: PATCH /transaction abcd-1234 with status pending_customer_info_update and required_customer_info_updates fields
+      Anchor->>+Platform: RPC notify_customer_info_updated for abcd-1234 with customer_id
+      Platform->>+Anchor: GET /customer
+      Anchor-->>-Platform: Returns the customer with status NEEDS_INFO
+      Platform->>Platform: Updates the transaction status to pending_customer_info_update
       Platform-->>-Anchor: Returns success response
       Platform-)Wallet: Sends an event callback with type transaction_status_changed
+      Wallet->>+Platform: GET [SEP-12]/customer to read the missing fields
+      Platform-->>-Wallet: Returns the missing fields
       Wallet->>User: Prompts user to update customer fields
       Wallet->>+Platform: PUT [SEP-12]/customer to provide updated customer fields
       Platform-->>-Wallet: Returns success response
       Platform-)Anchor: Sends an event callback with type customer_updated
     else no additional KYC or financial account information required
-      Anchor->>+Platform: PATCH /transaction abcd-1234 with status pending_user_transfer_start
+      Anchor->>+Platform: RPC request_onchain_funds for abcd-1234 with the amounts, destination account and memo
+      Platform->>Platform: Updates the transaction status to pending_user_transfer_start
       Platform-->>-Anchor: Returns success response
     end
   end
@@ -36,11 +45,12 @@ sequenceDiagram
   Wallet->>+Stellar: Submits payment transaction to the Anchor's Stellar account
   Stellar-->>-Wallet: Returns success response
   Stellar-)Platform: Receives a payment transaction from the user
-  Platform->>Platform: Patches the transaction with status pending_anchor
+  Platform->>Platform: Updates the transaction status to pending_anchor
   Platform-)Anchor: Sends an event callback with type transaction_status_changed
   Anchor->>+Bank: Sends a payment transaction to the user's bank account
   Bank-->>-Anchor: Returns success response
-  Anchor->>+Platform: PATCH /transaction abcd-1234 with status complete
+  Anchor->>+Platform: RPC notify_offchain_funds_sent for abcd-1234
+  Platform->>Platform: Updates the transaction status to completed
   Platform-->>-Anchor: Returns success response
   Platform-)Wallet: Sends an event callback with type transaction_status_changed
   Wallet->>User: Notifies user that withdraw is complete
