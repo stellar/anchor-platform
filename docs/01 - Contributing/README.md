@@ -7,7 +7,6 @@
     * [Git Guidelines](#git-guidelines)
     * [Logging Guidelines](#logging-guidelines)
     * [Database Migration](#database-migration)
-    * [Testing with AWS Services](#testing-with-aws-services)
 
 <!-- TOC -->
 
@@ -45,8 +44,3 @@ this topic.
 ## Github Workflows
 
 Please refer to [Github Workflows](E%20-%20Github%20Workflows.md) for information on how the Github workflows are setup.
-
-## Testing with AWS Services
-
-Please refer to [Testing with AWS Services](G%20-%20Testing%20with%20AWS%20Services.md) for
-information on this topic.
