@@ -7,7 +7,6 @@
     * [Git Guidelines](#git-guidelines)
     * [Logging Guidelines](#logging-guidelines)
     * [Database Migration](#database-migration)
-    * [Publishing the SDK library to Maven Central](#publishing-the-sdk-library-to-maven-central)
     * [Testing with AWS Services](#testing-with-aws-services)
 
 <!-- TOC -->
@@ -46,11 +45,6 @@ this topic.
 ## Github Workflows
 
 Please refer to [Github Workflows](E%20-%20Github%20Workflows.md) for information on how the Github workflows are setup.
-
-## Publishing the SDK library to Maven Central
-
-Please refer to [Publishing the SDK](F%20-%20Publishing%20the%20SDK.md) for information on
-this topic.
 
 ## Testing with AWS Services
 
