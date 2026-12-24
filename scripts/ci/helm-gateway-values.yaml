@@ -1,0 +1,30 @@
+# Values that turn on the Gateway API templates, used by check-helm-charts.sh.
+httpRoute:
+  enabled: true
+  hostnames:
+    - anchor.example.com
+  annotations:
+    example.com/route: "true"
+  labels:
+    example.com/route: "true"
+  responseHeaders:
+    X-Content-Type-Options: nosniff
+  gateway:
+    enabled: true
+    gatewayClassName: example
+    listeners:
+      - name: https
+        protocol: HTTPS
+        port: 443
+        hostname: anchor.example.com
+        tls:
+          mode: Terminate
+          certificateRefs:
+            - name: example-tls-cert
+        allowedRoutes:
+          namespaces:
+            from: Same
+    annotations:
+      example.com/gateway: "true"
+    labels:
+      example.com/gateway: "true"
