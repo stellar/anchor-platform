@@ -14,6 +14,7 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.exception.AccountNotFoundException
 import org.stellar.anchor.config.RpcAuthConfig
 import org.stellar.anchor.config.SecretConfig
@@ -58,8 +59,8 @@ class StellarRpcTest {
 
     val result =
       stellarRpc.hasTrustline(
-        "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
-        "USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        TestAccounts.LEDGER_PAYMENT_DESTINATION,
+        "USDC:${TestAccounts.USDC_ISSUER}",
       )
 
     assertTrue(result)
@@ -70,7 +71,7 @@ class StellarRpcTest {
     val key = keys.first()
     assertNotNull(key.trustLine)
     assertEquals(
-      "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+      TestAccounts.LEDGER_PAYMENT_DESTINATION,
       StrKey.encodeEd25519PublicKey(key.trustLine?.accountID?.accountID?.ed25519?.uint256),
     )
   }
@@ -83,8 +84,8 @@ class StellarRpcTest {
 
     val result =
       stellarRpc.hasTrustline(
-        "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
-        "USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        TestAccounts.LEDGER_PAYMENT_DESTINATION,
+        "USDC:${TestAccounts.USDC_ISSUER}",
       )
 
     assertFalse(result)
@@ -97,15 +98,15 @@ class StellarRpcTest {
     every { sorobanServer.getLedgerEntries(capture(capturedKeys)) } returns
       gson.fromJson(accountTestResponse, GetLedgerEntriesResponse::class.java)
 
-    val result = stellarRpc.getAccount("GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG")
+    val result = stellarRpc.getAccount(TestAccounts.LEDGER_PAYMENT_DESTINATION)
 
-    assertEquals(result.accountId, "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG")
+    assertEquals(result.accountId, TestAccounts.LEDGER_PAYMENT_DESTINATION)
     assertEquals(result.thresholds.getLow(), 0)
     assertEquals(result.thresholds.getMedium(), 0)
     assertEquals(result.thresholds.getHigh(), 0)
-    assertEquals(result.signers[0].key, "GATEYCIMJZ2F6Y437QSYH4XFQ6HLD5YP4MBJZFFPZVEQDJOY4QTCB7BB")
-    assertEquals(result.signers[1].key, "GC6X2ANA2OS3O2ESHUV6X44NH6J46EP2EO2JB7563Y7DYOIXFKHMHJ5O")
-    assertEquals(result.signers[2].key, "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG")
+    assertEquals(result.signers[0].key, TestAccounts.SIGNER_2)
+    assertEquals(result.signers[1].key, TestAccounts.SIGNER_1)
+    assertEquals(result.signers[2].key, TestAccounts.LEDGER_PAYMENT_DESTINATION)
 
     verify(exactly = 1) { sorobanServer.getLedgerEntries(any()) }
 
@@ -114,7 +115,7 @@ class StellarRpcTest {
     val key = keys.first()
     assertNotNull(key.account)
     assertEquals(
-      "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+      TestAccounts.LEDGER_PAYMENT_DESTINATION,
       StrKey.encodeEd25519PublicKey(key.account?.accountID?.accountID?.ed25519?.uint256),
     )
   }
@@ -126,13 +127,13 @@ class StellarRpcTest {
     every { sorobanServer.getLedgerEntries(any()) } returns emptyResponse
 
     assertThrows<AccountNotFoundException> {
-      stellarRpc.getAccount("GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG")
+      stellarRpc.getAccount(TestAccounts.LEDGER_PAYMENT_DESTINATION)
     }
   }
 
   @Test
   fun `getAccount encodes non-ed25519 signers without NPE`() {
-    val accountId = "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+    val accountId = TestAccounts.LEDGER_PAYMENT_DESTINATION
     val hashXBytes = ByteArray(32) { it.toByte() }
 
     val signerKey =
@@ -196,7 +197,7 @@ class StellarRpcTest {
       stellarRpc.getTransaction("4f7bd0fd0ec58b4d4ec31b4e37d21d4de4cbc2bd548d95d27fece550e98754c5")
 
     assertEquals("4f7bd0fd0ec58b4d4ec31b4e37d21d4de4cbc2bd548d95d27fece550e98754c5", txn.hash)
-    assertEquals("GABCKCYPAGDDQMSCTMSBO7C2L34NU3XXCW7LR4VVSWCCXMAJY3B4YCZP", txn.sourceAccount)
+    assertEquals(TestAccounts.LEDGER_PAYMENT_SOURCE, txn.sourceAccount)
     assertEquals("Hello Stellar!", txn.memo.text.toString())
     assertEquals(1708638, txn.sequenceNumber)
     assertEquals(1, txn.operations.size)
@@ -307,8 +308,8 @@ class StellarRpcTest {
 
   private val rpcAuthHeader = "X-Rpc-Auth"
   private val rpcAuthSecret = "rpc-secret"
-  private val rpcAccount = "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
-  private val rpcAsset = "USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+  private val rpcAccount = TestAccounts.LEDGER_PAYMENT_DESTINATION
+  private val rpcAsset = "USDC:${TestAccounts.USDC_ISSUER}"
   private val rpcOrigin = MockWebServer()
   private val rpcTarget = MockWebServer()
 

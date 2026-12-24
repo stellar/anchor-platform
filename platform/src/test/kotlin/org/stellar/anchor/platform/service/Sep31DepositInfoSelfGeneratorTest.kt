@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.platform.data.JdbcSep31Transaction
 
 class Sep31DepositInfoSelfGeneratorTest {
@@ -21,7 +22,7 @@ class Sep31DepositInfoSelfGeneratorTest {
       return Stream.of(
         Arguments.of(
           "testId1",
-          "GBJDTHT4562X2H37JMOE6IUTZZSDU6RYGYUNFYCHVFG3J4MYJIMU33HK",
+          TestAccounts.DISTRIBUTION_ACCOUNT_3,
           "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMHRlc3RJZDE="
         ),
         Arguments.of("testId2", null, "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMHRlc3RJZDI=")

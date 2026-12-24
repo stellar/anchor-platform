@@ -9,13 +9,13 @@ import java.time.Instant
 import kotlin.test.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.sep.sep31.Sep31GetTransactionResponse
 import org.stellar.anchor.api.shared.Amount
 
 class RefundPaymentTest {
   companion object {
-    private const val stellarUSDC =
-      "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    private const val stellarUSDC = "stellar:USDC:${TestAccounts.USDC_ISSUER}"
   }
 
   @MockK(relaxed = true) private lateinit var sep31TransactionStore: Sep31TransactionStore

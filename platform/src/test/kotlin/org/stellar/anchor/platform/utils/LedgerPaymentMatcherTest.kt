@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import org.apache.commons.codec.binary.Hex
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.exception.rpc.InvalidParamsException
 import org.stellar.anchor.ledger.LedgerTransaction
 import org.stellar.anchor.ledger.LedgerTransaction.LedgerInvokeHostFunctionOperation
@@ -33,10 +34,9 @@ import org.stellar.sdk.xdr.OperationType
 class LedgerPaymentMatcherTest {
   companion object {
     private const val HASH = "3cd62e48724426be96cf2cdb65d5dacb8fac2e403e50bedb717bfc8eaf05af32"
-    private const val ACCOUNT = "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
-    private const val OTHER_ACCOUNT = "GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5"
-    private const val USDC_CODE_ISSUER =
-      "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val ACCOUNT = TestAccounts.OBSERVED_PAYMENT_DESTINATION
+    private const val OTHER_ACCOUNT = TestAccounts.OBSERVED_PAYMENT_SOURCE
+    private const val USDC_CODE_ISSUER = "USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
     private const val USDC_ID = "stellar:$USDC_CODE_ISSUER"
     private const val CONTRACT_ID = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
     private const val ONE_USDC = 10_000_000L
@@ -44,8 +44,7 @@ class LedgerPaymentMatcherTest {
       "0101010101010101010101010101010101010101010101010101010101010101"
 
     private val usdc = Asset.create(USDC_CODE_ISSUER).toXdr()
-    private val eurc =
-      Asset.create("EURC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN").toXdr()
+    private val eurc = Asset.create("EURC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}").toXdr()
     private val sacMapper = mockk<SacToAssetMapper>()
   }
 

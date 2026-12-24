@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.callback.*
 import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.api.exception.*
@@ -54,11 +55,11 @@ import org.stellar.anchor.util.StringHelper.json
 @ExtendWith(LockAndMockTest::class)
 class Sep12ServiceTest {
   companion object {
-    private const val TEST_ACCOUNT = "GBFZNZTFSI6TWLVAID7VOLCIFX2PMUOS2X7U6H4TNK4PAPSHPWMMUIZG"
+    private const val TEST_ACCOUNT = TestAccounts.USER_ACCOUNT_3
     private const val TEST_CONTRACT_ACCOUNT =
       "CCAASCQKVVBSLREPEUGPOTQZ4BC2NDBY2MW7B2LGIGFUPIY4Z3XUZRVTX"
     private const val TEST_MEMO = "123456"
-    private const val OTHER_KEY = "GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"
+    private const val OTHER_KEY = TestAccounts.BAD_CHECKSUM_USER_ACCOUNT
     private const val TEST_MUXED_ACCOUNT =
       "MBFZNZTFSI6TWLVAID7VOLCIFX2PMUOS2X7U6H4TNK4PAPSHPWMMUAAAAAAAAAPCIA2IM"
     private const val CLIENT_DOMAIN = "demo-wallet.stellar.org"
@@ -411,7 +412,7 @@ class Sep12ServiceTest {
     assertDoesNotThrow { sep12Service.validateGetOrPutRequest(request, jwtToken) }
   }
 
-  private val custodialSecondKey = "GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"
+  private val custodialSecondKey = TestAccounts.BAD_CHECKSUM_USER_ACCOUNT
 
   // Runs the SEP-31 `transaction_id` lookup against the real ownership comparison (an in-memory
   // store with the JDBC store's semantics) so the tests assert who is refused, not which argument
@@ -1521,7 +1522,7 @@ class Sep12ServiceTest {
     every { customerIdOwnerStore.isClaimed("victim-id") } returns true
     every { customerIdOwnerStore.verify("victim-id", "vibrant:$TEST_ACCOUNT", null, false) } returns
       true
-    val attackerAccount = "GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"
+    val attackerAccount = TestAccounts.BAD_CHECKSUM_USER_ACCOUNT
     every {
       customerIdOwnerStore.verify("victim-id", "vibrant:$attackerAccount", null, false)
     } returns false
@@ -1593,7 +1594,7 @@ class Sep12ServiceTest {
   @Test
   fun `test id path does not reconcile a legacy wallet-only key for a different account`() {
     every { customerIdOwnerStore.isClaimed("legacy-id") } returns true
-    val attackerAccount = "GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"
+    val attackerAccount = TestAccounts.BAD_CHECKSUM_USER_ACCOUNT
     every {
       customerIdOwnerStore.verify("legacy-id", "vibrant:$attackerAccount", null, false)
     } returns false

@@ -20,6 +20,7 @@ import org.skyscreamer.jsonassert.JSONCompareMode.LENIENT
 import org.springframework.dao.OptimisticLockingFailureException
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.asset.AssetInfo
 import org.stellar.anchor.api.asset.Sep31Info
 import org.stellar.anchor.api.exception.AnchorException
@@ -53,8 +54,7 @@ import org.stellar.sdk.Memo
 class TransactionServiceTest {
   companion object {
     private const val fiatUSD = "iso4217:USD"
-    private const val stellarUSDC =
-      "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val stellarUSDC = "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
     private const val TEST_DEST_ACCOUNT = "testWithdrawAnchorAccount"
     private const val TEST_MEMO = "test memo"
     private const val TEST_TXN_ID = "a4baff5f-778c-43d6-bbef-3e9fb41d096e"
@@ -279,8 +279,7 @@ class TransactionServiceTest {
     assertDoesNotThrow { transactionService.validateIfStatusIsSupported(sepTxnStatus.status) }
   }
 
-  private val patchFeeAsset =
-    "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+  private val patchFeeAsset = "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
 
   // An asset without significant decimals, so only the fee amounts themselves are under test.
   private fun supportPatchFeeAsset() {
@@ -1131,7 +1130,7 @@ class TransactionServiceTest {
               },
               "amount_out": {
                 "amount": "98",
-                "asset": "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+                "asset": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
               },
               "fee_details": {
                 "total": "2",
@@ -1244,7 +1243,7 @@ class TransactionServiceTest {
           "amount_in": "100",
           "amount_in_asset": "iso4217:USD",
           "amount_out": "98",
-          "amount_out_asset": "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+          "amount_out_asset": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}",
           "amount_fee": "2",
           "amount_fee_asset": "iso4217:USD",
           "started_at": "2023-01-19T01:51:57.648850500Z",
@@ -1534,10 +1533,10 @@ class TransactionServiceTest {
         "amount_in": "1",
         "amount_in_asset": "iso4217:USD",
         "amount_out": "1",
-        "amount_out_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "amount_out_asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
         "amount_fee": "0",
         "amount_fee_asset": "iso4217:USD",
-        "to": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+        "to": "${TestAccounts.LEDGER_PAYMENT_DESTINATION}",
         "started_at": "2023-10-31T21:16:29.764842Z",
         "updated_at": "2023-10-31T21:16:44.652018Z",
         "completed_at": "2023-10-31T21:16:44.652008Z",
@@ -1585,7 +1584,7 @@ class TransactionServiceTest {
   "amount_in": "100.0000",
   "amount_in_asset": "iso4217:USD",
   "amount_out": "98.0000000",
-  "amount_out_asset": "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+  "amount_out_asset": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}",
   "amount_fee": "2.0000",
   "amount_fee_asset": "iso4217:USD",
   "started_at": "2022-12-19T02:06:44.500182800Z",
@@ -1607,8 +1606,8 @@ class TransactionServiceTest {
             "asset": "iso4217:USD"
           },
           "payment_type": "payment",
-          "source_account": "GAS4OW4HKJCC2D6VWUHVFR3MJRRVQBXBFQ3LCZJXBR7TWOOBJWE4SRWZ",
-          "destination_account": "GBQC7NCZMQIPWN6ASUJYIDKDPRK34IOIZNQE5WOHPQH536VMOMQVJTN7"
+          "source_account": "${TestAccounts.PAYMENT_SOURCE}",
+          "destination_account": "${TestAccounts.PAYMENT_DESTINATION}"
         }
       ]
     }
@@ -1626,10 +1625,10 @@ class TransactionServiceTest {
       "amount_in": "100.0000",
       "amount_in_asset": "iso4217:USD",
       "amount_out": "98.0000000",
-      "amount_out_asset": "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "amount_out_asset": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}",
       "amount_fee": "2.0000",
       "amount_fee_asset": "iso4217:USD",
-      "stellar_account_id": "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR",
+      "stellar_account_id": "${TestAccounts.ANCHOR_SIGNING_KEY}",
       "stellar_memo": "test memo",
       "stellar_memo_type": "text",
       "started_at": "2022-12-19T02:06:44.500182800Z",
@@ -1650,8 +1649,8 @@ class TransactionServiceTest {
                 "asset": "iso4217:USD"
               },
               "payment_type": "payment",
-              "source_account": "GAS4OW4HKJCC2D6VWUHVFR3MJRRVQBXBFQ3LCZJXBR7TWOOBJWE4SRWZ",
-              "destination_account": "GBQC7NCZMQIPWN6ASUJYIDKDPRK34IOIZNQE5WOHPQH536VMOMQVJTN7"
+              "source_account": "${TestAccounts.PAYMENT_SOURCE}",
+              "destination_account": "${TestAccounts.PAYMENT_DESTINATION}"
             }
           ]
         }
@@ -1714,7 +1713,7 @@ class TransactionServiceTest {
         },
         "amount_out": {
           "amount": "98.0000000",
-          "asset": "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+          "asset": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
         },
         "fee_details": {
           "total": "2.0000",
@@ -1772,8 +1771,8 @@ class TransactionServiceTest {
                   "asset": "iso4217:USD"
                 },
                 "payment_type": "payment",
-                "source_account": "GAS4OW4HKJCC2D6VWUHVFR3MJRRVQBXBFQ3LCZJXBR7TWOOBJWE4SRWZ",
-                "destination_account": "GBQC7NCZMQIPWN6ASUJYIDKDPRK34IOIZNQE5WOHPQH536VMOMQVJTN7"
+                "source_account": "${TestAccounts.PAYMENT_SOURCE}",
+                "destination_account": "${TestAccounts.PAYMENT_DESTINATION}"
               }
             ]
           }
@@ -1810,7 +1809,7 @@ class TransactionServiceTest {
         },
         "amount_out": {
           "amount": "98.0000000",
-          "asset": "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+          "asset": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
         },
         "fee_details": {
           "total": "2.0000",
@@ -1869,8 +1868,8 @@ class TransactionServiceTest {
                   "asset": "iso4217:USD"
                 },
                 "payment_type": "payment",
-                "source_account": "GAS4OW4HKJCC2D6VWUHVFR3MJRRVQBXBFQ3LCZJXBR7TWOOBJWE4SRWZ",
-                "destination_account": "GBQC7NCZMQIPWN6ASUJYIDKDPRK34IOIZNQE5WOHPQH536VMOMQVJTN7"
+                "source_account": "${TestAccounts.PAYMENT_SOURCE}",
+                "destination_account": "${TestAccounts.PAYMENT_DESTINATION}"
               }
             ]
           }
@@ -1891,7 +1890,7 @@ class TransactionServiceTest {
         "amount_in": { "amount": "1", "asset": "iso4217:USD" },
         "amount_out": {
           "amount": "1",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
         },
         "fee_details": { "total": "0", "asset": "iso4217:USD" },
         "started_at": "2023-10-31T21:16:29.764842Z",

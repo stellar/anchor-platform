@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.stellar.anchor.TestAccounts
 
 class AssetHelperTest {
   @ParameterizedTest
@@ -27,8 +28,8 @@ class AssetHelperTest {
   @CsvSource(
     value =
       [
-        "USDC,GDJJES5JOST5VTBLDVVQRAW26LZ5IIJJFVN5IJOMICM73HLGGB3G74SS",
-        "BRLC,GDECIOEWJLWMVILZCJILY7FIWUY6VOXVRTAD5AJ57YKRHP2SWPEWYGDG",
+        "USDC,${TestAccounts.OTHER_USDC_ISSUER}",
+        "BRLC,${TestAccounts.BRLC_ISSUER}",
       ]
   )
   fun `check valid issued assets`(assetCode: String?, assetIssuer: String?) {
@@ -57,8 +58,8 @@ class AssetHelperTest {
   @CsvSource(
     value =
       [
-        "USDC:GDJJES5JOST5VTBLDVVQRAW26LZ5IIJJFVN5IJOMICM73HLGGB3G74SS,USDC,GDJJES5JOST5VTBLDVVQRAW26LZ5IIJJFVN5IJOMICM73HLGGB3G74SS",
-        "stellar:USDC:GDJJES5JOST5VTBLDVVQRAW26LZ5IIJJFVN5IJOMICM73HLGGB3G74SS,USDC,GDJJES5JOST5VTBLDVVQRAW26LZ5IIJJFVN5IJOMICM73HLGGB3G74SS",
+        "USDC:${TestAccounts.OTHER_USDC_ISSUER},USDC,${TestAccounts.OTHER_USDC_ISSUER}",
+        "stellar:USDC:${TestAccounts.OTHER_USDC_ISSUER},USDC,${TestAccounts.OTHER_USDC_ISSUER}",
         "iso4217:USD,USD,",
         "native,native,"
       ]

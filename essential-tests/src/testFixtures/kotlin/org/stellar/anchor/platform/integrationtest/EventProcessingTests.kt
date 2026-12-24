@@ -5,6 +5,7 @@ import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.event.EventService.EventQueue.TRANSACTION
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.config.PropertyEventConfig
 import org.stellar.anchor.platform.event.DefaultEventService
 import org.stellar.anchor.util.GsonUtils
@@ -43,12 +44,12 @@ val testQuoteEvent =
       "total_price": "1.03",
       "creator": {
         "id": "CREATOR-ID-1234",
-        "account": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "account": "${TestnetAccounts.USDC_ISSUER}"
       },
       "created_at": "2021-01-01T00:00:00Z",
       "fee": {
         "total": "0.01",
-        "asset": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "asset": "${TestnetAccounts.USDC_ISSUER}"
       }
     }
   }

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.stellar.anchor.client.Sep24Client
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.reference.client.AnchorReferenceServerClient
 import org.stellar.sdk.KeyPair
 import org.stellar.walletsdk.anchor.auth
@@ -45,7 +46,7 @@ class EventDeliveryProbeTest : IntegrationTestBase(TestConfig()) {
   }
 
   private companion object {
-    const val USDC_ISSUER = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val USDC_ISSUER = TestnetAccounts.USDC_ISSUER
     val TIMEOUT: Duration = Duration.ofSeconds(120)
     val POLL_INTERVAL: Duration = Duration.ofSeconds(2)
   }

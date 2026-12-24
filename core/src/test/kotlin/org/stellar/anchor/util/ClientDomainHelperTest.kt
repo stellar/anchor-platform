@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.TestConstants.Companion.TEST_CLIENT_TOML
 import org.stellar.anchor.api.exception.SepException
 import org.stellar.sdk.KeyPair
@@ -647,7 +648,7 @@ class ClientDomainHelperTest {
 
   // ---- ANCHOR-1533: the fetched client_domain document is never handed to toml4j
 
-  private val clientSigningKey = "GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F"
+  private val clientSigningKey = TestAccounts.CLIENT_SIGNING_KEY
 
   private fun withTomlServer(status: Int = 200, body: ByteArray, block: (String) -> Unit) {
     val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -720,7 +721,7 @@ class ClientDomainHelperTest {
   fun `test fetchSigningKeyFromClientDomain reads the key from the standard client toml`() {
     withTomlServer(body = TEST_CLIENT_TOML.toByteArray()) { host ->
       assertEquals(
-        "GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F",
+        TestAccounts.CLIENT_SIGNING_KEY,
         ClientDomainHelper.fetchSigningKeyFromClientDomain(host, true),
       )
     }

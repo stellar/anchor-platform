@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.validation.BindException
 import org.springframework.validation.Errors
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.client.ClientConfig.CallbackUrls
 import org.stellar.anchor.client.ClientConfig.ClientType.CUSTODIAL
 import org.stellar.anchor.client.ClientConfig.ClientType.NONCUSTODIAL
@@ -31,8 +32,8 @@ class ClientsConfigTest {
         .type(CUSTODIAL)
         .signingKeys(
           setOf(
-            "GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2",
-            "GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F",
+            TestAccounts.CUSTODIAL_SIGNING_KEY,
+            TestAccounts.CLIENT_SIGNING_KEY,
           )
         )
         .build()
@@ -96,8 +97,8 @@ class ClientsConfigTest {
         .type(CUSTODIAL)
         .signingKeys(
           setOf(
-            "GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2",
-            "GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F",
+            TestAccounts.CUSTODIAL_SIGNING_KEY,
+            TestAccounts.CLIENT_SIGNING_KEY,
           )
         )
         .callbackUrls(
@@ -145,8 +146,8 @@ class ClientsConfigTest {
         .type(CUSTODIAL)
         .signingKeys(
           setOf(
-            "GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2",
-            "GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F",
+            TestAccounts.CUSTODIAL_SIGNING_KEY,
+            TestAccounts.CLIENT_SIGNING_KEY,
           )
         )
         .callbackUrls(

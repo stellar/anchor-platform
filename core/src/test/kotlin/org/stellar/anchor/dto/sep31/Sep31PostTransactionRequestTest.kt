@@ -2,6 +2,7 @@ package org.stellar.anchor.dto.sep31
 
 import org.junit.jupiter.api.Test
 import org.skyscreamer.jsonassert.JSONAssert
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.sep.sep31.Sep31PostTransactionRequest
 import org.stellar.anchor.util.GsonUtils
 
@@ -11,7 +12,7 @@ internal class Sep31PostTransactionRequestTest {
     """{
     "amount": "10.0",
     "asset_code": "USDC",
-    "asset_issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "asset_issuer": "${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}",
     "receiver_id": "RECEIVER_1234",
     "refund_memo": "my-refund-memo",
     "refund_memo_type": "text",

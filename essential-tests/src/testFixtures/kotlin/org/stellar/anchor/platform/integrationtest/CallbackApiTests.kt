@@ -22,6 +22,7 @@ import org.stellar.anchor.auth.JwtService
 import org.stellar.anchor.client.Sep12Client
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.callback.RestCustomerIntegration
 import org.stellar.anchor.platform.callback.RestRateIntegration
 import org.stellar.anchor.util.GsonUtils
@@ -35,8 +36,7 @@ class CallbackApiTests : IntegrationTestBase(TestConfig()) {
   companion object {
     private const val JWT_EXPIRATION_MILLISECONDS: Long = 10000
     private const val FIAT_USD = "iso4217:USD"
-    private const val STELLAR_USD =
-      "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    private val STELLAR_USD = "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
   }
 
   private val sep12Client: Sep12Client = Sep12Client(toml.getString("KYC_SERVER"), token.token)
@@ -88,7 +88,7 @@ class CallbackApiTests : IntegrationTestBase(TestConfig()) {
       listOf(
           AssetInfo.Schema.STELLAR,
           "USDC",
-          "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          TestnetAccounts.USDC_ISSUER,
         )
         .joinToString { ":" }
     usdc.significantDecimals = 4
@@ -97,11 +97,8 @@ class CallbackApiTests : IntegrationTestBase(TestConfig()) {
     usd.id = listOf(AssetInfo.Schema.ISO_4217, "USD").joinToString { ":" }
     usd.significantDecimals = 2
 
-    every {
-      mockAssetService.getAssetById(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
-      )
-    } returns usdc
+    every { mockAssetService.getAssetById("stellar:USDC:${TestnetAccounts.USDC_ISSUER}") } returns
+      usdc
     every { mockAssetService.getAssetById("iso4217:USD") } returns usd
     every { mockAssetService.getAssetById(null) } returns null
   }

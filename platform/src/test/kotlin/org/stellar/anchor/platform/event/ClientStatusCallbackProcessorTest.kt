@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.asset.AssetInfo
 import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.api.exception.SepException
@@ -161,7 +162,7 @@ class ClientStatusCallbackProcessorTest {
       val client =
         CustodialClient.builder()
           .name("circle")
-          .signingKeys(setOf("GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2"))
+          .signingKeys(setOf(TestAccounts.CUSTODIAL_SIGNING_KEY))
           .callbackUrls(
             CallbackUrls.builder().sep24(server.url("/callback/sep24").toString()).build()
           )

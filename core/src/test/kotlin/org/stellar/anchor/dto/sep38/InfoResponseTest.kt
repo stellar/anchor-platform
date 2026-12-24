@@ -3,6 +3,7 @@ package org.stellar.anchor.dto.sep38
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.asset.AssetInfo
 import org.stellar.anchor.api.asset.Sep38Info
 import org.stellar.anchor.api.sep.sep38.InfoResponse
@@ -27,25 +28,22 @@ class InfoResponseTest {
     infoResponse.assets.forEach { assetMap[it.asset] = it }
     assertEquals(4, assetMap.size)
 
-    val stellarUSDC =
-      assetMap["stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"]
+    val stellarUSDC = assetMap["stellar:USDC:${TestAccounts.USDC_ISSUER}"]
     assertNotNull(stellarUSDC)
     assertNull(stellarUSDC!!.countryCodes)
     assertNull(stellarUSDC.sellDeliveryMethods)
     assertNull(stellarUSDC.buyDeliveryMethods)
     var wantAssets =
-      listOf("iso4217:USD", "stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+      listOf("iso4217:USD", "stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}")
     assertTrue(stellarUSDC.exchangeableAssetNames.containsAll(wantAssets))
     assertTrue(wantAssets.containsAll(stellarUSDC.exchangeableAssetNames))
 
-    val stellarJPYC =
-      assetMap["stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"]
+    val stellarJPYC = assetMap["stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"]
     assertNotNull(stellarJPYC)
     assertNull(stellarJPYC!!.countryCodes)
     assertNull(stellarJPYC.sellDeliveryMethods)
     assertNull(stellarJPYC.buyDeliveryMethods)
-    wantAssets =
-      listOf("iso4217:USD", "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+    wantAssets = listOf("iso4217:USD", "stellar:USDC:${TestAccounts.USDC_ISSUER}")
     assertTrue(stellarJPYC.exchangeableAssetNames.containsAll(wantAssets))
     assertTrue(wantAssets.containsAll(stellarJPYC.exchangeableAssetNames))
 
@@ -60,8 +58,8 @@ class InfoResponseTest {
     assertEquals(listOf(wantBuyDeliveryMethod), fiatUSD.buyDeliveryMethods)
     wantAssets =
       listOf(
-        "stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        "stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
+        "stellar:USDC:${TestAccounts.USDC_ISSUER}"
       )
     assertTrue(fiatUSD.exchangeableAssetNames.containsAll(wantAssets))
     assertTrue(wantAssets.containsAll(fiatUSD.exchangeableAssetNames))
@@ -71,7 +69,7 @@ class InfoResponseTest {
     assertNull(stellarNative!!.countryCodes)
     assertNull(stellarNative.sellDeliveryMethods)
     assertNull(stellarNative.buyDeliveryMethods)
-    wantAssets = listOf("stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+    wantAssets = listOf("stellar:USDC:${TestAccounts.USDC_ISSUER}")
     assertTrue(stellarNative.exchangeableAssetNames.containsAll(wantAssets))
     assertTrue(wantAssets.containsAll(stellarNative.exchangeableAssetNames))
   }

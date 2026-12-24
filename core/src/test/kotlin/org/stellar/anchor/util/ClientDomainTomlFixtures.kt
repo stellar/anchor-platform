@@ -3,6 +3,7 @@ package org.stellar.anchor.util
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
+import org.stellar.anchor.TestAccounts
 
 /**
  * Documents and a local server for the client_domain stellar.toml tests of HackerOne report
@@ -11,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * inline-table lines, which kept toml4j parsing for minutes.
  */
 object ClientDomainTomlFixtures {
-  const val VALID_SIGNING_KEY = "GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F"
+  const val VALID_SIGNING_KEY = TestAccounts.CLIENT_SIGNING_KEY
 
   /** The fetch cap in `Sep1Helper` (`100 * 1024`). */
   const val FETCH_CAP_BYTES = 102_400

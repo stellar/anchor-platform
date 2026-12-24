@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.stellar.anchor.LockAndMockStatic
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.exception.InvalidConfigException
 import org.stellar.sdk.xdr.MemoType
 
@@ -28,8 +29,8 @@ internal class SepHelperTest {
   @CsvSource(
     value =
       [
-        "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG,",
-        "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG:1234,1234",
+        "${TestAccounts.LEDGER_PAYMENT_DESTINATION},",
+        "${TestAccounts.LEDGER_PAYMENT_DESTINATION}:1234,1234",
         "MCEO75Y6YKE53HM6N46IJYH3LK3YYFZ4QWGNUKCSSIQSH3KOAD7BEAAAAAAAAAAAPNT2W,"
       ]
   )
