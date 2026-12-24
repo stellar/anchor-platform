@@ -1,0 +1,50 @@
+name: Check Helm Charts
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  helm_check:
+    name: Lint, render and validate the Helm charts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The pull request merge commit and its parents: HEAD^1 is the base branch.
+          fetch-depth: 2
+
+      # A path filter on the workflow would leave the required "complete" check without a result.
+      - name: Look for chart changes
+        id: changes
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- helm-charts scripts/ci/check-helm-charts.sh \
+            scripts/ci/helm-gateway-values.yaml .github/workflows/sub_helm_check.yml; then
+            echo "No chart change, nothing to check"
+          else
+            echo "charts=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Helm
+        if: steps.changes.outputs.charts == 'true'
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.2.4
+
+      - name: Install kubeconform
+        if: steps.changes.outputs.charts == 'true'
+        env:
+          VERSION: v0.8.0
+          SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL --retry 3 -o kubeconform.tar.gz \
+            "https://github.com/yannh/kubeconform/releases/download/$VERSION/kubeconform-linux-amd64.tar.gz"
+          echo "$SHA256  kubeconform.tar.gz" | sha256sum -c
+          sudo tar xzf kubeconform.tar.gz -C /usr/local/bin kubeconform
+
+      - name: Check the charts
+        if: steps.changes.outputs.charts == 'true'
+        run: scripts/ci/check-helm-charts.sh
