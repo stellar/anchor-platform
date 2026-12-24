@@ -69,6 +69,9 @@ dependencies {
 }
 
 tasks.test {
+  // DocsLinksTest reads these files.
+  inputs.files(rootProject.fileTree("docs"), rootProject.file("README.md"))
+
   testLogging {
     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     events = setOf(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)

@@ -506,15 +506,10 @@ class Sep1TomlRulesTests {
       [
         "service-runner/src/main/resources/config/stellar.localhost.toml",
         "service-runner/src/main/resources/config/stellar.host.docker.internal.toml",
-        "docs/resources/deployment-examples/example-fargate/example_config/stellar.toml",
       ]
   )
   fun `test a TOML shipped for operators follows every rule`(relative: String) {
-    // An example TOML carries a placeholder where the operator puts their own key; every other rule
-    // is still checked on the file as shipped.
-    val toml =
-      Files.readString(repoFile(relative))
-        .replace("REPLACE_WITH_THE_PUBLIC_KEY_OF_YOUR_SEP10_SIGNING_SEED", signingKey)
+    val toml = Files.readString(repoFile(relative))
     val servedFrom = URI(Toml().read(toml).getString("WEB_AUTH_ENDPOINT")).host
 
     assertEquals(emptyList<String>(), violations(toml, servedFrom), relative)

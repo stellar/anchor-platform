@@ -52,16 +52,16 @@ contribute to this project.
 ## Directory Layout
 
 - __docs__: Contains the documentation for the Anchor Platform.
-- __api_schema__: Contains the Java classes and interfaces that represent the API schema.
+- __api-schema__: Contains the Java classes and interfaces that represent the API schema.
 - __core__: Contains the core Anchor Platform implementation. Most of the SEP business logics are implemented here. No
   infrastructures, such as database, configuration, queue, or logging implementations are assumed in this sub-project.
 - __platform__: Contains the Anchor Platform implementation that uses Spring Boot as the underlying framework. This
   sub-project is responsible for providing the infrastructure implementations, such as database, configuration, queue,
   and logging. The `sep-server`, `platform-server`, `event-processor` and `stellar-observer` services
   are also implemented here.
-- __kotlin_reference_server__: Contains the anchor's reference server implementation in Kotlin.
-- __wallet_reference_server__: Contains the wallet's reference server implementation in Kotlin.
-- __service_runner__: Contains the service runner implementation that runs services, such as SEP, platform, payment
+- __kotlin-reference-server__: Contains the anchor's reference server implementation in Kotlin.
+- __wallet-reference-server__: Contains the wallet's reference server implementation in Kotlin.
+- __service-runner__: Contains the service runner implementation that runs services, such as SEP, platform, payment
   observer, and reference servers, etc. It also contains the main entry point of the Anchor Platform.
 - __essential-tests__: Contains the essential integration tests and end-2-end tests for the Anchor Platform.
 - __extended-tests__: Contains the extended integration tests and end-2-end tests for the Anchor Platform.
@@ -70,11 +70,12 @@ contribute to this project.
 
 Anchor Platform can be run locally using Docker Compose.
 
-Run the Anchor Platform using Docker Compose:
+Run the Anchor Platform using Docker Compose. The script needs the [Stellar CLI](https://github.com/stellar/stellar-cli):
+it creates and funds the testnet accounts, writes the files in `quick-run/config` and starts the services.
 
 ```shell
 cd quick-run
-docker-compose up -d
+./ap_start.sh
 ```
 
 This will start all services:
@@ -107,7 +108,8 @@ Now you can deposit and withdraw USDC using the Stellar Demo Wallet.
 
 ## JVM options for the official image
 
-The image starts the platform with `scripts/docker-start.sh`, which runs `java $JVM_FLAGS -jar ...`, so extra JVM
+The image starts the platform with `scripts/docker-start.sh`, which runs
+`java -XX:+ExitOnOutOfMemoryError $JVM_FLAGS -jar ...`, so extra JVM
 options go in the `JVM_FLAGS` environment variable.
 
 JDK 17 from 17.0.6 up to, but not including, 17.0.21.1 has CVE-2026-114938, a memory-safety flaw in the accelerated
@@ -122,7 +124,7 @@ The option needs no other flag and takes effect on restart.
 
 ## References
 
-[SEP-1](https://stellar.org/protocol/sep-6): Stellar Info File
+[SEP-1](https://stellar.org/protocol/sep-1): Stellar Info File
 
 [SEP-6](https://stellar.org/protocol/sep-6): Deposit and Withdrawal API
 
@@ -135,3 +137,5 @@ The option needs no other flag and takes effect on restart.
 [SEP-31](https://stellar.org/protocol/sep-31): Cross-Border Payments API
 
 [SEP-38](https://stellar.org/protocol/sep-38): Anchor RFQ API
+
+[SEP-45](https://stellar.org/protocol/sep-45): Stellar Web Authentication for Contract Accounts
