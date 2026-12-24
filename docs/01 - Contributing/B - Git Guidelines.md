@@ -7,6 +7,7 @@ Please follow the guidelines below when contributing to this project via Git and
   * [Git Commit Messages](#git-commit-messages)
   * [Pull Request Style](#pull-request-style)
   * [Our Git workflow](#our-git-workflow)
+  * [How to access GitHub workflow artifacts](#how-to-access-github-workflow-artifacts)
 <!-- TOC -->
 
 ## Git Commit Messages
@@ -49,11 +50,10 @@ project.
 
 ## How to access GitHub workflow artifacts
 The following artifacts are available for each workflow run:
-- `/etc/hosts`: The hosts file of the runner.
-- `/anchor-platform/api-schema/build/libs`: The build artifact of the `api-schema` subproject.
-- `anchor-platform/core/build/reports`: The test reports of the `core` subproject.
-- `anchor-platform/platform/build/reports`: The test reports of the `platform` subproject.
-- `anchor-platform/essential-tests/build/reports`: The test reports of the `essential-tests` subproject.
+- `anchor-platform-tar`: The project folder after the build, with the unit test reports in each subproject's
+  `build/reports`.
+- `<suite>-tests-report-<attempt>`: The reports of an essential test suite and the server logs.
+- `extended-<group>-tests-report-<attempt>`: The reports of an extended test group and the server logs.
 
 To access the artifacts, follow these steps:
 1. Go to the `Actions` tab of the repository.

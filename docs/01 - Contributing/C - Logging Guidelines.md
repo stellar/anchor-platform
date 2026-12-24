@@ -8,7 +8,6 @@
     - [INFO](#info)
     - [WARN](#warn)
     - [ERROR](#error)
-    - [FATAL](#fatal)
 
 ### Don't Do
 
@@ -16,9 +15,14 @@ Regardless of the logging level, **NEVER** print any PII (Personally Identifiabl
 
 ![no-giphy.gif](/docs/resources/img/no-giphy.gif)
 
+Log through `org.stellar.anchor.util.Log`. When an object is passed as the `detail` argument, for example
+`Log.debug("request:", request)`, it is written as JSON without the fields annotated with `@PII` or `@Secret`. Annotate
+every field that holds personal data or a secret. The annotations have no effect on values placed in the message itself,
+as in `Log.debugF("customer={}", customer)`.
+
 ## Logging Levels
 
-We follow SLF4J logging levels, which are `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`.
+We follow SLF4J logging levels, which are `TRACE`, `DEBUG`, `INFO`, `WARN` and `ERROR`.
 
 Here comes the guidelines of each logging level.
 
@@ -36,6 +40,3 @@ The log level that indicates that something unexpected happened in the applicati
 
 ### ERROR
 The log level that should be used when the application hits an issue preventing one or more functionalities from properly functioning. The ERROR log level can be used when one of the payment systems is not available, but there is still the option to check out the basket in the e-commerce application or when your social media logging option is not working for some reason. It can be used to log specific details of an error prior to returning a more generic and human-readable error response to the user
-
-### FATAL
-The log level that tells that the application encountered an event or entered a state in which one of the crucial business functionality is no longer working. A FATAL log level may be used when the application is not able to connect to a crucial data store like a database or all the payment systems are not available and users can’t checkout their baskets in your e-commerce.

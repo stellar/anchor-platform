@@ -11,12 +11,17 @@ and Spring will automatically apply the changes to the database (if Flyway is en
 
 ## Applying Migrations
 
-This project is configured to apply any pending migrations automatically when the application is started. If you want
-to manually apply migrations (https://flywaydb.org/documentation/getstarted/firststeps/commandline), auto-apply can be 
-disabled in the Anchor Platform Configuration:
-```text
-spring.flyway.enabled: false
+Flyway is disabled by default. When it is enabled, the pending migrations are applied automatically when the
+application starts. It applies to the `postgres` and `aurora` database types. Enable it in the Anchor Platform
+configuration, or with the `DATA_FLYWAY_ENABLED` environment variable:
+```yaml
+data:
+  flyway_enabled: true
 ```
+
+When it is disabled, Hibernate updates the schema from the entities instead (`spring.jpa.hibernate.ddl-auto: update`) and
+no migration runs. Set `data.flyway_baseline_on_migrate: true` to run Flyway for the first time on a database that
+already has tables.
 
 ## Adding a New Migration
 
@@ -48,7 +53,12 @@ To connect a database, go to JPA Structure -> DB connections -> right click `new
 3. Review the changes and generate the migration file.
    > Note: The migration file format =`<Prefix><Version>__<Description>.sql`
 
-    > Note: `Directory` should be set to `platform/src/main/resources/db/migration/` so all the changelog files are in one place.
+    > Note: `Directory` should be set to `platform/src/main/resources/db/migration/` so all the SQL migrations are in one place.
+
+    > Note: A migration that needs code, such as a data backfill, is a Java class in `platform/src/main/java/db/migration/`.
+    > SQL and Java migrations share one version sequence, so check both directories for the next number.
+
+    > Note: Never edit a migration that was released. Flyway compares checksums and refuses to start.
 
     ![img_1.png](/docs/resources/img/flyway-changelog3.png)
 
