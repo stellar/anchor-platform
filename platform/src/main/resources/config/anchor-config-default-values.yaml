@@ -646,11 +646,12 @@ sentry:
   # The Sentry DSN (Data Source Name) for the Sentry project.
   # Leave empty if you do not want to use Sentry.
   dsn:
-  # The Sentry environment name for the project. ex: (your_project_name)
+  # The release name attached to the Sentry events.
+  # Leave empty to use the running version, as anchor-platform@<version>.
   release:
-  # The environment name for the Sentry project.
+  # The environment name attached to the Sentry events, ex: production. Required when `dsn` is set.
   environment:
-  # The flag to enable or disable the Sentry integration.
+  # Whether the Sentry SDK writes its own debug messages. It does not turn the integration on or off.
   debug: false
 
 #########################
