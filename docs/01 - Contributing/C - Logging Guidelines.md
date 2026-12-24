@@ -16,9 +16,9 @@ Regardless of the logging level, **NEVER** print any PII (Personally Identifiabl
 ![no-giphy.gif](/docs/resources/img/no-giphy.gif)
 
 Log through `org.stellar.anchor.util.Log`. When an object is passed as the `detail` argument, for example
-`Log.debug("request:", request)`, it is written as JSON without the fields annotated with `@PII` or `@Secret`. Annotate
-every field that holds personal data or a secret. The annotations have no effect on values placed in the message itself,
-as in `Log.debugF("customer={}", customer)`.
+`Log.debug("request:", request)`, it is written as JSON without the fields marked as `@PII` or `@Secret`. Mark every
+field that holds personal data or a secret: `@PII` goes on the field or its getter, `@Secret` only on the getter. The
+annotations have no effect on values placed in the message itself, as in `Log.debugF("customer={}", customer)`.
 
 ## Logging Levels
 

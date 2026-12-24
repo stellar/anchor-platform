@@ -1,11 +1,14 @@
 ### Withdraw
 
-This diagram illustrates the withdraw flow. The flow starts after the user has authenticated with the anchor via SEP-10. The example here shows the user withdrawing funds to their bank account, but the flow is similar for other withdrawal methods. The `withdraw-exchange` flow works similarly, but the Platform will additionally verify the quote requested or make a call to the Fee integration to update amounts.
+This diagram illustrates the withdraw flow. The flow starts after the user has authenticated with the anchor via SEP-10. The example here shows the user withdrawing funds to their bank account, but the flow is similar for other withdrawal methods. The `withdraw-exchange` flow works similarly, but the Platform will additionally verify the quote requested. Without a quote, the fee and the amount out are 0 until the Anchor sets them with `request_onchain_funds`.
 
 For more information on the withdraw flow, see the [SEP-6](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md) specification.
 
 The Anchor updates the transaction with the JSON-RPC methods of the Platform API (`POST /`). The older
 `PATCH /transactions` endpoint is deprecated.
+
+By default the Platform generates the memo and uses the distribution account of the asset. With
+`sep6.deposit_info_generator_type: none`, the Anchor sends the destination account and memo in `request_onchain_funds`.
 
 ```mermaid
 sequenceDiagram
@@ -36,7 +39,7 @@ sequenceDiagram
       Platform-->>-Wallet: Returns success response
       Platform-)Anchor: Sends an event callback with type customer_updated
     else no additional KYC or financial account information required
-      Anchor->>+Platform: RPC request_onchain_funds for abcd-1234 with the amounts, destination account and memo
+      Anchor->>+Platform: RPC request_onchain_funds for abcd-1234 with the amounts
       Platform->>Platform: Updates the transaction status to pending_user_transfer_start
       Platform-->>-Anchor: Returns success response
     end

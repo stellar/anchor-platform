@@ -20,8 +20,9 @@ data:
 ```
 
 When it is disabled, Hibernate updates the schema from the entities instead (`spring.jpa.hibernate.ddl-auto: update`) and
-no migration runs. Set `data.flyway_baseline_on_migrate: true` to run Flyway for the first time on a database that
-already has tables.
+no migration runs. Flyway cannot take over a schema that Hibernate created: `V1` creates the same tables and fails. Use an
+empty database or schema when you enable it. `data.flyway_baseline_on_migrate: true` only lets Flyway start in a schema
+that holds other tables: the baseline is version 0, so every migration still runs.
 
 ## Adding a New Migration
 
@@ -58,7 +59,8 @@ To connect a database, go to JPA Structure -> DB connections -> right click `new
     > Note: A migration that needs code, such as a data backfill, is a Java class in `platform/src/main/java/db/migration/`.
     > SQL and Java migrations share one version sequence, so check both directories for the next number.
 
-    > Note: Never edit a migration that was released. Flyway compares checksums and refuses to start.
+    > Note: Never edit a migration that was released. Flyway compares the checksums of the SQL migrations and refuses
+    > to start when one changed.
 
     ![img_1.png](/docs/resources/img/flyway-changelog3.png)
 

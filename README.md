@@ -70,11 +70,12 @@ contribute to this project.
 
 Anchor Platform can be run locally using Docker Compose.
 
-Run the Anchor Platform using Docker Compose:
+Run the Anchor Platform using Docker Compose. The script needs the [Stellar CLI](https://github.com/stellar/stellar-cli):
+it creates and funds the testnet accounts, writes the files in `quick-run/config` and starts the services.
 
 ```shell
 cd quick-run
-docker-compose up -d
+./ap_start.sh
 ```
 
 This will start all services:
@@ -107,7 +108,8 @@ Now you can deposit and withdraw USDC using the Stellar Demo Wallet.
 
 ## JVM options for the official image
 
-The image starts the platform with `scripts/docker-start.sh`, which runs `java $JVM_FLAGS -jar ...`, so extra JVM
+The image starts the platform with `scripts/docker-start.sh`, which runs
+`java -XX:+ExitOnOutOfMemoryError $JVM_FLAGS -jar ...`, so extra JVM
 options go in the `JVM_FLAGS` environment variable.
 
 JDK 17 from 17.0.6 up to, but not including, 17.0.21.1 has CVE-2026-114938, a memory-safety flaw in the accelerated

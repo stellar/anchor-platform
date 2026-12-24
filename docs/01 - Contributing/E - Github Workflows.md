@@ -22,7 +22,8 @@ Here are the callable workflows:
 - `tests.yml`: Run the essential tests and the extended tests in parallel, only for the suites affected by the change.
 - `sub_rust_build.yml`: Build and test the Soroban contracts.
 
-They can also be started manually.
+`sub_gradle_build.yml` and `sub_rust_build.yml` can also be started manually. `tests.yml` needs the `anchor-platform-tar`
+artifact that `sub_gradle_build.yml` uploads in the same workflow run.
 
 
 ## How to access the test results of the workflows

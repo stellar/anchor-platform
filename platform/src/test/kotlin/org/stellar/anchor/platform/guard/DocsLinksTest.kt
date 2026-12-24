@@ -20,7 +20,9 @@ class DocsLinksTest {
       "docs/resources/grafana-dashboard/anchor-platform-grafana-dashboard.json",
     )
 
-  private val link = Regex("""\]\(([^)\s]+)\)""")
+  /** `[text](target)`, with an optional title, and the definition `[ref]: target`. */
+  private val link =
+    Regex("""\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^ {0,3}\[[^\]]+]:\s*(\S+)""", RegexOption.MULTILINE)
   private val scheme = Regex("^[a-z][a-z0-9+.-]*:", RegexOption.IGNORE_CASE)
 
   private fun docs(root: File) =
@@ -30,7 +32,7 @@ class DocsLinksTest {
   private fun targets(root: File, doc: File): Map<String, File> =
     link
       .findAll(doc.readText())
-      .map { it.groupValues[1] }
+      .map { it.groupValues[1] + it.groupValues[2] }
       .filterNot { it.startsWith("#") || scheme.containsMatchIn(it) }
       .associateWith {
         val path = URLDecoder.decode(it.substringBefore("#").replace("+", "%2B"), "UTF-8")
@@ -88,14 +90,18 @@ class DocsLinksTest {
     write(
       "docs/README.md",
       "[a](01%20-%20Guides/a.md#part) [b](/docs/b.md) [gone](gone.md) [top](#top) " +
-        "[web](https://stellar.org/x.md) [mail](mailto:a@example.com)"
+        "[web](https://stellar.org/x.md) [mail](mailto:a@example.com) [t](titled.md \"T\") [r][ref]\n\n" +
+        "[ref]: reference.md\n"
     )
     write("docs/01 - Guides/a.md", "![img](/docs/img.png)")
     write("docs/b.md", "[self](b.md)")
     write("docs/img.png", "")
     write("docs/orphan.md", "[self](orphan.md)")
 
-    assertEquals(listOf("docs/README.md: gone.md"), brokenLinks(root))
+    assertEquals(
+      listOf("gone.md", "titled.md", "reference.md").map { "docs/README.md: $it" },
+      brokenLinks(root)
+    )
     assertEquals(listOf("docs/README.md", "docs/orphan.md"), orphans(root))
   }
 }

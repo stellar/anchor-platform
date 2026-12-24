@@ -49,9 +49,9 @@ We use the [Gitflow Workflow](https://www.atlassian.com/git/tutorials/comparing-
 project.
 
 ## How to access GitHub workflow artifacts
-The following artifacts are available for each workflow run:
-- `anchor-platform-tar`: The project folder after the build, with the unit test reports in each subproject's
-  `build/reports`.
+The following artifacts are available for each pull request workflow run:
+- `anchor-platform-tar`: The project folder after a successful build, with the unit test reports in each subproject's
+  `build/reports`. When a unit test fails, read the log of the job instead.
 - `<suite>-tests-report-<attempt>`: The reports of an essential test suite and the server logs.
 - `extended-<group>-tests-report-<attempt>`: The reports of an extended test group and the server logs.
 

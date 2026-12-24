@@ -205,12 +205,13 @@ The project is mostly developed with IntelliJ, therefore we will only cover the 
 Several IntelliJ run configurations are provided to make it easier to run the project.
 
 - `Docker - Run Dev Stack - Kafka, Postgres, SEP24 Reference UI`: runs the development stack locally, using `docker-compose`.
-- `Test Profile: default`: runs the tests with the default profile.
-- `Test Profile: default - horizon`: runs the tests with the default-horizon profile.
-- `Test Profile: auth-apikey-platform`: runs the tests with the auth-apikey-platform profile.
-- `Test Profile: auth-jwt-platform`: runs the tests with the auth-jwt-platform profile.
-- `Test Profile: host.docker.internal`: runs the tests with the host-docker-internal profile.
-- `Test Profile: kafka-sasl-ssl`: runs the tests with the kafka-sasl-ssl profile.
+- `Test Profile: default`: starts the servers with the `default` profile.
+- `Test Profile: default - horizon`: starts the servers with the `default-horizon` profile.
+- `Test Profile: auth-apikey-platform`: starts the servers with the `auth-apikey-platform` profile.
+- `Test Profile: auth-jwt-platform`: starts the servers with the `auth-jwt-platform` profile.
+- `Test Profile: host.docker.internal`: starts the servers with the `default` profile. To use the `host-docker-internal`
+  profile, set `TEST_PROFILE_NAME=host-docker-internal`.
+- `Test Profile: kafka-sasl-ssl`: starts the servers with the `kafka-sasl-ssl` profile.
 - `Test Profile: deployment`: runs all servers so that all SEPs can be tested using the demo wallet.
 - `Sep Server: default`: runs the SEP server locally with `default` profile.
 - `Soroban Observer: default` and `Horizon Observer: default`: run the Stellar Observer locally with `default` profile.
@@ -238,12 +239,12 @@ the `service-runner/src/main/resources/profiles` folder.
 
 ### How to debug the platform server
 
-If you would like to debug the Platform server, you can do so by running the
+If you would like to debug the Platform server, you can do so by running it from IntelliJ:
 
 - Make sure `docker` is available on your local machine.
 - Check if there are previous docker containers running on your machine. If there are, please stop and delete them.
 - Run `Docker - Run Dev Stack - Kafka, Postgres, SEP24 Reference UI` to start the development stack.
-- Debug `Sep Server: default` to start the SEP server.
+- Debug `Platform Server: default` to start the Platform server.
 
 ### Debug the integration tests or the end-to-end tests
 
