@@ -7,6 +7,7 @@ import static org.stellar.anchor.util.StringHelper.*;
 import io.sentry.Sentry;
 import io.sentry.SentryLevel;
 import org.stellar.anchor.api.exception.InvalidConfigException;
+import org.stellar.anchor.api.shared.Metadata;
 
 public class SentryConfigAdapter extends SpringConfigAdapter {
   @Override
@@ -21,13 +22,14 @@ public class SentryConfigAdapter extends SpringConfigAdapter {
   }
 
   void initSentry(ConfigMap config, String dsn, String sentryEnv) {
+    String release = getRelease(config);
     Sentry.init(
         options -> {
           options.setDsn(dsn);
           if (isNotEmpty(sentryEnv)) {
             options.setEnvironment(sentryEnv);
           }
-          options.setRelease(config.getString("sentry.release"));
+          options.setRelease(release);
           options.setDebug(config.getBoolean("sentry.debug"));
           options.setTracesSampleRate(1.0);
           options.setEnableUncaughtExceptionHandler(true);
@@ -36,8 +38,14 @@ public class SentryConfigAdapter extends SpringConfigAdapter {
     captureMessage(
         String.format(
             "Sentry agent initialized. release:%s, environment: %s, debug: %s",
-            config.getString("sentry.release"), sentryEnv, config.getBoolean("sentry.debug")),
+            release, sentryEnv, config.getBoolean("sentry.debug")),
         SentryLevel.DEBUG);
+  }
+
+  /** The configured release, or the running platform version when none is configured. */
+  private String getRelease(ConfigMap config) {
+    String release = config.getString("sentry.release");
+    return isNotEmpty(release) ? release : "anchor-platform@" + Metadata.getVersion();
   }
 
   String getAuthToken() {
@@ -51,10 +59,6 @@ public class SentryConfigAdapter extends SpringConfigAdapter {
       if (isEmpty(getAuthToken())) {
         throw new InvalidConfigException(
             "Please set SENTRY_AUTH_TOKEN when [sentry.dsn] is defined.");
-      }
-      if (isEmpty(config.getString("sentry.release"))) {
-        throw new InvalidConfigException(
-            "Please set [sentry.release] when [sentry.dsn] is defined.");
       }
       if (isEmpty(config.getString("sentry.environment"))) {
         throw new InvalidConfigException(
