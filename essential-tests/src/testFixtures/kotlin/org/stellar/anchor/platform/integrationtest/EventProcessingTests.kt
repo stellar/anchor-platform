@@ -38,6 +38,7 @@ class EventProcessingServerTests : IntegrationTestBase(TestConfig()) {
       val checks = body["checks"] as Map<*, *>
 
       assertEquals(200, response.code)
+      assertEquals(setOf("config", "event_queue"), checks.keys)
       assertEquals("GREEN", (checks["event_queue"] as Map<*, *>)["status"])
     }
   }

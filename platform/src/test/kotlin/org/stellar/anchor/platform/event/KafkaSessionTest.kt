@@ -251,6 +251,29 @@ class KafkaSessionTest {
     )
   }
 
+  // ANCHOR-307: without the credentials, the health check would report an outage on every broker
+  // that requires them.
+  @Test
+  @LockAndMockStatic([SecretManager::class])
+  fun `the admin client signs in as the producer does`() {
+    every { kafkaConfig.bootstrapServer } returns "localhost:9092"
+    every { kafkaConfig.clientId } returns "client"
+    every { kafkaConfig.securityProtocol } returns KafkaConfig.SecurityProtocol.SASL_PLAINTEXT
+    every { kafkaConfig.saslMechanism } returns KafkaConfig.SaslMechanism.PLAIN
+    every { SecretManager.secret(SECRET_EVENTS_QUEUE_KAFKA_USERNAME) } returns TEST_USERNAME
+    every { SecretManager.secret(SECRET_EVENTS_QUEUE_KAFKA_PASSWORD) } returns TEST_PASSWORD
+
+    val admin = kafkaSession.createAdminConfig()
+
+    assertEquals("SASL_PLAINTEXT", admin[SECURITY_PROTOCOL_CONFIG])
+    assertEquals(
+      "org.apache.kafka.common.security.plain.PlainLoginModule required username=\"$TEST_USERNAME\" password=\"$TEST_PASSWORD\";",
+      admin["sasl.jaas.config"],
+    )
+    val producer = kafkaSession.createProducerConfig()
+    assertEquals(admin.keys.associateWith { producer[it] }, admin.toMap())
+  }
+
   // KTLS-02 / KTLS-03: SASL_SSL never installs a trust-all engine or turns endpoint
   // identification off, whatever ssl_verify_cert returns.
   @LockAndMockStatic([SecretManager::class, ResourceHelper::class])

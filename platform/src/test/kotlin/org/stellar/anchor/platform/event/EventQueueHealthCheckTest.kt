@@ -86,6 +86,12 @@ class EventQueueHealthCheckTest {
   }
 
   @Test
+  fun `the brokers are asked every 15 seconds and have 10 seconds to answer`() {
+    assertEquals(Duration.ofSeconds(15), EventQueueHealthCheck.CHECK_INTERVAL)
+    assertEquals(Duration.ofSeconds(10), EventQueueHealthCheck.CHECK_TIMEOUT)
+  }
+
+  @Test
   fun `status is yellow and health is 200 before the first check`() {
     val response = health()
 

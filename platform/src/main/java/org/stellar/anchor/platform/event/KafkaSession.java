@@ -241,6 +241,10 @@ public class KafkaSession implements EventService.Session {
   }
 
   AdminClient createAdminClient() throws InvalidConfigException {
+    return AdminClient.create(createAdminConfig());
+  }
+
+  Properties createAdminConfig() throws InvalidConfigException {
     Properties props = new Properties();
     props.put(BOOTSTRAP_SERVERS_CONFIG, kafkaConfig.getBootstrapServer());
     if (!isEmpty(kafkaConfig.getClientId())) {
@@ -250,7 +254,7 @@ public class KafkaSession implements EventService.Session {
     props.put(RECONNECT_BACKOFF_MS_CONFIG, "1000");
     props.put(RECONNECT_BACKOFF_MAX_MS_CONFIG, "10000");
     configureAuth(props);
-    return AdminClient.create(props);
+    return props;
   }
 
   Producer<String, String> createProducer() throws InvalidConfigException {
