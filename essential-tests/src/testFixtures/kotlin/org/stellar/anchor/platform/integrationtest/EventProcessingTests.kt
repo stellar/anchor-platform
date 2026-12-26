@@ -1,5 +1,8 @@
 package org.stellar.anchor.platform.integrationtest
 
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.event.EventService.EventQueue.TRANSACTION
@@ -24,6 +27,19 @@ class EventProcessingServerTests : IntegrationTestBase(TestConfig()) {
 
     // TODO: this test doesn't fail when the event is not published
     session.publish(quoteEvent)
+  }
+
+  @Test
+  fun `the health endpoint reports the event queue`() {
+    val request = Request.Builder().url("http://localhost:8088/health").build()
+
+    OkHttpClient().newCall(request).execute().use { response ->
+      val body = GsonUtils.getInstance().fromJson(response.body!!.string(), Map::class.java)
+      val checks = body["checks"] as Map<*, *>
+
+      assertEquals(200, response.code)
+      assertEquals("GREEN", (checks["event_queue"] as Map<*, *>)["status"])
+    }
   }
 }
 

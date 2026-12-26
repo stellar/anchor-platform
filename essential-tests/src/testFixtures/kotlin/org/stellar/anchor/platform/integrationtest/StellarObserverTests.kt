@@ -45,14 +45,15 @@ class StellarObserverTests : IntegrationTestBase(TestConfig()) {
     assertNotNull(responseBody["started_at"])
     assertNotNull(responseBody["elapsed_time_ms"])
     assertNotNull(responseBody["number_of_checks"])
-    assertEquals(2L, responseBody["number_of_checks"])
+    assertEquals(3L, responseBody["number_of_checks"])
     assertNotNull(responseBody["version"])
     assertNotNull(responseBody["checks"])
 
     val checks = responseBody["checks"] as Map<*, *>
 
-    assertEquals(2, checks.size)
+    assertEquals(3, checks.size)
     assertNotNull(checks["config"])
+    assertEquals("GREEN", (checks["event_queue"] as Map<*, *>)["status"])
 
     if (isNotEmpty(this.config.env["stellar_network.rpc_url"])) {
       val stellarPaymentObserverCheck = checks["stellar_rpc_payment_observer"] as Map<*, *>

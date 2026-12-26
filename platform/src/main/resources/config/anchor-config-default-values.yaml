@@ -667,6 +667,11 @@ events:
   # The Kafka consumer reads at most 50 records per poll, commits after each handled event, and
   # allows 15 minutes between two polls.
 
+  # When events are enabled with a `kafka` queue, GET /health includes the check `event_queue`. The brokers are
+  # asked every 15 seconds; when they do not answer, the check is RED and /health returns 500 until they do.
+  # Do not let a liveness probe act on this check, because a restart does not bring Kafka back: call
+  # /health?checks=config,event, which leaves it out. /health?checks=kafka returns this check alone.
+
   # The configuration of the event queue.
   queue:
     # The type of the queue.
