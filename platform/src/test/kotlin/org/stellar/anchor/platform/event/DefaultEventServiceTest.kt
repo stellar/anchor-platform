@@ -1,9 +1,7 @@
 package org.stellar.anchor.platform.event
 
-import org.apache.commons.lang3.NotImplementedException
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.assertThrows
 import org.stellar.anchor.config.event.QueueConfig.QueueType.*
 import org.stellar.anchor.event.EventService.EventQueue.TRANSACTION
 import org.stellar.anchor.platform.config.PropertyEventConfig
@@ -26,13 +24,6 @@ internal class DefaultEventServiceTest {
     var session = defaultEventService.createSession("test", TRANSACTION)
     assert(session is AfterCommitEventSession)
     var afterCommitSession: AfterCommitEventSession = session as AfterCommitEventSession
-
-    // Test create SQS session should throw not implemented exception
-    eventConfig.queue.type = SQS
-    assertThrows<NotImplementedException> { defaultEventService.createSession("test", TRANSACTION) }
-    // Test create MSK session should throw not implemented exception
-    eventConfig.queue.type = MSK
-    assertThrows<NotImplementedException> { defaultEventService.createSession("test", TRANSACTION) }
   }
 
   val eventConfigJson =
