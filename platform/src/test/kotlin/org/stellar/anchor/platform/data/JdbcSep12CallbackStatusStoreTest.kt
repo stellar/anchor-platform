@@ -141,6 +141,18 @@ class JdbcSep12CallbackStatusStoreTest {
   }
 
   @Test
+  fun `the migration indexes the column the purge filters by`() {
+    assertEquals(
+      1,
+      jdbc.queryForObject(
+        "SELECT count(*) FROM pg_indexes WHERE tablename = 'sep12_callback_status'" +
+          " AND indexdef LIKE '%btree (delivered_at)'",
+        Int::class.java,
+      ),
+    )
+  }
+
+  @Test
   fun `recording again updates the row`() {
     store.recordDelivered("circle", "c-1", "ACCEPTED")
     store.recordDelivered("circle", "c-1", "NEEDS_INFO")

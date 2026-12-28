@@ -28,8 +28,10 @@ import org.stellar.anchor.api.sep.sep12.Sep12GetCustomerResponse
 import org.stellar.anchor.api.sep.sep12.Sep12Status
 import org.stellar.anchor.api.sep.sep12.Sep12Status.ACCEPTED
 import org.stellar.anchor.api.sep.sep12.Sep12Status.NEEDS_INFO
+import org.stellar.anchor.client.ClientConfig
 import org.stellar.anchor.client.ClientConfig.CallbackUrls
 import org.stellar.anchor.client.CustodialClient
+import org.stellar.anchor.client.NonCustodialClient
 import org.stellar.anchor.platform.config.PropertySecretConfig
 import org.stellar.anchor.platform.data.JdbcSep12CallbackStatus
 import org.stellar.anchor.platform.data.JdbcSep12CallbackStatusRepo
@@ -65,13 +67,8 @@ class Sep12CallbackDeduplicationTest {
     wallet.shutdown()
   }
 
-  private fun handlerFor(clientName: String): ClientStatusCallbackHandler {
-    val secretConfig = mockk<PropertySecretConfig>()
-    secretConfig.setupMock()
-    val sep6MoreInfoUrlConstructor = mockk<Sep6MoreInfoUrlConstructor>()
-    every { sep6MoreInfoUrlConstructor.construct(any(), any()) } returns "https://example.com"
-    return ClientStatusCallbackHandler(
-      secretConfig,
+  private fun handlerFor(clientName: String): ClientStatusCallbackHandler =
+    handlerFor(
       CustodialClient.builder()
         .name(clientName)
         .signingKeys(emptySet())
@@ -81,7 +78,17 @@ class Sep12CallbackDeduplicationTest {
             .sep12(wallet.url("/sep12").toString())
             .build()
         )
-        .build(),
+        .build()
+    )
+
+  private fun handlerFor(client: ClientConfig): ClientStatusCallbackHandler {
+    val secretConfig = mockk<PropertySecretConfig>()
+    secretConfig.setupMock()
+    val sep6MoreInfoUrlConstructor = mockk<Sep6MoreInfoUrlConstructor>()
+    every { sep6MoreInfoUrlConstructor.construct(any(), any()) } returns "https://example.com"
+    return ClientStatusCallbackHandler(
+      secretConfig,
+      client,
       mockk(),
       sep6MoreInfoUrlConstructor,
       mockk(),
@@ -92,7 +99,8 @@ class Sep12CallbackDeduplicationTest {
   private fun customerEvent(
     status: Sep12Status?,
     customerId: String? = "c-1",
-    clientName: String = "circle",
+    clientName: String? = "circle",
+    clientDomain: String? = null,
     message: String? = null,
   ): AnchorEvent =
     AnchorEvent.builder()
@@ -100,6 +108,7 @@ class Sep12CallbackDeduplicationTest {
       .sep("12")
       .type(AnchorEvent.Type.CUSTOMER_UPDATED)
       .clientName(clientName)
+      .clientDomain(clientDomain)
       .customer(
         Sep12GetCustomerResponse.builder().id(customerId).status(status).message(message).build()
       )
@@ -150,6 +159,24 @@ class Sep12CallbackDeduplicationTest {
     handlerFor("other").handleEvent(customerEvent(ACCEPTED, clientName = "other"))
 
     assertEquals(3, wallet.requestCount)
+  }
+
+  @Test
+  fun `events that carry only the client domain are deduplicated under the configured client`() {
+    walletAnswers(200, 200)
+    val client =
+      NonCustodialClient.builder()
+        .name("domain-wallet")
+        .domains(setOf("wallet.example.com"))
+        .callbackUrls(CallbackUrls.builder().sep12(wallet.url("/sep12").toString()).build())
+        .build()
+    val domainHandler = handlerFor(client)
+    val event = customerEvent(ACCEPTED, clientName = null, clientDomain = "wallet.example.com")
+
+    repeat(2) { assertTrue(domainHandler.handleEvent(event)) }
+
+    assertEquals(1, wallet.requestCount)
+    assertEquals(setOf(JdbcSep12CallbackStatus.Key("domain-wallet", "c-1")), rows.keys)
   }
 
   @Test
@@ -246,6 +273,7 @@ class Sep12CallbackDeduplicationTest {
             .startedAt(Instant.now())
             .build()
         )
+        .customer(Sep12GetCustomerResponse.builder().id("c-1").status(ACCEPTED).build())
         .build()
 
     repeat(2) { assertTrue(handler.handleEvent(event)) }
