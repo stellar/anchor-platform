@@ -15,8 +15,10 @@ class PlatformServerHealthTests {
   fun testHealth() {
     val response = platformApiClient.health(listOf("all"))
     Assertions.assertEquals(5, response.size)
-    Assertions.assertEquals(1L, response["number_of_checks"])
-    Assertions.assertNotNull(response["checks"])
+    Assertions.assertEquals(2L, response["number_of_checks"])
+    val checks = response["checks"] as Map<*, *>
+    Assertions.assertEquals(setOf("config", "event_queue"), checks.keys)
+    Assertions.assertEquals("GREEN", (checks["event_queue"] as Map<*, *>)["status"])
     Assertions.assertNotNull(response["started_at"])
     Assertions.assertNotNull(response["elapsed_time_ms"])
     Assertions.assertNotNull(response["number_of_checks"])

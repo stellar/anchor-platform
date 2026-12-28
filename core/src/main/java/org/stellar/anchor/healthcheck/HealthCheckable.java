@@ -34,7 +34,7 @@ public interface HealthCheckable extends Comparable<HealthCheckable> {
   enum Tags {
     ALL("all"),
     KAFKA("kafka"),
-    EVENT("evnet"),
+    EVENT("event"),
     CONFIG("config");
 
     private final String name;
