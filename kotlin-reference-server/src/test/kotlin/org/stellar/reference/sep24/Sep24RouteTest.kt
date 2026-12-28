@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.reference.data.Amount
 import org.stellar.reference.data.Transaction
 import org.stellar.reference.jwt.Sep24SessionToken
@@ -49,7 +50,7 @@ class Sep24RouteTest {
         status = "incomplete",
         kind = "deposit",
         amountExpected = Amount(asset = "stellar:native"),
-        destinationAccount = "GB4RHW4IBN2ML3LGXKSBPS4SKVFZW56G74RD5QZDYFFMXEFJEAJ6USNO",
+        destinationAccount = TestAccounts.DIRECT_PAYMENT_ACCOUNT_2,
       )
   }
 

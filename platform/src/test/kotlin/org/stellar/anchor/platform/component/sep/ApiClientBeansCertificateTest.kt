@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.callback.GetCustomerRequest
 import org.stellar.anchor.api.callback.GetRateRequest
 import org.stellar.anchor.api.callback.PutCustomerRequest
@@ -212,7 +213,7 @@ class ApiClientBeansCertificateTest {
       GetRateRequest.builder()
         .type(GetRateRequest.Type.INDICATIVE)
         .sellAsset("iso4217:USD")
-        .buyAsset("stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+        .buyAsset("stellar:USDC:${TestAccounts.USDC_ISSUER}")
         .sellAmount("100")
         .build()
 

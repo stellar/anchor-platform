@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.TestHelper.Companion.createWebAuthJwt
 import org.stellar.anchor.auth.AbstractJwt
 import org.stellar.anchor.auth.JwtService
@@ -33,7 +34,7 @@ import org.stellar.anchor.util.KeyUtil
 @Order(85)
 internal class WebAuthJwtFilterTest {
   companion object {
-    private const val PUBLIC_KEY = "GBJDSMTMG4YBP27ZILV665XBISBBNRP62YB7WZA2IQX2HIPK7ABLF4C2"
+    private const val PUBLIC_KEY = TestAccounts.USER_ACCOUNT_2
   }
 
   private lateinit var stellarNetworkConfig: StellarNetworkConfig

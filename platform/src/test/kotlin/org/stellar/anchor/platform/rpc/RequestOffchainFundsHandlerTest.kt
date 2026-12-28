@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.skyscreamer.jsonassert.JSONCompareMode
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.api.event.AnchorEvent.Type.TRANSACTION_STATUS_CHANGED
 import org.stellar.anchor.api.exception.BadRequestException
@@ -51,8 +52,7 @@ class RequestOffchainFundsHandlerTest {
     private val gson = GsonUtils.getInstance()
     private const val TX_ID = "testId"
     private const val FIAT_USD = "iso4217:USD"
-    private const val STELLAR_USDC =
-      "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val STELLAR_USDC = "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
     private const val FIAT_USD_CODE = "USD"
     private const val VALIDATION_ERROR_MESSAGE = "Invalid request"
   }

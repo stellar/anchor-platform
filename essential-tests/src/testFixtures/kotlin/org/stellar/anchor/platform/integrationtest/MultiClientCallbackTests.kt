@@ -14,6 +14,7 @@ import org.stellar.anchor.apiclient.PlatformApiClient
 import org.stellar.anchor.auth.AuthHelper
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.reference.wallet.WalletServerClient
 import org.stellar.walletsdk.asset.IssuedAssetId
@@ -113,9 +114,8 @@ class MultiClientCallbackTests : IntegrationTestBase(TestConfig()) {
 
   companion object {
     private const val CIRCLE_WALLET_PORT = 19091
-    private const val USDC_ISSUER = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
-    private const val WITHDRAW_SOURCE_ACCOUNT =
-      "GAIUIZPHLIHQEMNJGSZKCEUWHAZVGUZDBDMO2JXNAJZZZVNSVHQCEWJ4"
+    private val USDC_ISSUER = TestnetAccounts.USDC_ISSUER
+    private val WITHDRAW_SOURCE_ACCOUNT = TestnetAccounts.CUSTODIAL_CLIENT_DESTINATION
 
     private val WITHDRAW_REQUEST_JSON =
       """

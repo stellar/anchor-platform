@@ -29,6 +29,7 @@ import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypesScanne
 import org.springframework.orm.jpa.support.OpenEntityManagerInViewInterceptor
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter
 import org.springframework.web.context.request.ServletWebRequest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.exception.SepValidationException
 import org.stellar.anchor.api.platform.GetTransactionResponse
 import org.stellar.anchor.api.rpc.RpcErrorCode
@@ -124,10 +125,9 @@ class RpcBatchRejectedItemPostgresTest {
     private lateinit var context: AnnotationConfigApplicationContext
 
     private const val FIAT_USD = "iso4217:USD"
-    private const val STELLAR_USDC =
-      "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val STELLAR_USDC = "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
     private const val USDC_CODE = "USDC"
-    private const val USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val USDC_ISSUER = TestAccounts.CIRCLE_USDC_ISSUER_MAINNET
 
     private const val WEB_AUTH_ACCOUNT = "GWEBAUTHACCOUNT"
     // The destination the platform refuses for the first item (not the authenticated account).

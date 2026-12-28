@@ -27,6 +27,7 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.MoreInfoUrlConstructor
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.TestConstants.Companion.TEST_ACCOUNT
 import org.stellar.anchor.TestConstants.Companion.TEST_AMOUNT
 import org.stellar.anchor.TestConstants.Companion.TEST_ASSET
@@ -120,7 +121,7 @@ internal class Sep24ServiceTest {
         "price": "5.00",
         "sell_asset": "iso4217:USD",
         "sell_amount": "542",
-        "buy_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "buy_asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
         "buy_amount": "100",
         "fee": {
           "total": "42.00",
@@ -142,13 +143,13 @@ internal class Sep24ServiceTest {
         "expires_at": "2021-04-30T07:42:23",
         "total_price": "0.542",
         "price": "0.5",
-        "sell_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "sell_asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
         "sell_amount": "542",
         "buy_asset": "iso4217:USD",
         "buy_amount": "1000",
         "fee": {
           "total": "42",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
         },
         "creatorAccountId": "$TEST_ACCOUNT",
         "creatorMemo": "$TEST_MEMO",
@@ -167,13 +168,13 @@ internal class Sep24ServiceTest {
         "expires_at": "2099-04-30T07:42:23",
         "total_price": "0.542",
         "price": "0.5",
-        "sell_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "sell_asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
         "sell_amount": "$sellAmount",
         "buy_asset": "iso4217:USD",
         "buy_amount": "1000",
         "fee": {
           "total": "42",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}"
         },
         "creatorAccountId": "$TEST_ACCOUNT",
         "creatorMemo": "$TEST_MEMO",
@@ -194,7 +195,7 @@ internal class Sep24ServiceTest {
         "price": "5.00",
         "sell_asset": "iso4217:USD",
         "sell_amount": "542",
-        "buy_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "buy_asset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
         "buy_amount": "$buyAmount",
         "fee": {
           "total": "42.00",
@@ -258,7 +259,7 @@ internal class Sep24ServiceTest {
     every { clientService.getClientConfigBySigningKey(any()) } returns
       CustodialClient.builder()
         .name("referenceCustodial")
-        .signingKeys(setOf("GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"))
+        .signingKeys(setOf(TestAccounts.LEDGER_PAYMENT_DESTINATION))
         .allowAnyDestination(false)
         .build()
     calculator = ExchangeAmountsCalculator(sep38QuoteStore, Clock.systemUTC())
@@ -304,7 +305,7 @@ internal class Sep24ServiceTest {
     assertEquals("USDC", slotTxn.captured.requestAssetCode)
     assertEquals(
       slotTxn.captured.requestAssetIssuer,
-      "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+      TestAccounts.USDC_ISSUER,
     )
     assertEquals(TEST_ACCOUNT, slotTxn.captured.fromAccount)
     assertEquals(TEST_CLIENT_DOMAIN, slotTxn.captured.clientDomain)
@@ -322,10 +323,10 @@ internal class Sep24ServiceTest {
     assertEquals(TEST_ACCOUNT, decodedToken.sub)
     assertEquals(TEST_CLIENT_DOMAIN, decodedToken.claims()[CLIENT_DOMAIN])
     decodedToken.claims["data"]
-    assertEquals("GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO", decodedToken.sub)
+    assertEquals(TestAccounts.USER_ACCOUNT, decodedToken.sub)
     assertEquals("test.client.stellar.org", decodedToken.claims["client_domain"])
     assertEquals(
-      "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+      "stellar:USDC:${TestAccounts.USDC_ISSUER}",
       decodedToken.claims["asset"],
     )
   }
@@ -353,7 +354,7 @@ internal class Sep24ServiceTest {
     assertEquals("USDC", slotTxn.captured.requestAssetCode)
     assertEquals(
       slotTxn.captured.requestAssetIssuer,
-      "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+      TestAccounts.USDC_ISSUER,
     )
     assertEquals(TEST_ACCOUNT, slotTxn.captured.webAuthAccount)
     assertEquals(TEST_MEMO, slotTxn.captured.webAuthAccountMemo)
@@ -749,7 +750,7 @@ internal class Sep24ServiceTest {
   @Test
   fun `test withdraw to unknown account`() {
     val request = createTestTransactionRequest()
-    val unknownAccount = "GC6TP2RCW665CBOTMR5Q2JXNRK77FWV2FCTHNQXS3FNDMWZCGJBJ4QCY"
+    val unknownAccount = TestAccounts.OTHER_USER_ACCOUNT
     request["account"] = unknownAccount
 
     val ex =
@@ -767,11 +768,11 @@ internal class Sep24ServiceTest {
     val slotTxn = slot<Sep24Transaction>()
     every { txnStore.save(capture(slotTxn)) } returns null
 
-    val whitelistedAccount = "GC6TP2RCW665CBOTMR5Q2JXNRK77FWV2FCTHNQXS3FNDMWZCGJBJ4QCY"
+    val whitelistedAccount = TestAccounts.OTHER_USER_ACCOUNT
     every { clientService.getClientConfigBySigningKey(any()) } returns
       CustodialClient.builder()
         .name("referenceCustodial")
-        .signingKeys(setOf("GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"))
+        .signingKeys(setOf(TestAccounts.LEDGER_PAYMENT_DESTINATION))
         .allowAnyDestination(false)
         .destinationAccounts(setOf(whitelistedAccount))
         .build()
@@ -793,13 +794,13 @@ internal class Sep24ServiceTest {
 
   @Test
   fun `test withdraw from non-whitelisted account is rejected`() {
-    val nonWhitelistedAccount = "GC6TP2RCW665CBOTMR5Q2JXNRK77FWV2FCTHNQXS3FNDMWZCGJBJ4QCY"
+    val nonWhitelistedAccount = TestAccounts.OTHER_USER_ACCOUNT
     every { clientService.getClientConfigBySigningKey(any()) } returns
       CustodialClient.builder()
         .name("referenceCustodial")
-        .signingKeys(setOf("GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"))
+        .signingKeys(setOf(TestAccounts.LEDGER_PAYMENT_DESTINATION))
         .allowAnyDestination(false)
-        .destinationAccounts(setOf("GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"))
+        .destinationAccounts(setOf(TestAccounts.BAD_CHECKSUM_USER_ACCOUNT))
         .build()
     val request = createTestTransactionRequest()
     request["account"] = nonWhitelistedAccount
@@ -819,11 +820,11 @@ internal class Sep24ServiceTest {
     val slotTxn = slot<Sep24Transaction>()
     every { txnStore.save(capture(slotTxn)) } returns null
 
-    val anyAccount = "GC6TP2RCW665CBOTMR5Q2JXNRK77FWV2FCTHNQXS3FNDMWZCGJBJ4QCY"
+    val anyAccount = TestAccounts.OTHER_USER_ACCOUNT
     every { clientService.getClientConfigBySigningKey(any()) } returns
       CustodialClient.builder()
         .name("referenceCustodial")
-        .signingKeys(setOf("GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"))
+        .signingKeys(setOf(TestAccounts.LEDGER_PAYMENT_DESTINATION))
         .allowAnyDestination(true)
         .build()
     val request = createTestTransactionRequest()
@@ -1011,7 +1012,7 @@ internal class Sep24ServiceTest {
     assertEquals("USDC", slotTxn.captured.requestAssetCode)
     assertEquals(
       slotTxn.captured.requestAssetIssuer,
-      "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+      TestAccounts.USDC_ISSUER,
     )
     assertEquals(TEST_ACCOUNT, slotTxn.captured.webAuthAccount)
     assertEquals(TEST_MEMO, slotTxn.captured.webAuthAccountMemo)
@@ -1109,7 +1110,7 @@ internal class Sep24ServiceTest {
   @Test
   fun `test deposit to unknown account`() {
     val request = createTestTransactionRequest()
-    val unknownAccount = "GC6TP2RCW665CBOTMR5Q2JXNRK77FWV2FCTHNQXS3FNDMWZCGJBJ4QCY"
+    val unknownAccount = TestAccounts.OTHER_USER_ACCOUNT
     request["account"] = unknownAccount
 
     val ex =
@@ -1125,11 +1126,11 @@ internal class Sep24ServiceTest {
     val slotTxn = slot<Sep24Transaction>()
     every { txnStore.save(capture(slotTxn)) } returns null
 
-    val whitelistedAccount = "GC6TP2RCW665CBOTMR5Q2JXNRK77FWV2FCTHNQXS3FNDMWZCGJBJ4QCY"
+    val whitelistedAccount = TestAccounts.OTHER_USER_ACCOUNT
     every { clientService.getClientConfigBySigningKey(any()) } returns
       CustodialClient.builder()
         .name("referenceCustodial")
-        .signingKeys(setOf("GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"))
+        .signingKeys(setOf(TestAccounts.LEDGER_PAYMENT_DESTINATION))
         .allowAnyDestination(false)
         .destinationAccounts(setOf(whitelistedAccount))
         .build()
@@ -1267,10 +1268,7 @@ internal class Sep24ServiceTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-    strings =
-      ["stellar:native", "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"]
-  )
+  @ValueSource(strings = ["stellar:native", "stellar:USDC:${TestAccounts.USDC_ISSUER}"])
   fun `test find transactions with different asset code types`(assetCode: String) {
     every { txnStore.findTransactions(TEST_ACCOUNT, any(), any(), any(), any()) } returns
       createTestTransactions("deposit")
@@ -1464,7 +1462,7 @@ internal class Sep24ServiceTest {
   @ParameterizedTest
   @CsvSource(
     "USDC,USDC,",
-    "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP,USDC,GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "stellar:USDC:${TestAccounts.USDC_ISSUER},USDC,${TestAccounts.USDC_ISSUER}",
     "stellar:native,native,",
   )
   fun `test find transactions hands the store the parsed asset code and issuer`(
@@ -1548,11 +1546,11 @@ internal class Sep24ServiceTest {
       [
         "USDC,USDC,",
         "stellar:native,native,",
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP,USDC,GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestAccounts.USDC_ISSUER},USDC,${TestAccounts.USDC_ISSUER}",
         "stellar:USDC:,USDC,",
         "stellar:USDC::,USDC,",
         "stellar:,REJECTED,",
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP:x,REJECTED,",
+        "stellar:USDC:${TestAccounts.USDC_ISSUER}:x,REJECTED,",
         "x:stellar:USDC,REJECTED,",
         "'',REJECTED,",
         "BAD_ASSET_CODE,REJECTED,",

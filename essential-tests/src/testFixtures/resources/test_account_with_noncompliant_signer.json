@@ -1,34 +1,34 @@
 {
   "_links": {
     "self": {
-      "href": "https://horizon.stellar.org/accounts/GDFWZYGUNUFW4H3PP3DSNGTDFBUHO6NUFPQ6FAPMCKEJ6EHDKX2CV2IM"
+      "href": "https://horizon.stellar.org/accounts/%ACCOUNT_ID%"
     },
     "transactions": {
-      "href": "https://horizon.stellar.org/accounts/GDFWZYGUNUFW4H3PP3DSNGTDFBUHO6NUFPQ6FAPMCKEJ6EHDKX2CV2IM/transactions{?cursor,limit,order}",
+      "href": "https://horizon.stellar.org/accounts/%ACCOUNT_ID%/transactions{?cursor,limit,order}",
       "templated": true
     },
     "operations": {
-      "href": "https://horizon.stellar.org/accounts/GDFWZYGUNUFW4H3PP3DSNGTDFBUHO6NUFPQ6FAPMCKEJ6EHDKX2CV2IM/operations{?cursor,limit,order}",
+      "href": "https://horizon.stellar.org/accounts/%ACCOUNT_ID%/operations{?cursor,limit,order}",
       "templated": true
     },
     "payments": {
-      "href": "https://horizon.stellar.org/accounts/GDFWZYGUNUFW4H3PP3DSNGTDFBUHO6NUFPQ6FAPMCKEJ6EHDKX2CV2IM/payments{?cursor,limit,order}",
+      "href": "https://horizon.stellar.org/accounts/%ACCOUNT_ID%/payments{?cursor,limit,order}",
       "templated": true
     },
     "effects": {
-      "href": "https://horizon.stellar.org/accounts/GDFWZYGUNUFW4H3PP3DSNGTDFBUHO6NUFPQ6FAPMCKEJ6EHDKX2CV2IM/effects{?cursor,limit,order}",
+      "href": "https://horizon.stellar.org/accounts/%ACCOUNT_ID%/effects{?cursor,limit,order}",
       "templated": true
     },
     "offers": {
-      "href": "https://horizon.stellar.org/accounts/GDFWZYGUNUFW4H3PP3DSNGTDFBUHO6NUFPQ6FAPMCKEJ6EHDKX2CV2IM/offers{?cursor,limit,order}",
+      "href": "https://horizon.stellar.org/accounts/%ACCOUNT_ID%/offers{?cursor,limit,order}",
       "templated": true
     },
     "trades": {
-      "href": "https://horizon.stellar.org/accounts/GDFWZYGUNUFW4H3PP3DSNGTDFBUHO6NUFPQ6FAPMCKEJ6EHDKX2CV2IM/trades{?cursor,limit,order}",
+      "href": "https://horizon.stellar.org/accounts/%ACCOUNT_ID%/trades{?cursor,limit,order}",
       "templated": true
     },
     "data": {
-      "href": "https://horizon.stellar.org/accounts/GDFWZYGUNUFW4H3PP3DSNGTDFBUHO6NUFPQ6FAPMCKEJ6EHDKX2CV2IM/data/{key}",
+      "href": "https://horizon.stellar.org/accounts/%ACCOUNT_ID%/data/{key}",
       "templated": true
     }
   },
@@ -64,7 +64,7 @@
   "signers": [
     {
       "weight": 1,
-      "key": "GA2T6GR7VXXXBETTERSAFETHANSORRYXXXPROTECTEDBYLOBSTRVAULT",
+      "key": "%NONCOMPLIANT_SIGNER%",
       "type": "ed25519_public_key"
     },
     {

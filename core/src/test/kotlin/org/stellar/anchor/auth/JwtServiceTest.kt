@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.TestConstants.Companion.TEST_CLIENT_NAME
 import org.stellar.anchor.TestConstants.Companion.TEST_HOME_DOMAIN
 import org.stellar.anchor.api.exception.SepValidationException
@@ -35,7 +36,7 @@ internal class JwtServiceTest {
     val TEST_EXP = System.currentTimeMillis() / 1000 + 900
     const val TEST_JTI = "test_jti"
     const val TEST_CLIENT_DOMAIN = "test_client_domain"
-    const val TEST_ACCOUNT = "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO"
+    const val TEST_ACCOUNT = TestAccounts.USER_ACCOUNT
   }
 
   lateinit var secretConfig: SecretConfig

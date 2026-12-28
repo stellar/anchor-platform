@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.slf4j.Logger
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.TestConstants.Companion.TEST_ASSET
 import org.stellar.anchor.TestHelper
 import org.stellar.anchor.api.asset.DepositWithdrawOperation
@@ -229,7 +230,7 @@ class SepRequestValidatorTest {
   @ValueSource(
     strings =
       [
-        "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        TestAccounts.USDC_ISSUER,
         "MBFZNZTFSI6TWLVAID7VOLCIFX2PMUOS2X7U6H4TNK4PAPSHPWMMUAAAAAAAAAPCIA2IM",
         "CAASCQKVVBSLREPEUGPOTQZ4BC2NDBY2MW7B2LGIGFUPIY4Z3XUZRVTX",
       ]
@@ -390,7 +391,7 @@ class SepRequestValidatorTest {
   @Test
   fun `test validateDestinationAccount allows destination on client allowlist`() {
     val token = TestHelper.createWebAuthJwt()
-    val allowedAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val allowedAccount = TestAccounts.USDC_ISSUER
     val client =
       CustodialClient.builder()
         .name("test-client")
@@ -404,7 +405,7 @@ class SepRequestValidatorTest {
   @Test
   fun `test validateDestinationAccount allows destination when allowAnyDestination is true`() {
     val token = TestHelper.createWebAuthJwt()
-    val anyAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val anyAccount = TestAccounts.USDC_ISSUER
     val client = CustodialClient.builder().name("test-client").allowAnyDestination(true).build()
     every { clientService.getClientConfigBySigningKey(token.account) } returns client
 
@@ -414,7 +415,7 @@ class SepRequestValidatorTest {
   @Test
   fun `test validateDestinationAccount allows destination when allowAnyDestination is true even if destinationAccounts would not contain it`() {
     val token = TestHelper.createWebAuthJwt()
-    val destination = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val destination = TestAccounts.USDC_ISSUER
     val client =
       CustodialClient.builder()
         .name("test-client")
@@ -429,7 +430,7 @@ class SepRequestValidatorTest {
   @Test
   fun `test validateDestinationAccount rejects destination not on allowlist with account-not-allowed message`() {
     val token = TestHelper.createWebAuthJwt()
-    val attackerAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val attackerAccount = TestAccounts.USDC_ISSUER
     val client =
       CustodialClient.builder()
         .name("test-client")
@@ -447,7 +448,7 @@ class SepRequestValidatorTest {
   @Test
   fun `test validateDestinationAccount rejects empty destinationAccounts with token-mismatch message`() {
     val token = TestHelper.createWebAuthJwt()
-    val differentAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val differentAccount = TestAccounts.USDC_ISSUER
     val client =
       CustodialClient.builder()
         .name("test-client")
@@ -466,7 +467,7 @@ class SepRequestValidatorTest {
   @Test
   fun `test validateDestinationAccount rejects when client config is null and account differs`() {
     val token = TestHelper.createWebAuthJwt()
-    val differentAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val differentAccount = TestAccounts.USDC_ISSUER
     every { clientService.getClientConfigBySigningKey(token.account) } returns null
 
     val ex =
@@ -479,7 +480,7 @@ class SepRequestValidatorTest {
   @Test
   fun `test validateDestinationAccount rejects when client has no allowlist and allowAnyDestination is false`() {
     val token = TestHelper.createWebAuthJwt()
-    val differentAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val differentAccount = TestAccounts.USDC_ISSUER
     val client = CustodialClient.builder().name("test-client").allowAnyDestination(false).build()
     every { clientService.getClientConfigBySigningKey(token.account) } returns client
 
@@ -500,7 +501,7 @@ class SepRequestValidatorTest {
   @Test
   fun `test validateDestinationAccount accepts muxed destination when allowlist holds the base address`() {
     val token = TestHelper.createWebAuthJwt()
-    val allowedBase = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val allowedBase = TestAccounts.USDC_ISSUER
     val muxedDestination =
       org.stellar.sdk.MuxedAccount(allowedBase, java.math.BigInteger.valueOf(42L)).address
     val client =
@@ -513,7 +514,7 @@ class SepRequestValidatorTest {
   @Test
   fun `test validateDestinationAccount rejects muxed destination not on allowlist`() {
     val token = TestHelper.createWebAuthJwt()
-    val allowedBase = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val allowedBase = TestAccounts.USDC_ISSUER
     val muxedDestination =
       org.stellar.sdk.MuxedAccount(allowedBase, java.math.BigInteger.valueOf(42L)).address
     val client =
@@ -556,7 +557,7 @@ class SepRequestValidatorTest {
       org.stellar.sdk
         .MuxedAccount(TestHelper.TEST_ACCOUNT, java.math.BigInteger.valueOf(5L))
         .address
-    val allowedAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val allowedAccount = TestAccounts.USDC_ISSUER
     val client =
       CustodialClient.builder()
         .name("test-client")
@@ -573,7 +574,7 @@ class SepRequestValidatorTest {
       org.stellar.sdk
         .MuxedAccount(TestHelper.TEST_ACCOUNT, java.math.BigInteger.valueOf(3L))
         .address
-    val allowedBase = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val allowedBase = TestAccounts.USDC_ISSUER
     val muxedDestination =
       org.stellar.sdk.MuxedAccount(allowedBase, java.math.BigInteger.valueOf(99L)).address
     val client =
@@ -589,7 +590,7 @@ class SepRequestValidatorTest {
       org.stellar.sdk
         .MuxedAccount(TestHelper.TEST_ACCOUNT, java.math.BigInteger.valueOf(4L))
         .address
-    val attackerBase = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val attackerBase = TestAccounts.USDC_ISSUER
     val muxedAttacker =
       org.stellar.sdk.MuxedAccount(attackerBase, java.math.BigInteger.valueOf(1L)).address
     val client =
@@ -746,7 +747,7 @@ class SepRequestValidatorTest {
   @LockAndMockStatic([Log::class])
   fun `test a destination refused by the allow list is logged in its short form`() {
     val lines = captureLog()
-    val destination = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val destination = TestAccounts.USDC_ISSUER
     val client =
       CustodialClient.builder()
         .name("test-client")
@@ -773,7 +774,7 @@ class SepRequestValidatorTest {
   @LockAndMockStatic([Log::class])
   fun `test a destination that does not match the token is logged in its short form`() {
     val lines = captureLog()
-    val destination = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val destination = TestAccounts.USDC_ISSUER
     every { clientService.getClientConfigBySigningKey(TestHelper.TEST_ACCOUNT) } returns null
 
     assertThrows<SepValidationException> {

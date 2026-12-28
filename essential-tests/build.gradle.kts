@@ -33,6 +33,7 @@ dependencies {
 
   // project dependencies
   testFixturesImplementation(project(":api-schema"))
+  testFixturesImplementation(testFixtures(project(":api-schema")))
   testFixturesImplementation(project(":core"))
   testFixturesImplementation(project(":platform"))
   testFixturesImplementation(project(":kotlin-reference-server"))
