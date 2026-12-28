@@ -1,7 +1,6 @@
 package org.stellar.anchor.platform.config;
 
 import static java.lang.String.*;
-import static org.springframework.validation.ValidationUtils.rejectIfEmptyOrWhitespace;
 import static org.stellar.anchor.platform.utils.ResourceHelper.*;
 import static org.stellar.anchor.util.StringHelper.isEmpty;
 
@@ -16,8 +15,6 @@ import org.stellar.anchor.config.event.*;
 public class PropertyQueueConfig implements QueueConfig, Validator {
   QueueType type;
   KafkaConfig kafka;
-  SqsConfig sqs;
-  MskConfig msk;
 
   @Override
   public boolean supports(@NotNull Class<?> clazz) {
@@ -29,8 +26,7 @@ public class PropertyQueueConfig implements QueueConfig, Validator {
     PropertyQueueConfig config = (PropertyQueueConfig) target;
     if (config.getType() == null) {
       errors.reject(
-          "queue-type-empty",
-          "queue.type is not defined. Please specify the type: KAFKA, SQS, or MSK");
+          "queue-type-empty", "queue.type is not defined. Please specify the type: KAFKA");
       return;
     }
 
@@ -38,14 +34,8 @@ public class PropertyQueueConfig implements QueueConfig, Validator {
       case KAFKA:
         validateKafka(config, errors);
         break;
-      case SQS:
-        validateSqs(config, errors);
-        break;
-      case MSK:
-        validateMsk(config, errors);
-        break;
       default:
-        errors.reject("invalidType-queue-type", "queue.type must be one of 'KAFKA', 'SQS', or MSK");
+        errors.reject("invalidType-queue-type", "queue.type must be 'KAFKA'");
     }
   }
 
@@ -137,30 +127,6 @@ public class PropertyQueueConfig implements QueueConfig, Validator {
           }
         }
       }
-    }
-  }
-
-  void validateMsk(PropertyQueueConfig config, Errors errors) {
-    rejectIfEmptyOrWhitespace(errors, "msk.bootstrapServer", "msk-bootstrap-server-empty");
-
-    if (config.msk.retries < 0) {
-      errors.reject("msk-retries-invalid", "events.publisher.msk.retries must be greater than 0");
-    }
-
-    if (config.msk.lingerMs < 0) {
-      errors.reject(
-          "msk-linger-ms-invalid", "events.publisher.msk.linger_ms must be greater than 0");
-    }
-
-    if (config.msk.batchSize < 0) {
-      errors.reject(
-          "msk-batch-size-invalid", "events.publisher.msk.batch_size must be greater than 0");
-    }
-  }
-
-  void validateSqs(PropertyQueueConfig config, Errors errors) {
-    if (isEmpty(config.getSqs().awsRegion)) {
-      errors.reject("sqs-aws-region-empty", "events.publisher.sqs.aws_region must be defined");
     }
   }
 }

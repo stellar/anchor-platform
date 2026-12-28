@@ -676,7 +676,7 @@ events:
   # The configuration of the event queue.
   queue:
     # The type of the queue.
-    # `type` can be one of: kafka, sqs, msk
+    # `type` must be `kafka`, the only supported queue.
     type: kafka
     # If the value of `events.publisher.type` is `kafka`, the `events.publisher.kafka` field must be defined.
     kafka:
@@ -727,36 +727,6 @@ events:
       ssl_keystore_location:
       # The SSL truststore location. The file path to the truststore file (jks).
       ssl_truststore_location:
-
-    # If the value of `publisher.type` is "sqs", the `events.publisher.sqs` field must be defined.
-    sqs:
-      # Use IAM authentication for AWS MSK or AWS SQS.
-      # SQS FIFO queues should be pre-created in AWS (Anchor Platform will not create them)
-      # If true, please follow the `Set up AWS Credentials and Region for Development`
-      # at https://docs.aws.amazon.com/sdk-for-java/v1/developer-guide/setup-credentials.html
-      use_IAM: false
-      # AWS region for the queue. Can also be defined as environment variable: AWS_REGION
-      aws_region: us-east-1
-    # If the value of `publisher.type` is "msk", the `events.publisher.msk` field must be defined.
-    msk:
-      # Use IAM authentication for AWS MSK or AWS SQS.
-      # SQS FIFO queues should be pre-created in AWS (Anchor Platform will not create them)
-      #
-      # If true, please follow the `Set up AWS Credentials and Region for Development`
-      # at https://docs.aws.amazon.com/sdk-for-java/v1/developer-guide/setup-credentials.html
-      use_IAM: false
-      # The Kafka server used to bootstrap setup in AWS
-      # AWS credentials.
-      # https://docs.aws.amazon.com/msk/latest/developerguide/port-info.html
-      bootstrap_server: # b-1-public.democluster1.w7j4hi.c25.kafka.us-east-1.amazonaws.com:9198
-      # The client ID. If left empty, it is randomly generated.
-      client_id:
-      # Determines how many times the producer will attempt to send a message before marking it as failed.
-      retries: 1
-      # Determines the time to wait before sending messages out to Kafka.
-      linger_ms: 1000
-      # Determines the maximum amount of data to be collected before sending the batch.
-      batch_size: 10
 
 #########################
 # Assets Configuration

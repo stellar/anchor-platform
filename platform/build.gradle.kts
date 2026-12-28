@@ -28,9 +28,7 @@ dependencies {
   implementation("org.springframework.boot:spring-boot-starter-aop")
   implementation("org.springframework.boot:spring-boot-starter-validation")
 
-  implementation(libs.aws.iam.auth)
   implementation(libs.aws.rds)
-  implementation(libs.aws.sqs)
   implementation(libs.bcastle)
   implementation(libs.bcutil)
   implementation(libs.commons.beanutils)

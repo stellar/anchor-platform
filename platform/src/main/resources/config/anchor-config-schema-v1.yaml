@@ -44,14 +44,6 @@ events.queue.kafka.security_protocol:
 events.queue.kafka.ssl_keystore_location:
 events.queue.kafka.ssl_truststore_location:
 events.queue.kafka.ssl_verify_cert:
-events.queue.msk.batch_size:
-events.queue.msk.bootstrap_server:
-events.queue.msk.client_id:
-events.queue.msk.linger_ms:
-events.queue.msk.retries:
-events.queue.msk.use_iam:
-events.queue.sqs.aws_region:
-events.queue.sqs.use_iam:
 events.queue.type:
 languages:
 metrics.enabled:
