@@ -14,6 +14,9 @@ jobs:
   rust_build:
     uses: ./.github/workflows/sub_rust_build.yml
 
+  helm_check:
+    uses: ./.github/workflows/sub_helm_check.yml
+
   tests:
     needs: [ gradle_build ]
     uses: ./.github/workflows/tests.yml
@@ -31,7 +34,7 @@ jobs:
 
   complete:
     if: always()
-    needs: [ gradle_build, tests, rust_build ]
+    needs: [ gradle_build, tests, rust_build, helm_check ]
     runs-on: ubuntu-24.04
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
