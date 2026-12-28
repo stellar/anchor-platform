@@ -32,16 +32,17 @@ spec:
             - name: http
               containerPort: {{ .Values.services.observer.containerPort | default 8083 }}
               protocol: TCP
+          # The startup and liveness probes leave the event queue check out: a restart does not bring Kafka back.
           startupProbe:
             httpGet:
-              path: /health
+              path: /health?checks=config,event
               port: {{ .Values.services.observer.containerPort | default 8083 }}
             initialDelaySeconds: 120
             failureThreshold: 10
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /health
+              path: /health?checks=config,event
               port: {{ .Values.services.observer.containerPort | default 8083 }}
             initialDelaySeconds: 120
             failureThreshold: 2

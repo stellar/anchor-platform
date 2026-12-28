@@ -68,6 +68,12 @@ dependencies {
 }
 
 tasks.test {
+  // DocsLinksTest reads these files.
+  inputs
+    .files(rootProject.fileTree("docs"), rootProject.file("README.md"))
+    .withPropertyName("docsAndReadme")
+    .withPathSensitivity(PathSensitivity.RELATIVE)
+
   // TestAccountsGuardTest reads the tests of every module: run it again when any of them changes.
   inputs
     .files(

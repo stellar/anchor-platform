@@ -410,9 +410,9 @@ class SepMultipartLimitsTest {
         "multipart/form-data;boundary=B"
       )
 
-    assertEquals(500, response.status, response.body)
+    assertEquals(415, response.status, response.body)
     assertEquals(
-      """{"error":"Content-Type 'multipart/form-data;boundary=B' is not supported"}""",
+      """{"error":"Content-Type 'multipart/form-data;boundary=B' is not supported."}""",
       response.body
     )
     verify(exactly = 0) { sep10.validateChallenge(any()) }
