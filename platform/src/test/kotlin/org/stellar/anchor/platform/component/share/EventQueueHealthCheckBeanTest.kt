@@ -49,12 +49,11 @@ class EventQueueHealthCheckBeanTest {
         "events.queue.kafka.batch_size=10",
         "events.queue.kafka.poll_timeout_seconds=1",
         "events.queue.kafka.security_protocol=PLAINTEXT",
-        "events.queue.sqs.aws_region=us-east-1",
       )
   }
 
   @ParameterizedTest
-  @CsvSource("true,kafka,1", "true,KAFKA,1", "false,kafka,0", "true,sqs,0")
+  @CsvSource("true,kafka,1", "true,KAFKA,1", "false,kafka,0")
   fun `the check exists only when events are enabled with a kafka queue`(
     enabled: Boolean,
     type: String,
