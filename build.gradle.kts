@@ -231,9 +231,6 @@ subprojects {
           "junit.jupiter.testclass.order.default",
           "org.junit.jupiter.api.ClassOrderer\$OrderAnnotation")
 
-      exclude("**/AnchorPlatformCustodyEnd2EndTest**")
-      exclude("**/AnchorPlatformCustodyApiRpcEnd2EndTest**")
-
       testLogging {
         events("SKIPPED", "FAILED")
         showExceptions = true

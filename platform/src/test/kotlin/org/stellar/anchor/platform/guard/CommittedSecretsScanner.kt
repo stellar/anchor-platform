@@ -14,6 +14,24 @@ object CommittedSecretsScanner {
   private val SECRET_KEY =
     Regex("""^\s*"?([A-Za-z0-9_]*(?:_SECRET|_SEED|_JWT_KEY))"?\s*:\s*(.*)$""")
 
+  /** The first line of a PEM private key of any type: PKCS#8, encrypted, RSA, EC, OpenSSH, PGP. */
+  private val PRIVATE_KEY_HEADER = Regex("-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")
+
+  /** Key data. Without it the header is only a constant or a placeholder in a comment. */
+  private val KEY_BODY = Regex("[A-Za-z0-9+/=]{40}")
+
+  private val KEYSTORE_EXTENSIONS =
+    setOf("jks", "jceks", "bks", "keystore", "truststore", "p12", "pfx")
+
+  /**
+   * The key files of the local and CI Kafka SASL+SSL stack, the only ones allowed to stay until
+   * ANCHOR-1052 generates them. Do not add paths here.
+   */
+  internal val KAFKA_TEST_KEY_FILES =
+    listOf("kafka.key", "kafka.p12", "kafka.keystore.jks", "kafka.truststore.jks")
+      .map { "service-runner/src/main/resources/common/secrets/$it" }
+      .toSet()
+
   private val SKIPPED_DIRECTORIES = setOf("build", ".gradle", ".git", "node_modules")
 
   /** The trees that ship: every module's `src/main`, and the chart and example directories. */
@@ -67,6 +85,17 @@ object CommittedSecretsScanner {
       null
     }
 
+  /** The numbers of the lines where a PEM private key starts. */
+  private fun privateKeyLines(lines: List<String>): List<Int> {
+    val text = lines.joinToString("\n")
+    return PRIVATE_KEY_HEADER.findAll(text)
+      .filter { header ->
+        KEY_BODY.containsMatchIn(text.substring(header.range.last + 1).substringBefore("-----"))
+      }
+      .map { header -> text.substring(0, header.range.first).count { it == '\n' } + 1 }
+      .toList()
+  }
+
   fun scan(root: File): List<String> {
     val findings = mutableListOf<String>()
     scannedRoots(root)
@@ -74,7 +103,14 @@ object CommittedSecretsScanner {
       .forEach { file ->
         val name = file.relativeTo(root).path
         val isSecretStore = name.startsWith("helm-charts/secret-store/templates/")
-        file.readLines().forEachIndexed { index, line ->
+        val lines = file.readLines()
+        if (name !in KAFKA_TEST_KEY_FILES) {
+          if (file.extension.lowercase() in KEYSTORE_EXTENSIONS) {
+            findings += "$name: a keystore is committed"
+          }
+          privateKeyLines(lines).forEach { findings += "$name:$it: a PEM private key is committed" }
+        }
+        lines.forEachIndexed { index, line ->
           if (SEED.containsMatchIn(line)) {
             findings += "$name:${index + 1}: a Stellar secret seed is committed"
           }

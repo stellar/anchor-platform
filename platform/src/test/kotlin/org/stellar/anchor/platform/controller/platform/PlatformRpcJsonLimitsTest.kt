@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.test.web.servlet.setup.StandaloneMockMvcBuilder
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.rpc.RpcRequest
 import org.stellar.anchor.api.rpc.RpcResponse
 import org.stellar.anchor.platform.service.RpcService
@@ -137,7 +138,7 @@ class PlatformRpcJsonLimitsTest {
       val details =
         List(57) { """{"name":"fee-$it","description":"fee $it of request $i","amount":"$it.5"}""" }
       return """{"transaction":{"id":"tx-$i",
-        "amount_in":{"amount":"100","asset":"stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"},
+        "amount_in":{"amount":"100","asset":"stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"},
         "amount_out":{"amount":"99","asset":"iso4217:USD"},
         "amount_fee":{"amount":"1","asset":"iso4217:USD"},
         "fee_details":{"total":"1","asset":"iso4217:USD","details":[${details.joinToString(",")}]},

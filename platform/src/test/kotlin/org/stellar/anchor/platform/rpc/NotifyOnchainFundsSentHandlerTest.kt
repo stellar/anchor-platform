@@ -15,6 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.skyscreamer.jsonassert.JSONCompareMode
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.api.event.AnchorEvent.Type.TRANSACTION_STATUS_CHANGED
 import org.stellar.anchor.api.exception.LedgerException
@@ -77,8 +78,7 @@ class NotifyOnchainFundsSentHandlerTest {
     private const val STELLAR_TX_ID = "stellarTxId"
     private const val VALIDATION_ERROR_MESSAGE = "Invalid request"
     private const val TO_ACCOUNT = "testTo"
-    private const val USDC_CODE_ISSUER =
-      "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val USDC_CODE_ISSUER = "USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
     private const val STELLAR_USDC = "stellar:$USDC_CODE_ISSUER"
 
     private val gson = GsonUtils.getInstance()
@@ -662,8 +662,7 @@ class NotifyOnchainFundsSentHandlerTest {
 
   private val usdcXdr = org.stellar.sdk.Asset.create(USDC_CODE_ISSUER).toXdr()
   private val eurcXdr =
-    org.stellar.sdk.Asset.create("EURC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN")
-      .toXdr()
+    org.stellar.sdk.Asset.create("EURC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}").toXdr()
   private val receivedAt = Instant.parse("2023-05-09T09:00:00Z")
 
   /** A deposit that received the user's funds and now waits for the payout hash. */
@@ -806,7 +805,7 @@ class NotifyOnchainFundsSentHandlerTest {
   @CsvSource(value = ["24,deposit", "6,deposit"])
   @ParameterizedTest
   fun test_handle_accepts_payout_to_muxed_form_of_to_account(protocol: String, kind: String) {
-    val account = "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
+    val account = TestAccounts.OBSERVED_PAYMENT_DESTINATION
     val muxed = org.stellar.sdk.MuxedAccount(account, BigInteger.valueOf(42)).address
 
     val toBase = stubDeposit(protocol, kind, account)
@@ -867,7 +866,7 @@ private const val stellarTransactionRecord =
         "id": "12345",
         "amount": {
           "amount": "15.0000000",
-          "asset": "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+          "asset": "USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
         },
         "asset_type": "credit_alphanum4",
         "payment_type": "payment",

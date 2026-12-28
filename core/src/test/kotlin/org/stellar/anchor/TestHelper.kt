@@ -12,7 +12,7 @@ import org.stellar.sdk.MuxedAccount
 
 class TestHelper {
   companion object {
-    const val TEST_ACCOUNT = "GBJDSMTMG4YBP27ZILV665XBISBBNRP62YB7WZA2IQX2HIPK7ABLF4C2"
+    const val TEST_ACCOUNT = TestAccounts.USER_ACCOUNT_2
     const val TEST_MEMO = "123456"
 
     fun createWebAuthJwt(

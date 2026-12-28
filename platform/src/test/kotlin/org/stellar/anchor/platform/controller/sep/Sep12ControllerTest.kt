@@ -21,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile
 import org.springframework.web.multipart.MultipartHttpServletRequest
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.sep.sep12.Sep12CustomerRequestBase
 import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerRequest
 import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerResponse
@@ -65,7 +66,7 @@ class Sep12ControllerTest {
 
     val putCustomerRequest =
       Sep12PutCustomerRequest.builder()
-        .account("GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO")
+        .account(TestAccounts.USER_ACCOUNT)
         .type("sep31-sender")
         .firstName("Jamie")
         .bankAccountNumber("123456789")
@@ -105,7 +106,7 @@ class Sep12ControllerTest {
     every { request.getAttribute(JWT_TOKEN) } returns mockk<WebAuthJwt>(relaxed = true)
     every { request.parameterMap } returns
       mapOf(
-        "account" to arrayOf("GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO"),
+        "account" to arrayOf(TestAccounts.USER_ACCOUNT),
         "type" to arrayOf("sep31-sender"),
         "first_name" to arrayOf("Jamie"),
         "bank_account_number" to arrayOf("987654321"),

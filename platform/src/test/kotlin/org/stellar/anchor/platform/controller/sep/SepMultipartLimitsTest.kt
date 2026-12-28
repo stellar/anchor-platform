@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerRequest
 import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerResponse
 import org.stellar.anchor.platform.config.SepServerConfig
@@ -420,7 +421,7 @@ class SepMultipartLimitsTest {
   // MPROUTE-02
   @Test
   fun `GET auth with a multipart body answers as without a body`() {
-    val account = "GBDKQ7WGJTTALCH7RPRNUUUTPTRF5NTFMPPGB5FAPQPYUYWJNP3DDSZ4"
+    val account = TestAccounts.BAD_CHECKSUM_USER_ACCOUNT_2
     val parts =
       (0 until 100).joinToString("") { p ->
         "--B\r\nContent-Disposition: form-data; name=\"p$p\"\r\n" +
@@ -447,7 +448,7 @@ class SepMultipartLimitsTest {
   // MPROUTE-03
   @Test
   fun `DELETE customer with a multipart body hands its memo to the handler`() {
-    val account = "GBDKQ7WGJTTALCH7RPRNUUUTPTRF5NTFMPPGB5FAPQPYUYWJNP3DDSZ4"
+    val account = TestAccounts.BAD_CHECKSUM_USER_ACCOUNT_2
 
     val response =
       RawHttp.post(

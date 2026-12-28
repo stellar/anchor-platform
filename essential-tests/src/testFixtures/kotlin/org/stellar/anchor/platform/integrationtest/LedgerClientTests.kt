@@ -20,6 +20,7 @@ import org.stellar.anchor.ledger.LedgerClientHelper
 import org.stellar.anchor.ledger.StellarRpc
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.fundAccountWithFriendbot
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.sdk.*
@@ -34,7 +35,7 @@ import org.stellar.sdk.xdr.TransactionEnvelope
 @Execution(ExecutionMode.SAME_THREAD)
 class LedgerClientTests : IntegrationTestBase(TestConfig()) {
   private val stellarNetworkConfig = mockk<StellarNetworkConfig>()
-  private val trustlineTestAccount = "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+  private val trustlineTestAccount = TestnetAccounts.CLIENT_WALLET
   val gson = GsonUtils.getInstance()!!
   private lateinit var sourceKeypair: KeyPair
   private lateinit var destKeyPair: KeyPair
@@ -50,7 +51,7 @@ class LedgerClientTests : IntegrationTestBase(TestConfig()) {
       StellarNetworkConfig.DEFAULT_MAX_RESPONSE_BYTES
 
     sourceKeypair = KeyPair.random()
-    destKeyPair = KeyPair.fromAccountId("GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG")
+    destKeyPair = KeyPair.fromAccountId(TestnetAccounts.CLIENT_WALLET)
     prepareAccount(Server(stellarNetworkConfig.horizonUrl), sourceKeypair)
   }
 
@@ -67,14 +68,14 @@ class LedgerClientTests : IntegrationTestBase(TestConfig()) {
     assertTrue(
       ledgerClient.hasTrustline(
         trustlineTestAccount,
-        "USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "USDC:${TestnetAccounts.USDC_ISSUER}",
       )
     )
 
     assertFalse(
       ledgerClient.hasTrustline(
         trustlineTestAccount,
-        "JPY:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "JPY:${TestnetAccounts.USDC_ISSUER}",
       )
     )
   }
@@ -148,7 +149,7 @@ class LedgerClientTests : IntegrationTestBase(TestConfig()) {
 private val expectedAccount =
   """
 {
-  "accountId": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+  "accountId": "${TestnetAccounts.CLIENT_WALLET}",
   "thresholds": {
     "low": 0,
     "medium": 0,
@@ -156,17 +157,17 @@ private val expectedAccount =
   },
   "signers": [
     {
-      "key": "GATEYCIMJZ2F6Y437QSYH4XFQ6HLD5YP4MBJZFFPZVEQDJOY4QTCB7BB",
+      "key": "${TestnetAccounts.CLIENT_WALLET_EXTRA_SIGNER_2}",
       "type": "SIGNER_KEY_TYPE_ED25519",
       "weight": 1
     },
     {
-      "key": "GC6X2ANA2OS3O2ESHUV6X44NH6J46EP2EO2JB7563Y7DYOIXFKHMHJ5O",
+      "key": "${TestnetAccounts.CLIENT_WALLET_EXTRA_SIGNER_1}",
       "type": "SIGNER_KEY_TYPE_ED25519",
       "weight": 1
     },
     {
-      "key": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG",
+      "key": "${TestnetAccounts.CLIENT_WALLET}",
       "type": "SIGNER_KEY_TYPE_ED25519",
       "weight": 1
     }

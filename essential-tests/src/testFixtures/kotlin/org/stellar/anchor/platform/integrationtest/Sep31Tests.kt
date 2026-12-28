@@ -38,6 +38,7 @@ import org.stellar.anchor.client.Sep31Client
 import org.stellar.anchor.client.Sep38Client
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.gson
 import org.stellar.anchor.platform.integrationtest.Sep12Tests.Companion.testCustomer1Json
 import org.stellar.anchor.platform.integrationtest.Sep12Tests.Companion.testCustomer2Json
@@ -360,9 +361,9 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
     // Create asset quote
     val quote =
       sep38Client.postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
-        "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
       )
 
     // POST Sep31 transaction
@@ -993,13 +994,13 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
   }
 }
 
-private const val srtAssetIssuer = "GCDNJUBQSX7AJWLJACMJ7I4BC3Z47BQUTMHEICZLE6MU4KQBRYG5JY6B"
+private val srtAssetIssuer = TestnetAccounts.SRT_ISSUER
 
-private const val postTxnRequest =
+private val postTxnRequest =
   """{
     "amount": "10",
     "asset_code": "USDC",
-    "asset_issuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "asset_issuer": "${TestnetAccounts.USDC_ISSUER}",
     "receiver_id": "MOCK_RECEIVER_ID",
     "sender_id": "MOCK_SENDER_ID",
     "funding_method": "SEPA",
@@ -1012,18 +1013,18 @@ private const val postTxnRequest =
     }
 }"""
 
-private const val expectedTxn =
+private val expectedTxn =
   """
   {
   "transaction": {
     "status": "pending_receiver",
     "amount_in": "10",
-    "amount_in_asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "amount_in_asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
     "amount_out": "1071.4286",
-    "amount_out_asset": "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "amount_out_asset": "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
     "fee_details": {
       "total": "1.00",
-      "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+      "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
       "details": [
         {
           "name": "Sell fee",
@@ -1085,7 +1086,7 @@ private const val expectedSep31Info =
   }
   """
 
-private const val patchRequest =
+private val patchRequest =
   """
 {
   "records": [
@@ -1097,33 +1098,33 @@ private const val patchRequest =
         "refunds": {
           "amount_refunded": {
             "amount": "1",
-            "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+            "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
           },
           "amount_fee": {
             "amount": "0.1",
-            "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+            "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
           },
           "payments": [
             {
               "id": 1,
               "amount": {
                 "amount": "0.6",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee": {
                 "amount": "0.1",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               }
             },
             {
               "id": 2,
               "amount": {
                 "amount": "0.4",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               },
               "fee": {
                 "amount": "0",
-                "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
               }
             }
           ]
@@ -1134,7 +1135,7 @@ private const val patchRequest =
 }      
 """
 
-private const val expectedAfterPatch =
+private val expectedAfterPatch =
   """
   {
   "sep": "31",
@@ -1142,29 +1143,29 @@ private const val expectedAfterPatch =
   "status": "completed",
   "amount_expected": {
     "amount": "10",
-    "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
   },
   "amount_in": {
     "amount": "10",
-    "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
   },
   "amount_out": {
     "amount": "1071.4286",
-    "asset": "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    "asset": "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}"
   },
   "fee_details": {
     "total": "1.00",
-    "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
   },
   "message": "this is the message",
   "refunds": {
     "amount_refunded": {
       "amount": "1",
-      "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+      "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
     },
     "amount_fee": {
       "amount": "0.1",
-      "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+      "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
     },
     "payments": [
       {
@@ -1172,11 +1173,11 @@ private const val expectedAfterPatch =
         "id_type": "stellar",
         "amount": {
           "amount": "0.6",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         },
         "fee": {
           "amount": "0.1",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         }
       },
       {
@@ -1184,11 +1185,11 @@ private const val expectedAfterPatch =
         "id_type": "stellar",
         "amount": {
           "amount": "0.4",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         },
         "fee": {
           "amount": "0",
-          "asset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+          "asset": "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
         }
       }
     ]
@@ -1200,7 +1201,7 @@ private const val expectedAfterPatch =
     }
   },
   "creator": {
-    "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+    "account": "${TestnetAccounts.CLIENT_WALLET}"
   }
 }
 """

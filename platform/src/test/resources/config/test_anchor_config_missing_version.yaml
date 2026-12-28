@@ -4,7 +4,7 @@ clients:
   - name: vibrant
     type: noncustodial
     domain: vibrant.co
-    signing_key: GA22WORKYRXB6AW7XR5GIOAOQUY4KKCENEAI34FN3KJNWHKDZTZSVLTU
+    signing_key: GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR
   - name: lobstr
     type: noncustodial
     domain: lobstr.co
