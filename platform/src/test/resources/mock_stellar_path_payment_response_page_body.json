@@ -33,7 +33,7 @@
         "id": "3838562596294657",
         "paging_token": "3838562596294657",
         "transaction_successful": true,
-        "source_account": "GAC2OWWDD75GCP4II35UCLYA7JB6LDDZUBZQLYANAVIHIRJAAQBSCL2S",
+        "source_account": "GAS4OW4HKJCC2D6VWUHVFR3MJRRVQBXBFQ3LCZJXBR7TWOOBJWE4SRWZ",
         "type": "path_payment_strict_send",
         "type_i": 13,
         "created_at": "2022-02-07T18:02:16Z",
@@ -41,14 +41,14 @@
         "asset_type": "credit_alphanum4",
         "asset_code": "USDC",
         "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-        "from": "GAC2OWWDD75GCP4II35UCLYA7JB6LDDZUBZQLYANAVIHIRJAAQBSCL2S",
-        "to": "GAYF33NNNMI2Z6VNRFXQ64D4E4SF77PM46NW3ZUZEEU5X7FCHAZCMHKU",
+        "from": "GAS4OW4HKJCC2D6VWUHVFR3MJRRVQBXBFQ3LCZJXBR7TWOOBJWE4SRWZ",
+        "to": "GBQC7NCZMQIPWN6ASUJYIDKDPRK34IOIZNQE5WOHPQH536VMOMQVJTN7",
         "amount": "1.5000000",
         "path": [
           {
             "asset_type": "credit_alphanum4",
             "asset_code": "BRL",
-            "asset_issuer": "GDVKY2GU2DRXWTBEYJJWSFXIGBZV6AZNBVVSUHEPZI54LIS6BA7DVVSP"
+            "asset_issuer": "GDJJES5JOST5VTBLDVVQRAW26LZ5IIJJFVN5IJOMICM73HLGGB3G74SS"
           },
           {
             "asset_type": "native"
@@ -58,7 +58,7 @@
         "destination_min": "1.4000000",
         "source_asset_type": "credit_alphanum4",
         "source_asset_code": "BRL",
-        "source_asset_issuer": "GDVKY2GU2DRXWTBEYJJWSFXIGBZV6AZNBVVSUHEPZI54LIS6BA7DVVSP"
+        "source_asset_issuer": "GDJJES5JOST5VTBLDVVQRAW26LZ5IIJJFVN5IJOMICM73HLGGB3G74SS"
       }
     ]
   }

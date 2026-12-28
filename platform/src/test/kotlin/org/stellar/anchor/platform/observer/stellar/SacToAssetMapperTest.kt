@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.sdk.Address
 import org.stellar.sdk.Asset
 import org.stellar.sdk.SorobanServer
@@ -153,4 +154,4 @@ class SacToAssetMapperTest {
 }
 
 private const val SAC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
-private const val USDC = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+private const val USDC = "USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"

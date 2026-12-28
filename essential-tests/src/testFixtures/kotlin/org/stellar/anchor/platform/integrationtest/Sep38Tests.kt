@@ -26,6 +26,7 @@ import org.stellar.anchor.client.Sep6Client
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
 import org.stellar.anchor.platform.TestSecrets.CLIENT_WALLET_SECRET
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.integrationtest.Sep12Tests.Companion.testCustomer1Json
 import org.stellar.anchor.platform.integrationtest.Sep12Tests.Companion.testCustomer2Json
 import org.stellar.anchor.platform.printRequest
@@ -67,7 +68,7 @@ class Sep38Tests : IntegrationTestBase(TestConfig()) {
       sep38Client.getPrice(
         "iso4217:USD",
         "100",
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         SEP31,
       )
     assertEquals(price.sellAmount, "100")
@@ -89,7 +90,7 @@ class Sep38Tests : IntegrationTestBase(TestConfig()) {
       sep38Client.postQuote(
         "iso4217:USD",
         "100",
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         SEP31,
       )
     assertEquals(postQuote.sellAmount, "100")
@@ -101,16 +102,13 @@ class Sep38Tests : IntegrationTestBase(TestConfig()) {
       sep38Client.postQuote(
         "iso4217:USD",
         "100",
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         SEP31,
         expireAfter = expireAfter,
       )
     assertEquals(postQuote.sellAmount, "100")
     assertEquals(postQuote.sellAsset, "iso4217:USD")
-    assertEquals(
-      postQuote.buyAsset,
-      "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
-    )
+    assertEquals(postQuote.buyAsset, "stellar:USDC:${TestnetAccounts.USDC_ISSUER}")
 
     // GET {SEP38}/quote/{id}
     printRequest("Calling GET /quote")
@@ -134,9 +132,9 @@ class Sep38Tests : IntegrationTestBase(TestConfig()) {
     // Create a firm quote
     val quote =
       sep38Client.postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
-        "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
       )
 
     // First use: SEP-31 transaction — must succeed and consume the quote
@@ -144,7 +142,7 @@ class Sep38Tests : IntegrationTestBase(TestConfig()) {
       Sep31PostTransactionRequest().apply {
         amount = "10"
         assetCode = "USDC"
-        assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        assetIssuer = TestnetAccounts.USDC_ISSUER
         senderId = sender.id
         receiverId = receiver.id
         quoteId = quote.id
@@ -214,16 +212,16 @@ class Sep38Tests : IntegrationTestBase(TestConfig()) {
 
     val quote =
       sep38Client.postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
-        "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
       )
 
     val txnRequest =
       Sep31PostTransactionRequest().apply {
         amount = "10"
         assetCode = "USDC"
-        assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+        assetIssuer = TestnetAccounts.USDC_ISSUER
         senderId = sender.id
         receiverId = receiver.id
         quoteId = quote.id
@@ -286,7 +284,7 @@ class Sep38Tests : IntegrationTestBase(TestConfig()) {
     }
   }
 
-  private val usdcAsset = "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+  private val usdcAsset = "stellar:USDC:${TestnetAccounts.USDC_ISSUER}"
   private val usdAsset = "iso4217:USD"
   private val unknownQuoteId = "00000000-0000-4000-8000-000000000000"
   private val quoteBody =
@@ -497,8 +495,8 @@ class Sep38Tests : IntegrationTestBase(TestConfig()) {
 
     val wantDecimals =
       mapOf(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP" to 7,
-        "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" to 4,
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}" to 7,
+        "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}" to 4,
         "stellar:native" to 7,
       )
     assertEquals(wantDecimals.keys, prices.buyAssets.map { it.asset }.toSet())

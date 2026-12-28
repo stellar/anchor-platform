@@ -3,11 +3,11 @@ package org.stellar.anchor.api.shared
 import java.time.Instant
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 
 class StellarTransactionTest {
   companion object {
-    private const val stellarUSDC =
-      "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    private const val stellarUSDC = "stellar:USDC:${TestAccounts.USDC_ISSUER}"
   }
 
   private val createdAt = Instant.now()
@@ -16,24 +16,24 @@ class StellarTransactionTest {
       .id("1111")
       .amount(Amount("100.0000", stellarUSDC))
       .paymentType(StellarPayment.Type.PAYMENT)
-      .sourceAccount("GAS4OW4HKJCC2D6VWUHVFR3MJRRVQBXBFQ3LCZJXBR7TWOOBJWE4SRWZ")
-      .destinationAccount("GBQC7NCZMQIPWN6ASUJYIDKDPRK34IOIZNQE5WOHPQH536VMOMQVJTN7")
+      .sourceAccount(TestAccounts.PAYMENT_SOURCE)
+      .destinationAccount(TestAccounts.PAYMENT_DESTINATION)
       .build()
   private val mockPayment2 =
     StellarPayment.builder()
       .id("2222")
       .amount(Amount("200.0000", stellarUSDC))
       .paymentType(StellarPayment.Type.PAYMENT)
-      .sourceAccount("GAS4OW4HKJCC2D6VWUHVFR3MJRRVQBXBFQ3LCZJXBR7TWOOBJWE4SRWZ")
-      .destinationAccount("GBQC7NCZMQIPWN6ASUJYIDKDPRK34IOIZNQE5WOHPQH536VMOMQVJTN7")
+      .sourceAccount(TestAccounts.PAYMENT_SOURCE)
+      .destinationAccount(TestAccounts.PAYMENT_DESTINATION)
       .build()
   private val mockPayment3 =
     StellarPayment.builder()
       .id("3333")
       .amount(Amount("300.0000", stellarUSDC))
       .paymentType(StellarPayment.Type.PAYMENT)
-      .sourceAccount("GAS4OW4HKJCC2D6VWUHVFR3MJRRVQBXBFQ3LCZJXBR7TWOOBJWE4SRWZ")
-      .destinationAccount("GBQC7NCZMQIPWN6ASUJYIDKDPRK34IOIZNQE5WOHPQH536VMOMQVJTN7")
+      .sourceAccount(TestAccounts.PAYMENT_SOURCE)
+      .destinationAccount(TestAccounts.PAYMENT_DESTINATION)
       .build()
 
   @Test

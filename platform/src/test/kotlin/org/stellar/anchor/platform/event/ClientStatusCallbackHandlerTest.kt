@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.asset.AssetInfo
 import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.api.platform.GetTransactionResponse
@@ -86,8 +87,8 @@ class ClientStatusCallbackHandlerTest {
         .name("circle")
         .signingKeys(
           setOf(
-            "GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2",
-            "GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F",
+            TestAccounts.CUSTODIAL_SIGNING_KEY,
+            TestAccounts.CLIENT_SIGNING_KEY,
           )
         )
         .callbackUrls(
@@ -389,7 +390,7 @@ class ClientStatusCallbackHandlerTest {
       val client =
         CustodialClient.builder()
           .name("circle")
-          .signingKeys(setOf("GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2"))
+          .signingKeys(setOf(TestAccounts.CUSTODIAL_SIGNING_KEY))
           .callbackUrls(
             CallbackUrls.builder().sep24(server.url("/callback/sep24").toString()).build()
           )
@@ -427,7 +428,7 @@ class ClientStatusCallbackHandlerTest {
     val client =
       CustodialClient.builder()
         .name("circle")
-        .signingKeys(setOf("GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2"))
+        .signingKeys(setOf(TestAccounts.CUSTODIAL_SIGNING_KEY))
         .callbackUrls(
           CallbackUrls.builder().sep24(server.url("/callback/sep24").toString()).build()
         )
@@ -860,7 +861,7 @@ class ClientStatusCallbackHandlerTest {
       val circleClient =
         CustodialClient.builder()
           .name("circle")
-          .signingKeys(setOf("GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2"))
+          .signingKeys(setOf(TestAccounts.CUSTODIAL_SIGNING_KEY))
           .callbackUrls(
             CallbackUrls.builder().sep24(circleServer.url("/callback/sep24").toString()).build()
           )
@@ -871,7 +872,7 @@ class ClientStatusCallbackHandlerTest {
       val walletBClient =
         CustodialClient.builder()
           .name("wallet-b")
-          .signingKeys(setOf("GACYKME36AI6UYAV7A5ZUA6MG4C4K2VAPNYMW5YLOM6E7GS6FSHDPV4F"))
+          .signingKeys(setOf(TestAccounts.CLIENT_SIGNING_KEY))
           .callbackUrls(
             CallbackUrls.builder().sep24(walletBServer.url("/callback/sep24").toString()).build()
           )
@@ -941,7 +942,7 @@ class ClientStatusCallbackHandlerTest {
       val circleClient =
         CustodialClient.builder()
           .name("circle")
-          .signingKeys(setOf("GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2"))
+          .signingKeys(setOf(TestAccounts.CUSTODIAL_SIGNING_KEY))
           .callbackUrls(
             CallbackUrls.builder().sep31(server.url("/callback/sep31").toString()).build()
           )
@@ -1239,5 +1240,5 @@ object CallbackSigningProbe {
   }
 }
 
-private const val USDC_ISSUER = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+private const val USDC_ISSUER = TestAccounts.USDC_ISSUER
 private const val USDC_ID = "stellar:USDC:$USDC_ISSUER"

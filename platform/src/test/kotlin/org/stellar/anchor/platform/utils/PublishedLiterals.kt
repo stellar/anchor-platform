@@ -1,5 +1,6 @@
 package org.stellar.anchor.platform.utils
 
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.platform.config.PropertySecretConfig
 
 /**
@@ -33,5 +34,5 @@ object PublishedLiterals {
     )
 
   /** The SIGNING_KEY that the published default-profile seed derives to. */
-  const val SIGNING_KEY = "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
+  const val SIGNING_KEY = TestAccounts.ANCHOR_SIGNING_KEY
 }
