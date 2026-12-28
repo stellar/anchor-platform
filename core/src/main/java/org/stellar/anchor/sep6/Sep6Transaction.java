@@ -326,8 +326,8 @@ public interface Sep6Transaction extends SepTransaction {
   void setRefundMemoType(String refundMemoType);
 
   /**
-   * The id of the location the user chose to pick up cash. The anchor defines the ids; the platform
-   * stores and forwards the value unchanged.
+   * The id of the location the user chose to drop off or pick up cash. The anchor defines the ids;
+   * the platform stores and forwards the value unchanged.
    *
    * @return the location id.
    */

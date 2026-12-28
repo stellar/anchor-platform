@@ -63,7 +63,8 @@ public class Sep6Controller {
       @RequestParam(value = "amount", required = false) String amount,
       @RequestParam(value = "country_code", required = false) String countryCode,
       @RequestParam(value = "claimable_balances_supported", required = false)
-          String claimableBalancesSupported)
+          String claimableBalancesSupported,
+      @RequestParam(value = "location_id", required = false) String locationId)
       throws AnchorException {
     debugF("GET /deposit");
     WebAuthJwt token = SepRequestHelper.getToken(request);
@@ -83,6 +84,7 @@ public class Sep6Controller {
             .amount(amount)
             .countryCode(countryCode)
             .claimableBalancesSupported(parseFlag(claimableBalancesSupported))
+            .locationId(locationId)
             .requestClientIpAddress(getClientIpAddress(request))
             .build();
     return sep6Service.deposit(token, startDepositRequest);
@@ -107,7 +109,8 @@ public class Sep6Controller {
       @RequestParam(value = "lang", required = false) String lang,
       @RequestParam(value = "country_code", required = false) String countryCode,
       @RequestParam(value = "claimable_balances_supported", required = false)
-          String claimableBalancesSupported)
+          String claimableBalancesSupported,
+      @RequestParam(value = "location_id", required = false) String locationId)
       throws AnchorException {
     debugF("GET /deposit-exchange");
     WebAuthJwt token = SepRequestHelper.getToken(request);
@@ -126,6 +129,7 @@ public class Sep6Controller {
             .lang(lang)
             .countryCode(countryCode)
             .claimableBalancesSupported(parseFlag(claimableBalancesSupported))
+            .locationId(locationId)
             .requestClientIpAddress(getClientIpAddress(request))
             .build();
     return sep6Service.depositExchange(token, startDepositExchangeRequest);

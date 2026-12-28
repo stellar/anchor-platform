@@ -150,6 +150,7 @@ public class Sep6Service {
     String destinationAccount =
         StringHelper.isEmpty(request.getAccount()) ? token.getOwnerAccount() : request.getAccount();
     requestValidator.validateDestinationAccount(token, destinationAccount);
+    validateLocationId(request.getLocationId());
 
     String id = generateSepTransactionId();
     Sep6TransactionBuilder builder =
@@ -172,6 +173,7 @@ public class Sep6Service {
             .toAccount(destinationAccount)
             .clientDomain(token.getClientDomain())
             .clientName(token.getClientName())
+            .locationId(request.getLocationId())
             .requestClientIpAddress(request.getRequestClientIpAddress());
 
     if (accountType(token.getAccount()) == Contract) {
@@ -240,6 +242,7 @@ public class Sep6Service {
     String destinationAccount =
         StringHelper.isEmpty(request.getAccount()) ? token.getOwnerAccount() : request.getAccount();
     requestValidator.validateDestinationAccount(token, destinationAccount);
+    validateLocationId(request.getLocationId());
 
     Amounts amounts;
     if (request.getQuoteId() != null) {
@@ -302,6 +305,7 @@ public class Sep6Service {
             .clientDomain(token.getClientDomain())
             .clientName(token.getClientName())
             .quoteId(request.getQuoteId())
+            .locationId(request.getLocationId())
             .requestClientIpAddress(request.getRequestClientIpAddress());
 
     if (memo != null) {

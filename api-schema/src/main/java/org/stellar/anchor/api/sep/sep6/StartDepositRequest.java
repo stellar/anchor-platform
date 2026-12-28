@@ -70,6 +70,10 @@ public class StartDepositRequest {
   @SerializedName("claimable_balances_supported")
   Boolean claimableBalancesSupported;
 
+  /** The id of the location the user chose to drop off cash. The anchor defines the ids. */
+  @SerializedName("location_id")
+  String locationId;
+
   /** The request client IP address. */
   String requestClientIpAddress;
 }
