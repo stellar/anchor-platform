@@ -5,10 +5,11 @@
 * [How to contribute](#how-to-contribute)
     * [Set up the Development Environment](#set-up-the-development-environment)
     * [Git Guidelines](#git-guidelines)
+    * [Secret Management](#secret-management)
     * [Logging Guidelines](#logging-guidelines)
     * [Database Migration](#database-migration)
-    * [Publishing the SDK library to Maven Central](#publishing-the-sdk-library-to-maven-central)
-    * [Testing with AWS Services](#testing-with-aws-services)
+    * [Github Workflows](#github-workflows)
+    * [Flow Diagrams](#flow-diagrams)
 
 <!-- TOC -->
 
@@ -47,12 +48,7 @@ this topic.
 
 Please refer to [Github Workflows](E%20-%20Github%20Workflows.md) for information on how the Github workflows are setup.
 
-## Publishing the SDK library to Maven Central
+## Flow Diagrams
 
-Please refer to [Publishing the SDK](F%20-%20Publishing%20the%20SDK.md) for information on
-this topic.
-
-## Testing with AWS Services
-
-Please refer to [Testing with AWS Services](G%20-%20Testing%20with%20AWS%20Services.md) for
-information on this topic.
+The SEP-6 [deposit](../diagrams/sep6/deposit.md) and [withdraw](../diagrams/sep6/withdraw.md) diagrams show the calls
+between the wallet, the platform and the anchor.
