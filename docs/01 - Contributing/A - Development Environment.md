@@ -11,8 +11,11 @@
         * [Clean](#clean)
         * [Build](#build)
         * [Running Unit Tests](#running-unit-tests)
-        * [Running `docker compose` up for development](#running-docker-compose-up-for-development)
+        * [Running `docker compose start` for Kafka, Postgres, and SEP24 Reference UI](#running-docker-compose-start-for-kafka-postgres-and-sep24-reference-ui)
+        * [Running `docker compose stop` to shutdown Kafka, Postgres, and SEP24 Reference UI](#running-docker-compose-stop-to-shutdown-kafka-postgres-and-sep24-reference-ui)
         * [Starting all servers](#starting-all-servers)
+        * [Run essential tests](#run-essential-tests)
+        * [Starting the servers with a specific test profile](#starting-the-servers-with-a-specific-test-profile)
     * [Set up the Git Hooks](#set-up-the-git-hooks)
 * [Set up the Development Environment with IntelliJ IDEA](#set-up-the-development-environment-with-intellij-idea)
     * [Configuring Gradle on IntelliJ IDEA](#configuring-gradle-on-intellij-idea)
@@ -202,13 +205,17 @@ The project is mostly developed with IntelliJ, therefore we will only cover the 
 Several IntelliJ run configurations are provided to make it easier to run the project.
 
 - `Docker - Run Dev Stack - Kafka, Postgres, SEP24 Reference UI`: runs the development stack locally, using `docker-compose`.
-- `Test Profile: default`: runs the tests with the default profile.
-- `Test Profile: auth-apikey-platform`: runs the tests with the auth-apikey-platform profile.
-- `Test Profile: auth-jwt-platform`: runs the tests with the auth-jwt-platform profile.
-- `Test Profile: host-docker-internal`: runs the tests with the host-docker-internal profile.
+- `Test Profile: default`: starts the servers with the `default` profile.
+- `Test Profile: default - horizon`: starts the servers with the `default-horizon` profile.
+- `Test Profile: auth-apikey-platform`: starts the servers with the `auth-apikey-platform` profile.
+- `Test Profile: auth-jwt-platform`: starts the servers with the `auth-jwt-platform` profile.
+- `Test Profile: host.docker.internal`: starts the servers with the `default` profile. To use the `host-docker-internal`
+  profile, set `TEST_PROFILE_NAME=host-docker-internal`.
+- `Test Profile: kafka-sasl-ssl`: starts the servers with the `kafka-sasl-ssl` profile.
 - `Test Profile: deployment`: runs all servers so that all SEPs can be tested using the demo wallet.
 - `Sep Server: default`: runs the SEP server locally with `default` profile.
-- `Stellar Observer: default`: runs the Stellar Observer locally with `default` profile.
+- `Soroban Observer: default` and `Horizon Observer: default`: run the Stellar Observer locally with `default` profile.
+  Both read from Stellar RPC. To read from Horizon, set `TEST_PROFILE_NAME=default-horizon`.
 - `Platform Server: default`: runs the Platform server locally with `default` profile.
 - `Event Processing Server: default`: runs the Event Processing server locally with `default` profile.
 - `Reference Server: default`: runs the Reference server locally with `default` profile.
@@ -220,20 +227,24 @@ There are several test profiles that can be used to start the Anchor platform se
 the `service-runner/src/main/resources/profiles` folder.
 
 - `default`: starts all servers with the most commonly used configuration.
+- `default-horizon`: same as `default`, but reads from Horizon instead of Stellar RPC, with SEP-45 disabled.
 - `auth-apikey-platform`: starts the platform servers with the API key authentication enabled.
 - `auth-jwt-platform`: starts the platform servers with the JWT authentication enabled.
+- `clients-db`: starts the servers with the clients loaded from the database.
+- `host-docker-internal`: starts the servers with `host.docker.internal` as their host name.
+- `kafka-sasl-ssl`: starts the servers with SASL over TLS on the Kafka connection.
 - `deployment`: starts all servers so that all SEPs can be tested using the demo wallet.
 
 ## Development Scenarios
 
 ### How to debug the platform server
 
-If you would like to debug the Platform server, you can do so by running the
+If you would like to debug the Platform server, you can do so by running it from IntelliJ:
 
 - Make sure `docker` is available on your local machine.
 - Check if there are previous docker containers running on your machine. If there are, please stop and delete them.
 - Run `Docker - Run Dev Stack - Kafka, Postgres, SEP24 Reference UI` to start the development stack.
-- Debug `Sep Server: default` to start the SEP server.
+- Debug `Platform Server: default` to start the Platform server.
 
 ### Debug the integration tests or the end-to-end tests
 
