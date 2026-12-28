@@ -47,7 +47,7 @@ public interface JdbcSep6TransactionRepo
           + "t.memoType AS memoType, t.clientDomain AS clientDomain, "
           + "t.clientName AS clientName, t.quoteId AS quoteId, t.message AS message, "
           + "t.refunds AS refunds, t.refundMemo AS refundMemo, "
-          + "t.refundMemoType AS refundMemoType, "
+          + "t.refundMemoType AS refundMemoType, t.locationId AS locationId, "
           + "t.requiredInfoMessage AS requiredInfoMessage, "
           + "t.requiredInfoUpdates AS requiredInfoUpdates, "
           + "t.instructions AS instructions, t.fields AS fields";

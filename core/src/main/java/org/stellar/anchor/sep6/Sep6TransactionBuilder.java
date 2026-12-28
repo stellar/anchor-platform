@@ -179,6 +179,11 @@ public class Sep6TransactionBuilder {
     return this;
   }
 
+  public Sep6TransactionBuilder locationId(String locationId) {
+    txn.setLocationId(locationId);
+    return this;
+  }
+
   public Sep6TransactionBuilder requiredInfoMessage(String requiredInfoMessage) {
     txn.setRequiredInfoMessage(requiredInfoMessage);
     return this;

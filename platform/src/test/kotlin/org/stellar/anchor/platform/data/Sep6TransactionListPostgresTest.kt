@@ -227,6 +227,7 @@ class Sep6TransactionListPostgresTest {
         )
       refundMemo = "refund-memo"
       refundMemoType = "text"
+      locationId = "é".repeat(255)
       requiredInfoMessage = "needs more"
       requiredInfoUpdates = listOf("first_name", "bank_account_number")
       instructions = mapOf("organization.bank_number" to InstructionField("121122676", "ABA"))

@@ -90,6 +90,10 @@ public class PlatformTransactionData {
   @SerializedName("refund_memo_type")
   String refundMemoType;
 
+  /** The id of the location the user chose to pick up cash (SEP-6 withdrawals only). */
+  @SerializedName("location_id")
+  String locationId;
+
   @SerializedName("withdraw_anchor_account")
   String withdrawAnchorAccount;
 

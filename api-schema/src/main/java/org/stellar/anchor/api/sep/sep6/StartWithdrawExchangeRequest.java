@@ -58,6 +58,10 @@ public class StartWithdrawExchangeRequest {
   @SerializedName("refund_memo_type")
   String refundMemoType;
 
+  /** The id of the location the user chose to pick up cash. The anchor defines the ids. */
+  @SerializedName("location_id")
+  String locationId;
+
   /** The request client IP address. */
   String requestClientIpAddress;
 }

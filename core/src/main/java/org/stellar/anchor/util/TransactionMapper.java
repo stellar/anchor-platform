@@ -138,6 +138,7 @@ public class TransactionMapper {
         .requestClientIpAddress(txn.getRequestClientIpAddress())
         .refundMemo(txn.getRefundMemo())
         .refundMemoType(txn.getRefundMemoType())
+        .locationId(txn.getLocationId())
         .customers(Customers.builder().sender(customer).receiver(customer).build())
         .creator(
             StellarId.builder()

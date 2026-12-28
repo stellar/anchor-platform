@@ -133,6 +133,10 @@ public class JdbcSep6Transaction extends JdbcSepTransaction implements Sep6Trans
   @Column(name = "refund_memo_type")
   String refundMemoType;
 
+  @SerializedName("location_id")
+  @Column(name = "location_id")
+  String locationId;
+
   @SerializedName("required_info_message")
   @Column(name = "required_info_message")
   String requiredInfoMessage;

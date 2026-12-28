@@ -86,7 +86,7 @@ class WireKeyNamingTest {
         "transfer_received_at": "2024-01-01T00:00:00Z", "message": "m", "refunds": {},
         "stellar_transactions": [], "source_account": "a", "destination_account": "b",
         "external_transaction_id": "e", "memo": "m", "memo_type": "text", "refund_memo": "m",
-        "refund_memo_type": "text", "withdraw_anchor_account": "w", "client_domain": "d",
+        "refund_memo_type": "text", "location_id": "l", "withdraw_anchor_account": "w", "client_domain": "d",
         "client_name": "n", "customers": {"sender": {"id": "s"}}, "creator": {"id": "c"},
         "required_info_message": "r", "required_info_updates": ["f"],
         "required_info_updates_fields": {"f": {"description": "d"}},
