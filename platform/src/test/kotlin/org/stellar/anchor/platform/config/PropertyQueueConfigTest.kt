@@ -1,6 +1,6 @@
 package org.stellar.anchor.platform.config
 
-import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -39,8 +39,13 @@ class PropertyQueueConfigTest {
     configs.type = null
     configs.validate(configs, errors)
 
-    Assertions.assertEquals(1, errors.errorCount)
+    assertEquals(1, errors.errorCount)
     assertErrorCode(errors, "queue-type-empty")
+    // QUEUE-03
+    assertEquals(
+      "queue.type is not defined. Please specify the type: KAFKA",
+      errors.allErrors[0].defaultMessage
+    )
   }
 
   @ParameterizedTest
