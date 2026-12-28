@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.dao.DataIntegrityViolationException
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.exception.BadRequestException
 import org.stellar.anchor.api.exception.NotFoundException
 import org.stellar.anchor.client.ClientConfig.CallbackUrls
@@ -35,7 +36,7 @@ class ClientConfigServiceTest {
   }
 
   private fun custodialRequest(
-    signingKeys: Set<String> = setOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
+    signingKeys: Set<String> = setOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3)
   ) =
     ClientConfigRequest().apply {
       type = ClientType.CUSTODIAL
@@ -60,10 +61,7 @@ class ClientConfigServiceTest {
 
     assertEquals("MGI", response.name)
     assertEquals(ClientType.CUSTODIAL, response.type)
-    assertEquals(
-      setOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL"),
-      response.signingKeys
-    )
+    assertEquals(setOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3), response.signingKeys)
   }
 
   @Test
@@ -77,16 +75,10 @@ class ClientConfigServiceTest {
     val saved = slot<JdbcClientConfig>()
     every { repo.save(capture(saved)) } answers { saved.captured }
 
-    service.upsert(
-      "MGI",
-      custodialRequest(setOf("GD3TURJDV37E7S7XTI63CJJXEWEVNB3MBSCSGM5LQAWKQ7O5SPAW7ZXM"))
-    )
+    service.upsert("MGI", custodialRequest(setOf(TestAccounts.CUSTODIAL_SIGNING_KEY_6)))
 
     assertSame(existing, saved.captured)
-    assertEquals(
-      setOf("GD3TURJDV37E7S7XTI63CJJXEWEVNB3MBSCSGM5LQAWKQ7O5SPAW7ZXM"),
-      saved.captured.signingKeys
-    )
+    assertEquals(setOf(TestAccounts.CUSTODIAL_SIGNING_KEY_6), saved.captured.signingKeys)
   }
 
   @Test
@@ -122,9 +114,7 @@ class ClientConfigServiceTest {
   fun `upsert rejects a missing type`() {
     every { repo.findById("MGI") } returns Optional.empty()
     val request =
-      ClientConfigRequest().apply {
-        signingKeys = setOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
-      }
+      ClientConfigRequest().apply { signingKeys = setOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3) }
 
     assertThrows(BadRequestException::class.java) { service.upsert("MGI", request) }
   }
@@ -205,17 +195,14 @@ class ClientConfigServiceTest {
       JdbcClientConfig().apply {
         name = "MGI"
         type = ClientType.CUSTODIAL
-        signingKeys = mutableSetOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
+        signingKeys = mutableSetOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3)
       }
     every { repo.findById("MGI") } returns Optional.of(entity)
 
     val response = service.get("MGI")
 
     assertEquals("MGI", response.name)
-    assertEquals(
-      setOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL"),
-      response.signingKeys
-    )
+    assertEquals(setOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3), response.signingKeys)
   }
 
   @Test
@@ -293,31 +280,27 @@ class ClientConfigServiceTest {
         name = "DING"
         type = ClientType.CUSTODIAL
         signingKeys =
-          mutableSetOf(
-            "GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL",
-            "GBJFPH252QQPPK3VSDLTPITYQG2I66CT7BCE3U7VUWXZQJNQZZ74G5K2"
-          )
+          mutableSetOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3, TestAccounts.CUSTODIAL_SIGNING_KEY_4)
       }
     every { repo.findById("DING") } returns Optional.of(existing)
     val saved = slot<JdbcClientConfig>()
     every { repo.save(capture(saved)) } answers { saved.captured }
 
-    val response =
-      service.addSigningKey("DING", "GDF4WLQVPVTMLZOG7T677ULCBFUY3HY723IBBUVPO6RPQRKHJC6ATGA7")
+    val response = service.addSigningKey("DING", TestAccounts.CUSTODIAL_SIGNING_KEY_5)
 
     assertEquals(
       setOf(
-        "GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL",
-        "GBJFPH252QQPPK3VSDLTPITYQG2I66CT7BCE3U7VUWXZQJNQZZ74G5K2",
-        "GDF4WLQVPVTMLZOG7T677ULCBFUY3HY723IBBUVPO6RPQRKHJC6ATGA7"
+        TestAccounts.CUSTODIAL_SIGNING_KEY_3,
+        TestAccounts.CUSTODIAL_SIGNING_KEY_4,
+        TestAccounts.CUSTODIAL_SIGNING_KEY_5
       ),
       saved.captured.signingKeys
     )
     assertEquals(
       setOf(
-        "GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL",
-        "GBJFPH252QQPPK3VSDLTPITYQG2I66CT7BCE3U7VUWXZQJNQZZ74G5K2",
-        "GDF4WLQVPVTMLZOG7T677ULCBFUY3HY723IBBUVPO6RPQRKHJC6ATGA7"
+        TestAccounts.CUSTODIAL_SIGNING_KEY_3,
+        TestAccounts.CUSTODIAL_SIGNING_KEY_4,
+        TestAccounts.CUSTODIAL_SIGNING_KEY_5
       ),
       response.signingKeys
     )
@@ -328,7 +311,7 @@ class ClientConfigServiceTest {
     every { repo.findById("UNKNOWN") } returns Optional.empty()
 
     assertThrows(NotFoundException::class.java) {
-      service.addSigningKey("UNKNOWN", "GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
+      service.addSigningKey("UNKNOWN", TestAccounts.CUSTODIAL_SIGNING_KEY_3)
     }
   }
 
@@ -361,7 +344,7 @@ class ClientConfigServiceTest {
       JdbcClientConfig().apply {
         name = "DING"
         type = ClientType.CUSTODIAL
-        signingKeys = mutableSetOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
+        signingKeys = mutableSetOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3)
       }
     every { repo.findById("DING") } returns Optional.of(existing)
     every { repo.save(any()) } throws
@@ -374,7 +357,7 @@ class ClientConfigServiceTest {
 
     val ex =
       assertThrows(BadRequestException::class.java) {
-        service.addSigningKey("DING", "GCH7Q6BPM6AABOL7B3X3VRYG26NDZEOHTH4YZJV5JMS2TO2I6EF5G63Y")
+        service.addSigningKey("DING", TestAccounts.NONCUSTODIAL_CLIENT_SIGNING_KEY)
       }
     assertEquals("domain or signing key is already in use by another client", ex.message)
   }
@@ -386,21 +369,15 @@ class ClientConfigServiceTest {
         name = "DING"
         type = ClientType.CUSTODIAL
         signingKeys =
-          mutableSetOf(
-            "GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL",
-            "GBJFPH252QQPPK3VSDLTPITYQG2I66CT7BCE3U7VUWXZQJNQZZ74G5K2"
-          )
+          mutableSetOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3, TestAccounts.CUSTODIAL_SIGNING_KEY_4)
       }
     every { repo.findById("DING") } returns Optional.of(existing)
     val saved = slot<JdbcClientConfig>()
     every { repo.save(capture(saved)) } answers { saved.captured }
 
-    service.removeSigningKey("DING", "GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
+    service.removeSigningKey("DING", TestAccounts.CUSTODIAL_SIGNING_KEY_3)
 
-    assertEquals(
-      setOf("GBJFPH252QQPPK3VSDLTPITYQG2I66CT7BCE3U7VUWXZQJNQZZ74G5K2"),
-      saved.captured.signingKeys
-    )
+    assertEquals(setOf(TestAccounts.CUSTODIAL_SIGNING_KEY_4), saved.captured.signingKeys)
   }
 
   @Test
@@ -408,10 +385,7 @@ class ClientConfigServiceTest {
     every { repo.findById("UNKNOWN") } returns Optional.empty()
 
     assertThrows(NotFoundException::class.java) {
-      service.removeSigningKey(
-        "UNKNOWN",
-        "GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL"
-      )
+      service.removeSigningKey("UNKNOWN", TestAccounts.CUSTODIAL_SIGNING_KEY_3)
     }
   }
 
@@ -421,12 +395,12 @@ class ClientConfigServiceTest {
       JdbcClientConfig().apply {
         name = "DING"
         type = ClientType.CUSTODIAL
-        signingKeys = mutableSetOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
+        signingKeys = mutableSetOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3)
       }
     every { repo.findById("DING") } returns Optional.of(existing)
 
     assertThrows(NotFoundException::class.java) {
-      service.removeSigningKey("DING", "GC7RK5Y7YB3COC2ONJSDLOMCPVNOFTVIHRVCJ4EMGTIVXRPGFRXCEP4Y")
+      service.removeSigningKey("DING", TestAccounts.UNREGISTERED_KEY)
     }
   }
 
@@ -436,12 +410,12 @@ class ClientConfigServiceTest {
       JdbcClientConfig().apply {
         name = "DING"
         type = ClientType.CUSTODIAL
-        signingKeys = mutableSetOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
+        signingKeys = mutableSetOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3)
       }
     every { repo.findById("DING") } returns Optional.of(existing)
 
     assertThrows(BadRequestException::class.java) {
-      service.removeSigningKey("DING", "GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
+      service.removeSigningKey("DING", TestAccounts.CUSTODIAL_SIGNING_KEY_3)
     }
     verify(exactly = 0) { repo.save(any()) }
   }
@@ -452,32 +426,21 @@ class ClientConfigServiceTest {
       JdbcClientConfig().apply {
         name = "DING"
         type = ClientType.CUSTODIAL
-        signingKeys = mutableSetOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
-        destinationAccounts =
-          mutableSetOf("GBWO3GPFE2QAQS45RB3M4ARB73DHWGPHTCKQPMJOTWWEBPWZTGQ4OM4C")
+        signingKeys = mutableSetOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3)
+        destinationAccounts = mutableSetOf(TestAccounts.CLIENT_DESTINATION_ACCOUNT)
       }
     every { repo.findById("DING") } returns Optional.of(existing)
     val saved = slot<JdbcClientConfig>()
     every { repo.save(capture(saved)) } answers { saved.captured }
 
-    val response =
-      service.addDestinationAccount(
-        "DING",
-        "GBEZ7LGFD5VJKWA4ZEO7CJF7LGP6RZCPU266SMKDSNHYGZGW3TLNERVE"
-      )
+    val response = service.addDestinationAccount("DING", TestAccounts.CLIENT_DESTINATION_ACCOUNT_2)
 
     assertEquals(
-      setOf(
-        "GBWO3GPFE2QAQS45RB3M4ARB73DHWGPHTCKQPMJOTWWEBPWZTGQ4OM4C",
-        "GBEZ7LGFD5VJKWA4ZEO7CJF7LGP6RZCPU266SMKDSNHYGZGW3TLNERVE"
-      ),
+      setOf(TestAccounts.CLIENT_DESTINATION_ACCOUNT, TestAccounts.CLIENT_DESTINATION_ACCOUNT_2),
       saved.captured.destinationAccounts
     )
     assertEquals(
-      setOf(
-        "GBWO3GPFE2QAQS45RB3M4ARB73DHWGPHTCKQPMJOTWWEBPWZTGQ4OM4C",
-        "GBEZ7LGFD5VJKWA4ZEO7CJF7LGP6RZCPU266SMKDSNHYGZGW3TLNERVE"
-      ),
+      setOf(TestAccounts.CLIENT_DESTINATION_ACCOUNT, TestAccounts.CLIENT_DESTINATION_ACCOUNT_2),
       response.destinationAccounts
     )
   }
@@ -487,10 +450,7 @@ class ClientConfigServiceTest {
     every { repo.findById("UNKNOWN") } returns Optional.empty()
 
     assertThrows(NotFoundException::class.java) {
-      service.addDestinationAccount(
-        "UNKNOWN",
-        "GBWO3GPFE2QAQS45RB3M4ARB73DHWGPHTCKQPMJOTWWEBPWZTGQ4OM4C"
-      )
+      service.addDestinationAccount("UNKNOWN", TestAccounts.CLIENT_DESTINATION_ACCOUNT)
     }
   }
 
@@ -521,24 +481,21 @@ class ClientConfigServiceTest {
       JdbcClientConfig().apply {
         name = "DING"
         type = ClientType.CUSTODIAL
-        signingKeys = mutableSetOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
+        signingKeys = mutableSetOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3)
         destinationAccounts =
           mutableSetOf(
-            "GBWO3GPFE2QAQS45RB3M4ARB73DHWGPHTCKQPMJOTWWEBPWZTGQ4OM4C",
-            "GBEZ7LGFD5VJKWA4ZEO7CJF7LGP6RZCPU266SMKDSNHYGZGW3TLNERVE"
+            TestAccounts.CLIENT_DESTINATION_ACCOUNT,
+            TestAccounts.CLIENT_DESTINATION_ACCOUNT_2
           )
       }
     every { repo.findById("DING") } returns Optional.of(existing)
     val saved = slot<JdbcClientConfig>()
     every { repo.save(capture(saved)) } answers { saved.captured }
 
-    service.removeDestinationAccount(
-      "DING",
-      "GBWO3GPFE2QAQS45RB3M4ARB73DHWGPHTCKQPMJOTWWEBPWZTGQ4OM4C"
-    )
+    service.removeDestinationAccount("DING", TestAccounts.CLIENT_DESTINATION_ACCOUNT)
 
     assertEquals(
-      setOf("GBEZ7LGFD5VJKWA4ZEO7CJF7LGP6RZCPU266SMKDSNHYGZGW3TLNERVE"),
+      setOf(TestAccounts.CLIENT_DESTINATION_ACCOUNT_2),
       saved.captured.destinationAccounts
     )
   }
@@ -549,17 +506,13 @@ class ClientConfigServiceTest {
       JdbcClientConfig().apply {
         name = "DING"
         type = ClientType.CUSTODIAL
-        signingKeys = mutableSetOf("GDT5Z3R4YY6ROC5AJHNCY5KKMPVFLXG5RU3PDHCVFS2Z4DKAMO3GBSIL")
-        destinationAccounts =
-          mutableSetOf("GBWO3GPFE2QAQS45RB3M4ARB73DHWGPHTCKQPMJOTWWEBPWZTGQ4OM4C")
+        signingKeys = mutableSetOf(TestAccounts.CUSTODIAL_SIGNING_KEY_3)
+        destinationAccounts = mutableSetOf(TestAccounts.CLIENT_DESTINATION_ACCOUNT)
       }
     every { repo.findById("DING") } returns Optional.of(existing)
 
     assertThrows(NotFoundException::class.java) {
-      service.removeDestinationAccount(
-        "DING",
-        "GC7RK5Y7YB3COC2ONJSDLOMCPVNOFTVIHRVCJ4EMGTIVXRPGFRXCEP4Y"
-      )
+      service.removeDestinationAccount("DING", TestAccounts.UNREGISTERED_KEY)
     }
   }
 

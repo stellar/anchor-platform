@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.exception.BadRequestException
 import org.stellar.anchor.api.exception.InternalServerErrorException
 import org.stellar.anchor.api.exception.SepException
@@ -72,8 +73,8 @@ class Sep45ServiceTest {
   private val TEST_CONTRACT_ID = "CAYXY6QGTPOCZ676MLGT5JFESVROJ6OJF7VW3LLXMTC2RQIZTP5JYNEL"
 
   // The server's signing key (the seed in setUp) and a client domain key that is not it.
-  private val SERVER_SIGNING_KEY = "GCHLHDBOKG2JWMJQBTLSL5XG6NO7ESXI2TAQKZXCXWXB5WI2X6W233PR"
-  private val OTHER_CLIENT_DOMAIN_KEY = "GBDYDBJKQBJK4GY4V7FAONSFF2IBJSKNTBYJ65F5KCGBY2BIGPGGLJOH"
+  private val SERVER_SIGNING_KEY = TestAccounts.ANCHOR_SIGNING_KEY
+  private val OTHER_CLIENT_DOMAIN_KEY = TestAccounts.OTHER_ANCHOR_SIGNING_KEY
   private val CLIENT_DOMAIN_IS_SERVER_KEY = "client_domain must not use the server signing key"
 
   @BeforeEach

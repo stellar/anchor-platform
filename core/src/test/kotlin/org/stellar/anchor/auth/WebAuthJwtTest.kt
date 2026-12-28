@@ -3,6 +3,7 @@ package org.stellar.anchor.auth
 import java.time.Instant
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.TestConstants.Companion.TEST_ACCOUNT
 import org.stellar.anchor.TestConstants.Companion.TEST_CLIENT_DOMAIN
 
@@ -43,7 +44,7 @@ class WebAuthJwtTest {
     val muxedAccount = "MA3X53JGZ5SLT733GNKH3CVV7RKCL4DXWCIZG2Y24HA24L6XNEHSQAAAAAAETFQC2JGGC"
     val token = Sep10Jwt.of("iss", muxedAccount, issuedAt, expiresAt, "", TEST_CLIENT_DOMAIN, null)
     assertEquals(muxedAccount, token.muxedAccount)
-    assertEquals("GA3X53JGZ5SLT733GNKH3CVV7RKCL4DXWCIZG2Y24HA24L6XNEHSQXT4", token.account)
+    assertEquals(TestAccounts.USER_ACCOUNT_4, token.account)
     assertEquals(1234567890, token.muxedAccountId)
     assertNull(token.accountMemo)
 

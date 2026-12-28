@@ -13,6 +13,7 @@ import org.stellar.anchor.client.Sep31Client
 import org.stellar.anchor.client.Sep38Client
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.gson
 import org.stellar.anchor.platform.integrationtest.Sep12Tests.Companion.testCustomer2Json
 import org.stellar.anchor.util.GsonUtils
@@ -59,9 +60,9 @@ class Sep31CustomerOwnershipTests : IntegrationTestBase(TestConfig()) {
   private fun mkTxnRequest(receiverId: String): Sep31PostTransactionRequest {
     val quote =
       sep38Client.postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
-        "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
       )
     val txnRequest = gson.fromJson(postTxnRequestTemplate, Sep31PostTransactionRequest::class.java)
     txnRequest.receiverId = receiverId
@@ -81,9 +82,9 @@ class Sep31CustomerOwnershipTests : IntegrationTestBase(TestConfig()) {
     val attackerSep38Client = Sep38Client(toml.getString("ANCHOR_QUOTE_SERVER"), attackerJwt)
     val quote =
       attackerSep38Client.postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
-        "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
       )
     val attackerTxnRequest =
       gson.fromJson(postTxnRequestTemplate, Sep31PostTransactionRequest::class.java)
@@ -106,9 +107,9 @@ class Sep31CustomerOwnershipTests : IntegrationTestBase(TestConfig()) {
     val attackerSep38Client = Sep38Client(toml.getString("ANCHOR_QUOTE_SERVER"), attackerJwt)
     val quote =
       attackerSep38Client.postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
-        "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
       )
     val attackerTxnRequest =
       gson.fromJson(postTxnRequestTemplate, Sep31PostTransactionRequest::class.java)
@@ -174,9 +175,9 @@ class Sep31CustomerOwnershipTests : IntegrationTestBase(TestConfig()) {
       val attackerSep38Client = Sep38Client(toml.getString("ANCHOR_QUOTE_SERVER"), attackerJwt)
       val quote =
         attackerSep38Client.postQuote(
-          "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
           "10",
-          "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+          "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
         )
       val attackerTxnRequest =
         gson.fromJson(postTxnRequestTemplate, Sep31PostTransactionRequest::class.java)
@@ -200,9 +201,9 @@ class Sep31CustomerOwnershipTests : IntegrationTestBase(TestConfig()) {
     val victimReceiver = victimSep12Client.putCustomer(receiverCustomerRequest)!!
     val victimQuote =
       victimSep38Client.postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
-        "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
       )
     val victimTxnRequest =
       gson.fromJson(postTxnRequestTemplate, Sep31PostTransactionRequest::class.java)
@@ -215,9 +216,9 @@ class Sep31CustomerOwnershipTests : IntegrationTestBase(TestConfig()) {
     val attackerSep38Client = Sep38Client(toml.getString("ANCHOR_QUOTE_SERVER"), attackerJwt)
     val attackerQuote =
       attackerSep38Client.postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
-        "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
       )
     val attackerTxnRequest =
       gson.fromJson(postTxnRequestTemplate, Sep31PostTransactionRequest::class.java)
@@ -246,9 +247,9 @@ class Sep31CustomerOwnershipTests : IntegrationTestBase(TestConfig()) {
 
     val quote =
       callerSep38Client.postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
-        "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
       )
     val txnRequest = gson.fromJson(postTxnRequestTemplate, Sep31PostTransactionRequest::class.java)
     txnRequest.receiverId = receiverCustomer.id
@@ -274,9 +275,9 @@ class Sep31CustomerOwnershipTests : IntegrationTestBase(TestConfig()) {
     val sep38 = Sep38Client(toml.getString("ANCHOR_QUOTE_SERVER"), jwt)
     val quote =
       sep38.postQuote(
-        "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:USDC:${TestnetAccounts.USDC_ISSUER}",
         "10",
-        "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+        "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}",
       )
     val txnRequest = gson.fromJson(postTxnRequestTemplate, Sep31PostTransactionRequest::class.java)
     txnRequest.receiverId = receiverId
@@ -310,22 +311,22 @@ class Sep31CustomerOwnershipTests : IntegrationTestBase(TestConfig()) {
   }
 }
 
-private const val sep24DepositWithKycFieldsJson =
+private val sep24DepositWithKycFieldsJson =
   """{
     "amount": "10",
     "asset_code": "USDC",
-    "asset_issuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "asset_issuer": "${TestnetAccounts.USDC_ISSUER}",
     "lang": "en",
     "first_name": "Alice",
     "last_name": "Victim",
     "email_address": "alice-victim@example.com"
 }"""
 
-private const val postTxnRequestTemplate =
+private val postTxnRequestTemplate =
   """{
     "amount": "10",
     "asset_code": "USDC",
-    "asset_issuer": "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+    "asset_issuer": "${TestnetAccounts.USDC_ISSUER}",
     "funding_method": "SEPA",
     "fields": {
         "transaction": {

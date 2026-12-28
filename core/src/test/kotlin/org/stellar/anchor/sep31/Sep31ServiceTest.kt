@@ -24,6 +24,7 @@ import org.skyscreamer.jsonassert.JSONAssert
 import org.slf4j.Logger
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.TestHelper
 import org.stellar.anchor.api.asset.AssetInfo
 import org.stellar.anchor.api.asset.AssetInfo.Field
@@ -69,11 +70,9 @@ class Sep31ServiceTest {
   companion object {
     val gson: Gson = GsonUtils.getInstance()
 
-    private const val stellarUSDC =
-      "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    private const val stellarUSDC = "stellar:USDC:${TestAccounts.USDC_ISSUER}"
 
-    private const val stellarJPYC =
-      "stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+    private const val stellarJPYC = "stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"
 
     private const val requestJson =
       """
@@ -96,15 +95,15 @@ class Sep31ServiceTest {
       """
         {
           "total": "2",
-          "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+          "asset": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"
         }
     """
 
     private const val assetJson =
       """
             {
-              "id": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-              "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+              "id": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
+              "distribution_account": "${TestAccounts.DISTRIBUTION_ACCOUNT}",
               "significant_decimals": 2,
               "sep31": {
                 "enabled": true,
@@ -136,13 +135,13 @@ class Sep31ServiceTest {
       "status": "pending_sender",
       "statusEta": "100",
       "amountIn": "100",
-      "amountInAsset": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+      "amountInAsset": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
       "amountOut": "98",
       "amountOutAsset": "USD",
       "amountFee": "2",
       "amountFeeAsset": "USDC",
-      "toAccount": "GAYR3FVW2PCXTNHHWHEAFOCKZQV4PEY2ZKGIKB47EKPJ3GSBYA52XJBY",
-      "fromAccount": "GDQPA2BWGDZJAOQRLEVLV2BQGD5NCU4PXIBCVHGZL5ILUSZKAAPNLYZL",
+      "toAccount": "${TestAccounts.STORED_SEP31_DESTINATION}",
+      "fromAccount": "${TestAccounts.STORED_SEP31_SOURCE}",
       "stellarMemo": "123456",
       "stellarMemoType": "text",
       "startedAt": "2022-04-18T14:00:00.000Z",
@@ -205,15 +204,15 @@ class Sep31ServiceTest {
         "expires_at": "2021-04-30T07:42:23",
         "total_price": "0.008",
         "price": "0.0072",
-        "sell_asset": "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+        "sell_asset": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}",
         "sell_amount": "100",
-        "buy_asset": "stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        "buy_asset": "stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
         "buy_amount": "12500",
         "fee": {
           "total": "10.00",
-          "asset": "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+          "asset": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
         },
-        "creatorAccountId": "GBJDSMTMG4YBP27ZILV665XBISBBNRP62YB7WZA2IQX2HIPK7ABLF4C2",
+        "creatorAccountId": "${TestAccounts.USER_ACCOUNT_2}",
         "creatorMemo": "123456",
         "creatorMemoType": "id"
       }
@@ -486,7 +485,7 @@ class Sep31ServiceTest {
     assertTrue(allLogged.contains(request.amount))
     assertTrue(allLogged.contains(request.destinationAsset))
     assertTrue(allLogged.contains(request.quoteId))
-    assertTrue(allLogged.contains("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"))
+    assertTrue(allLogged.contains(TestAccounts.CIRCLE_USDC_ISSUER_TESTNET))
   }
 
   private fun controlChars(length: Int): String = String(CharArray(length) { '\u0001' })
@@ -694,7 +693,7 @@ class Sep31ServiceTest {
     // TODO: Add fee validation.
     assertEquals("100", txn.amountIn)
     assertEquals(
-      "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}",
       txn.amountInAsset,
     )
     assertEquals("12500", txn.amountOut)
@@ -773,12 +772,12 @@ class Sep31ServiceTest {
           .status("pending_sender")
           .statusEta(100)
           .amountIn("100")
-          .amountInAsset("stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+          .amountInAsset("stellar:USDC:${TestAccounts.USDC_ISSUER}")
           .amountOut("98")
           .amountOutAsset("USD")
           .feeDetails(FeeDetails("2", "USDC"))
           .quoteId("quote_id")
-          .stellarAccountId("GAYR3FVW2PCXTNHHWHEAFOCKZQV4PEY2ZKGIKB47EKPJ3GSBYA52XJBY")
+          .stellarAccountId(TestAccounts.STORED_SEP31_DESTINATION)
           .stellarMemo("123456")
           .stellarMemoType("text")
           .startedAt(wantStartedAt)
@@ -1233,7 +1232,7 @@ class Sep31ServiceTest {
     ex = assertThrows { sep31Service.postTransaction(jwtToken, postTxRequest) }
     assertInstanceOf(BadRequestException::class.java, ex)
     assertEquals(
-      "Quote sell asset [null] is different from the SEP-31 transaction asset [stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP]",
+      "Quote sell asset [null] is different from the SEP-31 transaction asset [stellar:USDC:${TestAccounts.USDC_ISSUER}]",
       ex.message,
     )
 
@@ -1243,7 +1242,7 @@ class Sep31ServiceTest {
     ex = assertThrows { sep31Service.postTransaction(jwtToken, postTxRequest) }
     assertInstanceOf(BadRequestException::class.java, ex)
     assertEquals(
-      "Quote sell asset [stellar:USDC:zzz] is different from the SEP-31 transaction asset [stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP]",
+      "Quote sell asset [stellar:USDC:zzz] is different from the SEP-31 transaction asset [stellar:USDC:${TestAccounts.USDC_ISSUER}]",
       ex.message,
     )
 
@@ -1265,7 +1264,7 @@ class Sep31ServiceTest {
     val postTxRequest = Sep31PostTransactionRequest()
     postTxRequest.amount = "100"
     postTxRequest.assetCode = "USDC"
-    postTxRequest.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    postTxRequest.assetIssuer = TestAccounts.USDC_ISSUER
     postTxRequest.quoteId = quote.id
     postTxRequest.fundingMethod = "SEPA"
     postTxRequest.fields =
@@ -1277,11 +1276,7 @@ class Sep31ServiceTest {
         )
       )
 
-    val jwtToken =
-      TestHelper.createWebAuthJwt(
-        "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO",
-        TestHelper.TEST_MEMO
-      )
+    val jwtToken = TestHelper.createWebAuthJwt(TestAccounts.USER_ACCOUNT, TestHelper.TEST_MEMO)
     val ex =
       assertThrows<BadRequestException> { sep31Service.postTransaction(jwtToken, postTxRequest) }
     assertEquals("quote(id=${quote.id}) was not found.", ex.message)
@@ -1311,7 +1306,7 @@ class Sep31ServiceTest {
     val postTxRequest = Sep31PostTransactionRequest()
     postTxRequest.amount = "100"
     postTxRequest.assetCode = "USDC"
-    postTxRequest.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    postTxRequest.assetIssuer = TestAccounts.USDC_ISSUER
     postTxRequest.senderId = senderId
     postTxRequest.receiverId = receiverId
     postTxRequest.quoteId = "my_quote_id"
@@ -1385,7 +1380,7 @@ class Sep31ServiceTest {
       "receiverId":"137938d4-43a7-4252-a452-842adcee474c",
       "senderId":"d2bd1412-e2f6-4047-ad70-a1a2f133b25c",
       "creator": {
-        "account": "GBJDSMTMG4YBP27ZILV665XBISBBNRP62YB7WZA2IQX2HIPK7ABLF4C2",
+        "account": "${TestAccounts.USER_ACCOUNT_2}",
         "memo": "123456"
       }
     }"""
@@ -1418,9 +1413,7 @@ class Sep31ServiceTest {
     every { rateIntegration.getRate(any()) } returns
       GetRateResponse(
         GetRateResponse.Rate.builder()
-          .fee(
-            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
-          )
+          .fee(FeeDetails("2", "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"))
           .build()
       )
   }
@@ -1430,8 +1423,8 @@ class Sep31ServiceTest {
     {
       "items": [
         {
-          "id": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-          "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+          "id": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
+          "distribution_account": "${TestAccounts.DISTRIBUTION_ACCOUNT}",
           "significant_decimals": 2,
           "sep31": {
             "enabled": true,
@@ -1497,9 +1490,7 @@ class Sep31ServiceTest {
     every { rateIntegration.getRate(any()) } returns
       GetRateResponse(
         GetRateResponse.Rate.builder()
-          .fee(
-            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
-          )
+          .fee(FeeDetails("2", "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"))
           .build()
       )
   }
@@ -1508,7 +1499,7 @@ class Sep31ServiceTest {
     Sep31PostTransactionRequest().apply {
       amount = "100"
       assetCode = "USDC"
-      assetIssuer = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+      assetIssuer = TestAccounts.CIRCLE_USDC_ISSUER_TESTNET
       this.senderId = senderId
       this.receiverId = receiverId
       fundingMethod = "SEPA"
@@ -1604,7 +1595,7 @@ class Sep31ServiceTest {
       ownershipTestRequest(senderId = "generic-sender", receiverId = "shared-receiver-id"),
     )
 
-    val secondSigningKey = "GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"
+    val secondSigningKey = TestAccounts.BAD_CHECKSUM_USER_ACCOUNT
     val jwtToken2 = TestHelper.createWebAuthJwt(account = secondSigningKey)
     jwtToken2.clientName = "vibrant"
     every {
@@ -1645,7 +1636,7 @@ class Sep31ServiceTest {
   @Test
   fun `test postTransaction claims and verifies a custodial client under the client name for every signing key`() {
     useQuotesNotSupportedAssetService()
-    val secondSigningKey = "GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"
+    val secondSigningKey = TestAccounts.BAD_CHECKSUM_USER_ACCOUNT
     every { clientService.getClientConfigByName("vibrant") } returns
       CustodialClient.builder()
         .name("vibrant")
@@ -1757,7 +1748,7 @@ class Sep31ServiceTest {
     assertNotEquals(subUserA.ownerKey, subUserB.ownerKey)
   }
 
-  private val custodialSecondKey = "GAXLBAY4YSF6RRZTMV2CKS4NDVCMAYVKQGV3GNPUR2WWQVEFF6UYS4XZ"
+  private val custodialSecondKey = TestAccounts.BAD_CHECKSUM_USER_ACCOUNT
 
   // Runs postTransaction against the real ownership comparison (an in-memory store with the JDBC
   // store's semantics) so the tests assert who is refused instead of which argument was passed.
@@ -1781,9 +1772,7 @@ class Sep31ServiceTest {
     every { rateIntegration.getRate(any()) } returns
       GetRateResponse(
         GetRateResponse.Rate.builder()
-          .fee(
-            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
-          )
+          .fee(FeeDetails("2", "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"))
           .build()
       )
     every { txnStore.save(any()) } answers
@@ -2064,7 +2053,7 @@ class Sep31ServiceTest {
           .fee(
             FeeDetails(
               "2",
-              "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+              "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
               listOf(FeeDescription("Sell fee", null, "2"))
             )
           )
@@ -2589,7 +2578,7 @@ class Sep31ServiceTest {
     val postTxRequest = Sep31PostTransactionRequest()
     postTxRequest.amount = "100"
     postTxRequest.assetCode = "USDC"
-    postTxRequest.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    postTxRequest.assetIssuer = TestAccounts.USDC_ISSUER
     postTxRequest.quoteId = "bound-quote-id"
     postTxRequest.fundingMethod = "SEPA"
     postTxRequest.fields =
@@ -2634,7 +2623,7 @@ class Sep31ServiceTest {
     val postTxRequest = Sep31PostTransactionRequest()
     postTxRequest.amount = "100"
     postTxRequest.assetCode = "USDC"
-    postTxRequest.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    postTxRequest.assetIssuer = TestAccounts.USDC_ISSUER
     postTxRequest.quoteId = quoteId
     postTxRequest.fundingMethod = "SEPA"
     postTxRequest.fields =
@@ -2668,7 +2657,7 @@ class Sep31ServiceTest {
     val postTxRequest = Sep31PostTransactionRequest()
     postTxRequest.amount = "100"
     postTxRequest.assetCode = "USDC"
-    postTxRequest.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    postTxRequest.assetIssuer = TestAccounts.USDC_ISSUER
     postTxRequest.senderId = senderId
     postTxRequest.receiverId = receiverId
     postTxRequest.fundingMethod = "SEPA"
@@ -2697,7 +2686,7 @@ class Sep31ServiceTest {
   fun `test post transaction when quote is not supported`() {
     every { sep31DepositInfoGenerator.generate(any()) } returns
       SepDepositInfo(
-        "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+        TestAccounts.DISTRIBUTION_ACCOUNT,
         "123456",
       )
 
@@ -2730,7 +2719,7 @@ class Sep31ServiceTest {
     val postTxRequest = Sep31PostTransactionRequest()
     postTxRequest.amount = "100"
     postTxRequest.assetCode = "USDC"
-    postTxRequest.assetIssuer = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+    postTxRequest.assetIssuer = TestAccounts.CIRCLE_USDC_ISSUER_TESTNET
     postTxRequest.senderId = senderId
     postTxRequest.receiverId = receiverId
     postTxRequest.fundingMethod = "SEPA"
@@ -2747,9 +2736,7 @@ class Sep31ServiceTest {
     every { rateIntegration.getRate(any()) } returns
       GetRateResponse(
         GetRateResponse.Rate.builder()
-          .fee(
-            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
-          )
+          .fee(FeeDetails("2", "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"))
           .build()
       )
 
@@ -2814,8 +2801,8 @@ class Sep31ServiceTest {
       {
         "items": [
           {
-            "id": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-            "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+            "id": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
+            "distribution_account": "${TestAccounts.DISTRIBUTION_ACCOUNT}",
             "significant_decimals": 2,
             "sep31": {
               "enabled": true,
@@ -2863,8 +2850,8 @@ class Sep31ServiceTest {
       {
         "items": [
           {
-            "id": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-            "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+            "id": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
+            "distribution_account": "${TestAccounts.DISTRIBUTION_ACCOUNT}",
             "significant_decimals": 2,
             "sep31": {
               "enabled": true,
@@ -2929,8 +2916,8 @@ class Sep31ServiceTest {
       {
         "items": [
           {
-            "id": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-            "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+            "id": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
+            "distribution_account": "${TestAccounts.DISTRIBUTION_ACCOUNT}",
             "significant_decimals": 2,
             "sep31": {
               "enabled": true,
@@ -2961,8 +2948,8 @@ class Sep31ServiceTest {
       {
         "items": [
           {
-            "id": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-            "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+            "id": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
+            "distribution_account": "${TestAccounts.DISTRIBUTION_ACCOUNT}",
             "significant_decimals": 2,
             "sep31": {
               "enabled": true,
@@ -2993,8 +2980,8 @@ class Sep31ServiceTest {
       {
         "items": [
           {
-            "id": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-            "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+            "id": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
+            "distribution_account": "${TestAccounts.DISTRIBUTION_ACCOUNT}",
             "significant_decimals": 2,
             "sep31": {
               "enabled": true,
@@ -3187,7 +3174,7 @@ class Sep31ServiceTest {
           .fee(
             FeeDetails(
               "10",
-              "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+              "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}",
             )
           )
           .build()
@@ -3198,13 +3185,13 @@ class Sep31ServiceTest {
     sep31Service.updateFee()
     fee = Context.get().fee
     assertEquals("10", fee.total)
-    assertEquals("stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", fee.asset)
+    assertEquals("stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}", fee.asset)
 
     request.destinationAsset = null
     sep31Service.updateFee()
     fee = Context.get().fee
     assertEquals("10", fee.total)
-    assertEquals("stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", fee.asset)
+    assertEquals("stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}", fee.asset)
   }
 
   @Test
@@ -3270,9 +3257,7 @@ class Sep31ServiceTest {
     }
 
   private fun otherIdentityJwt() =
-    TestHelper.createWebAuthJwt(
-      account = "GAEIMQ7O3YDFOCF6SFWG3FNJLUWWLOLXBIGS7S2RIQ4CYQMOIGVOFVFK"
-    )
+    TestHelper.createWebAuthJwt(account = TestAccounts.BAD_CHECKSUM_USER_ACCOUNT_4)
 
   @Test
   fun `test POST transaction rejects a quote created by another identity and saves nothing`() {
@@ -3382,7 +3367,7 @@ class Sep31ServiceTest {
   private fun methodRequest(quoteId: String, fundingMethod: String) =
     quoteStepRequest(quoteId).apply {
       this.fundingMethod = fundingMethod
-      assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+      assetIssuer = TestAccounts.USDC_ISSUER
       senderId = "d2bd1412-e2f6-4047-ad70-a1a2f133b25c"
       receiverId = "137938d4-43a7-4252-a452-842adcee474c"
     }
@@ -3550,8 +3535,8 @@ class Sep31ServiceTest {
     {
       "items": [
         {
-          "id": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-          "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+          "id": "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
+          "distribution_account": "${TestAccounts.DISTRIBUTION_ACCOUNT}",
           "significant_decimals": 2,
           "sep31": {
             "enabled": true,
@@ -3660,7 +3645,7 @@ class Sep31ServiceTest {
     val request = Sep31PostTransactionRequest()
     request.amount = "100"
     request.assetCode = "USDC"
-    request.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    request.assetIssuer = TestAccounts.USDC_ISSUER
     request.fundingMethod = "SEPA"
     request.fields = Sep31TxnFields(hashMapOf("not_advertised" to "x"))
 
@@ -3687,9 +3672,7 @@ class Sep31ServiceTest {
     every { rateIntegration.getRate(any()) } returns
       GetRateResponse(
         GetRateResponse.Rate.builder()
-          .fee(
-            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
-          )
+          .fee(FeeDetails("2", "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"))
           .build()
       )
     val request = ownershipTestRequest().apply { fields = Sep31TxnFields(hashMapOf()) }
@@ -3788,9 +3771,7 @@ class Sep31ServiceTest {
     every { rateIntegration.getRate(any()) } returns
       GetRateResponse(
         GetRateResponse.Rate.builder()
-          .fee(
-            FeeDetails("2", "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
-          )
+          .fee(FeeDetails("2", "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}"))
           .build()
       )
     val sent = linkedMapOf(key64 to "x", key100 to "y")
@@ -3818,7 +3799,7 @@ class Sep31ServiceTest {
     val request = Sep31PostTransactionRequest()
     request.amount = "100"
     request.assetCode = "USDC"
-    request.assetIssuer = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    request.assetIssuer = TestAccounts.USDC_ISSUER
     request.fundingMethod = "SEPA"
     request.quoteId = "q-never-looked-up"
     request.fields = Sep31TxnFields(hashMapOf("not_advertised" to "x"))

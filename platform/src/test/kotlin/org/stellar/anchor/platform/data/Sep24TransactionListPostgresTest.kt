@@ -18,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.springframework.orm.jpa.JpaTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.sep.sep24.GetTransactionsRequest
 import org.stellar.anchor.api.shared.FeeDescription
 import org.stellar.anchor.asset.DefaultAssetService
@@ -49,7 +50,7 @@ class Sep24TransactionListPostgresTest {
   companion object {
     @Container @JvmStatic val postgres = PostgreSQLContainer("postgres:15.2-alpine")
 
-    private const val ACCOUNT = "GBLGJA4TUN5XOGTV6WO2BWYUI2OZR5GYQ5PDPCRMQ5XEPJOYWB2X4CJO"
+    private const val ACCOUNT = TestAccounts.USER_ACCOUNT
     private const val TABLE = "sep24_transaction"
     private val gson: Gson = GsonUtils.getInstance()
 
@@ -202,7 +203,7 @@ class Sep24TransactionListPostgresTest {
       updatedAt = Instant.parse("2026-01-02T03:04:05Z")
       amountExpected = "100"
       amountIn = "100"
-      amountInAsset = "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+      amountInAsset = "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
       amountOut = "95"
       amountOutAsset = "iso4217:USD"
       amountFee = "5"
@@ -226,13 +227,13 @@ class Sep24TransactionListPostgresTest {
               "payments":[{"id":"r1","idType":"stellar","amount":"60","fee":"1"}]}""",
           JdbcSep24Refunds::class.java,
         )
-      withdrawAnchorAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+      withdrawAnchorAccount = TestAccounts.USDC_ISSUER
       memo = "memo-1"
       memoType = "text"
-      fromAccount = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+      fromAccount = TestAccounts.USDC_ISSUER
       toAccount = "IBAN123"
       requestAssetCode = "USDC"
-      requestAssetIssuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+      requestAssetIssuer = TestAccounts.CIRCLE_USDC_ISSUER_MAINNET
       webAuthAccount = ACCOUNT
       webAuthAccountMemo = "1234"
       clientDomain = "lobstr.co"

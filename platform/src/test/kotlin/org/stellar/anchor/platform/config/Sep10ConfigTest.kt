@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.*
 import org.springframework.validation.BindException
 import org.springframework.validation.Errors
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.client.ClientService
 import org.stellar.anchor.client.CustodialClient
 import org.stellar.anchor.client.DefaultClientService
@@ -106,9 +107,7 @@ class Sep10ConfigTest {
     assertEquals(clientService.getClientConfigBySigningKey("unknown"), null)
     assertEquals(
       clientService.custodialClients[0],
-      clientService.getClientConfigBySigningKey(
-        "GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2"
-      )
+      clientService.getClientConfigBySigningKey(TestAccounts.CUSTODIAL_SIGNING_KEY)
     )
   }
 
@@ -146,14 +145,14 @@ class Sep10ConfigTest {
       listOf(
         CustodialClient.builder()
           .name("legacy-bad")
-          .signingKeys(setOf("GALICE", "GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2"))
+          .signingKeys(setOf("GALICE", TestAccounts.CUSTODIAL_SIGNING_KEY))
           .build()
       )
 
     val badConfig = PropertySep10Config(stellarNetworkConfig, badClientService, secretConfig)
 
     assertEquals(
-      listOf("GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2"),
+      listOf(TestAccounts.CUSTODIAL_SIGNING_KEY),
       badConfig.knownCustodialAccountList,
     )
   }
@@ -166,16 +165,14 @@ class Sep10ConfigTest {
       listOf(
         CustodialClient.builder()
           .name("legacy-bad")
-          .signingKeys(
-            setOf(aioobeTriggeringKey, "GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2")
-          )
+          .signingKeys(setOf(aioobeTriggeringKey, TestAccounts.CUSTODIAL_SIGNING_KEY))
           .build()
       )
 
     val badConfig = PropertySep10Config(stellarNetworkConfig, badClientService, secretConfig)
 
     assertEquals(
-      listOf("GBI2IWJGR4UQPBIKPP6WG76X5PHSD2QTEBGIP6AZ3ZXWV46ZUSGNEGN2"),
+      listOf(TestAccounts.CUSTODIAL_SIGNING_KEY),
       badConfig.knownCustodialAccountList,
     )
   }
@@ -207,7 +204,7 @@ class Sep10ConfigTest {
 
   @ParameterizedTest
   @NullSource
-  @ValueSource(strings = ["bad key", "GCS2KBEGIWILNKFYY6ORT72Y2HUFYG6IIIOESHVQC3E5NIYT3L2I5F5E"])
+  @ValueSource(strings = ["bad key", TestAccounts.VALID_KEY])
   fun `test invalid sep10 seeds`(value: String?) {
     every { secretConfig.sep10SigningSeed } returns value
     config.validateConfig(errors)

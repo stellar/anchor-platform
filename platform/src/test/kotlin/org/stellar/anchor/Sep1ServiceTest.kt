@@ -19,9 +19,9 @@ class Sep1ServiceTest {
   lateinit var sep1: Sep1Service
   private val stellarToml =
     """
-          ACCOUNTS = [ "GCSGSR6KQQ5BP2FXVPWRL6SWPUSFWLVONLIBJZUKTVQB5FYJFVL6XOXE" ]
+          ACCOUNTS = [ "${TestAccounts.ANCHOR_TOML_ACCOUNT}" ]
           VERSION = "0.1.0"
-          SIGNING_KEY = "GBDYDBJKQBJK4GY4V7FAONSFF2IBJSKNTBYJ65F5KCGBY2BIGPGGLJOH"
+          SIGNING_KEY = "${TestAccounts.OTHER_ANCHOR_SIGNING_KEY}"
           NETWORK_PASSPHRASE = "Test SDF Network ; September 2015"
           
           WEB_AUTH_ENDPOINT = "http://localhost:8080/auth"
@@ -32,7 +32,7 @@ class Sep1ServiceTest {
           
           [[CURRENCIES]]
           code = "SRT"
-          issuer = "GCDNJUBQSX7AJWLJACMJ7I4BC3Z47BQUTMHEICZLE6MU4KQBRYG5JY6B"
+          issuer = "${TestAccounts.SRT_ISSUER}"
           status = "test"
           is_asset_anchored = false
           anchor_asset_type = "other"

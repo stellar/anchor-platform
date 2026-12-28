@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.skyscreamer.jsonassert.JSONCompareMode.LENIENT
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.exception.InvalidConfigException
 import org.stellar.anchor.api.exception.SepNotFoundException
 import org.stellar.anchor.util.GsonUtils
@@ -111,8 +112,8 @@ internal class DefaultAssetServiceTest {
     """
        [
               {
-                "id": "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
-                "distribution_account": "GA7FYRB5VREZKOBIIKHG5AVTPFGWUBPOBF7LTYG4GTMFVIOOD2DWAL7I",
+                "id": "stellar:USDC:${TestAccounts.USDC_ISSUER}",
+                "distribution_account": "${TestAccounts.DISTRIBUTION_ACCOUNT}",
                 "significant_decimals": 2,
                 "sep6": {
                   "enabled": true,
@@ -172,13 +173,13 @@ internal class DefaultAssetServiceTest {
                 "sep38": {
                   "enabled": true,
                   "exchangeable_assets": [
-                    "stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+                    "stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
                     "iso4217:USD"
                   ]
                 }
               },
               {
-                "id": "stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+                "id": "stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
                 "significant_decimals": 2,
                 "sep6" : {
                   "enabled": false
@@ -213,7 +214,7 @@ internal class DefaultAssetServiceTest {
                 "sep38": {
                   "enabled": true,
                   "exchangeable_assets": [
-                    "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP",
+                    "stellar:USDC:${TestAccounts.USDC_ISSUER}",
                     "iso4217:USD"
                   ]
                 }
@@ -235,8 +236,8 @@ internal class DefaultAssetServiceTest {
                 "sep38": {
                   "enabled": true,
                   "exchangeable_assets": [
-                    "stellar:JPYC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-                    "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                    "stellar:JPYC:${TestAccounts.CIRCLE_USDC_ISSUER_TESTNET}",
+                    "stellar:USDC:${TestAccounts.USDC_ISSUER}"
                   ],
                   "country_codes": [
                     "US"
@@ -286,7 +287,7 @@ internal class DefaultAssetServiceTest {
                 "sep38": {
                   "enabled": true,
                   "exchangeable_assets": [
-                    "stellar:USDC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+                    "stellar:USDC:${TestAccounts.USDC_ISSUER}"
                   ]
                 }
               }
@@ -302,7 +303,7 @@ val trailingCommaInAssets =
     "items": [
       {
         "id": "stellar:native",
-        "distribution_account": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF",
+        "distribution_account": "${TestAccounts.DISTRIBUTION_ACCOUNT_2}",
         "significant_decimals": 7
       },
     ]

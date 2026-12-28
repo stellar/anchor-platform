@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.test.web.servlet.setup.StandaloneMockMvcBuilder
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.config.Sep1Config.TomlType.STRING
 import org.stellar.anchor.platform.config.PropertySep1Config
 import org.stellar.anchor.platform.config.PropertySep1Config.TomlConfig
@@ -100,7 +101,7 @@ class OriginHeaderRoutesTest {
     mvc()
       .perform(
         get("/auth")
-          .param("account", "GBDYDBJKQBJK4GY4V7FAONSFF2ISA6RSEYEHPTYYLVNEZTLXZ5O37YLL")
+          .param("account", TestAccounts.BAD_CHECKSUM_USER_ACCOUNT_3)
           .header("Origin", attackOrigin)
       )
       .andExpect(status().isBadRequest)

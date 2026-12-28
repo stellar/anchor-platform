@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestMethodOrder
 import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerRequest
 import org.stellar.anchor.api.sep.sep31.Sep31PostTransactionRequest
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.util.GsonUtils
 import org.stellar.reference.client.AnchorReferenceServerClient
 
@@ -109,7 +110,7 @@ class Sep31PlatformApiTests : PlatformApiTests() {
   }
 }
 
-private const val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_REQUESTS =
+private val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_REQUESTS =
   """
 [
   {
@@ -133,11 +134,11 @@ private const val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_REQUESTS =
         "id": "123456",
         "amount": {
           "amount": "1",
-          "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+          "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
         },
         "amount_fee": {
           "amount": "1",
-          "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+          "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
         }
       }
     }
@@ -145,7 +146,7 @@ private const val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_REQUESTS =
 ]   
   """
 
-private const val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_RESPONSES =
+private val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_RESPONSES =
   """
         [
           {
@@ -157,16 +158,16 @@ private const val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_RESPONSES =
               "status": "pending_receiver",
               "amount_expected": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": {},
               "fee_details": {
                 "total": "1.00",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "transfer_received_at": "2024-06-13T20:02:49Z",
               "message": "test message 1",
@@ -194,7 +195,7 @@ private const val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_RESPONSES =
                 "receiver": { "id": "%RECEIVER_ID%" }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": "2"
@@ -208,27 +209,27 @@ private const val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_RESPONSES =
               "status": "pending_anchor",
               "amount_expected": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": {},
               "fee_details": {
                 "total": "1.00",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "transfer_received_at": "2024-06-13T20:02:49Z",
               "message": "test message 2",
               "refunds": {
                 "amount_refunded": {
                   "amount": "2",
-                  "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                  "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
                 },
                 "amount_fee": {
                   "amount": "1",
-                  "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                  "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
                 },
                 "payments": [
                   {
@@ -236,11 +237,11 @@ private const val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_RESPONSES =
                     "id_type": "stellar",
                     "amount": {
                       "amount": "1",
-                      "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                      "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
                     },
                     "fee": {
                       "amount": "1",
-                      "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                      "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
                     }
                   }
                 ]
@@ -269,7 +270,7 @@ private const val SEP_31_RECEIVE_REFUNDED_SHORT_FLOW_ACTION_RESPONSES =
                 "receiver": { "id": "%RECEIVER_ID%" }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": "3"
@@ -340,7 +341,7 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_REQUEST
 ]
   """
 
-private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONSES =
+private val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONSES =
   """ 
         [
           {
@@ -352,16 +353,16 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "pending_receiver",
               "amount_expected": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": {},
               "fee_details": {
                 "total": "1.00",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:33:17.013738Z",
               "updated_at": "2024-06-25T20:33:18.072040Z",
@@ -391,7 +392,7 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
                 "receiver": { "id": "%RECEIVER_ID%" }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": "1"
@@ -405,16 +406,16 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "pending_receiver",
               "amount_expected": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": {},
               "fee_details": {
                 "total": "1.00",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:33:17.013738Z",
               "updated_at": "2024-06-25T20:33:20.102730Z",
@@ -444,7 +445,7 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
                 "receiver": { "id": "%RECEIVER_ID%" }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": "2"
@@ -458,16 +459,16 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "error",
               "amount_expected": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": {},
               "fee_details": {
                 "total": "1.00",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:33:17.013738Z",
               "updated_at": "2024-06-25T20:33:21.141947Z",
@@ -497,7 +498,7 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
                 "receiver": { "id": "%RECEIVER_ID%" }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": "3"
@@ -511,16 +512,16 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "pending_receiver",
               "amount_expected": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": {},
               "fee_details": {
                 "total": "1.00",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:33:17.013738Z",
               "updated_at": "2024-06-25T20:33:22.155595Z",
@@ -550,7 +551,7 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
                 "receiver": { "id": "%RECEIVER_ID%" }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": "4"
@@ -564,16 +565,16 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "pending_external",
               "amount_expected": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": {},
               "fee_details": {
                 "total": "1.00",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:33:17.013738Z",
               "updated_at": "2024-06-25T20:33:23.170709Z",
@@ -604,7 +605,7 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
                 "receiver": { "id": "%RECEIVER_ID%" }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": "5"
@@ -618,16 +619,16 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
               "status": "completed",
               "amount_expected": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_in": {
                 "amount": "10",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "amount_out": {},
               "fee_details": {
                 "total": "1.00",
-                "asset": "stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+                "asset": "stellar:USDC:${TestnetAccounts.CIRCLE_USDC_ISSUER}"
               },
               "started_at": "2024-06-25T20:33:17.013738Z",
               "updated_at": "2024-06-25T20:33:24.184182Z",
@@ -659,7 +660,7 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
                 "receiver": { "id": "%RECEIVER_ID%" }
               },
               "creator": {
-                "account": "GDJLBYYKMCXNVVNABOE66NYXQGIA5AC5D223Z2KF6ZEYK4UBCA7FKLTG"
+                "account": "${TestnetAccounts.CLIENT_WALLET}"
               }
             },
             "id": "6"
@@ -667,12 +668,12 @@ private const val SEP_31_RECEIVE_COMPLETE_FULL_WITH_RECOVERY_FLOW_ACTION_RESPONS
         ]
       """
 
-private const val SEP_31_RECEIVE_FLOW_REQUEST =
+private val SEP_31_RECEIVE_FLOW_REQUEST =
   """
 {
   "amount": "10",
   "asset_code": "USDC",
-  "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "asset_issuer": "${TestnetAccounts.CIRCLE_USDC_ISSUER}",
   "receiver_id": "%RECEIVER_ID%",
   "sender_id": "%SENDER_ID%",
   "funding_method": "SEPA",

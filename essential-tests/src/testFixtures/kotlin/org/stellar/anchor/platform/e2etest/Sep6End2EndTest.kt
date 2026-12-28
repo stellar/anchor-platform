@@ -24,6 +24,7 @@ import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
 import org.stellar.anchor.platform.TestSecrets.CLIENT_SMART_WALLET_ACCOUNT
 import org.stellar.anchor.platform.TestSecrets.CLIENT_WALLET_SECRET
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.WalletClient
 import org.stellar.anchor.platform.assertCallbackSignatures
 import org.stellar.anchor.util.GsonUtils
@@ -51,8 +52,7 @@ open class Sep6End2EndTest : IntegrationTestBase(TestConfig()) {
   }
 
   companion object {
-    private val USDC =
-      IssuedAssetId("USDC", "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP")
+    private val USDC = IssuedAssetId("USDC", TestnetAccounts.USDC_ISSUER)
     private val basicInfoFields = listOf("first_name", "last_name", "email_address")
     private val customerInfo =
       mapOf(

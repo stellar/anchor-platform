@@ -3,7 +3,6 @@ package org.stellar.anchor.platform.controller;
 import static io.sentry.Sentry.*;
 import static org.stellar.anchor.util.Log.*;
 
-import io.sentry.SentryLevel;
 import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.NotSupportedException;
@@ -14,16 +13,25 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.TransactionException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.HttpMediaTypeException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.stellar.anchor.api.exception.*;
@@ -129,7 +137,6 @@ public abstract class AbstractControllerExceptionHandler {
   @ExceptionHandler({SepNotAuthorizedException.class, UnauthorizedException.class})
   public SepExceptionResponse handleAuthError(SepException ex) {
     debugF("SEP-10 authorization failure: {}", ex.getMessage());
-    captureMessage("SEP-10 authorization failure: " + ex.getMessage(), SentryLevel.DEBUG);
     return new SepExceptionResponse(ex.getMessage());
   }
 
@@ -137,7 +144,6 @@ public abstract class AbstractControllerExceptionHandler {
   @ResponseStatus(value = HttpStatus.FORBIDDEN)
   public CustomerInfoNeededResponse handle(SepCustomerInfoNeededException ex) {
     debugF("Customer information is needed: {}", ex.getMessage());
-    captureMessage("Customer information is needed: " + ex.getMessage(), SentryLevel.DEBUG);
     return new CustomerInfoNeededResponse(ex.getFields());
   }
 
@@ -152,7 +158,6 @@ public abstract class AbstractControllerExceptionHandler {
   @ExceptionHandler({SepNotImplementedException.class, NotSupportedException.class})
   public SepExceptionResponse handleNotImplementedError(Exception ex) {
     errorF("Not implemented: {}", ex.getMessage());
-    captureException(ex);
     return new SepExceptionResponse(ex.getMessage());
   }
 
@@ -176,6 +181,35 @@ public abstract class AbstractControllerExceptionHandler {
   SepExceptionResponse handleNotFound(Exception ex) {
     traceF("Not found: {}", ex.getMessage());
     return new SepExceptionResponse(ex.getMessage());
+  }
+
+  /**
+   * The exceptions Spring MVC raises with a status of their own: 405, 415, 406, 400 for a missing
+   * header or part, and any {@code ResponseStatusException}. Every type listed is an {@link
+   * ErrorResponse}. A status below 500 is a client error, so it is answered as declared and not
+   * sent to Sentry. A status of 500 or above is handled as an internal error.
+   */
+  @ExceptionHandler({
+    HttpRequestMethodNotSupportedException.class,
+    HttpMediaTypeException.class,
+    ServletRequestBindingException.class,
+    MissingServletRequestPartException.class,
+    MethodArgumentNotValidException.class,
+    ErrorResponseException.class
+  })
+  public ResponseEntity<SepExceptionResponse> handleSpringErrorResponse(Exception ex) {
+    ErrorResponse error = (ErrorResponse) ex;
+    HttpStatusCode status = error.getStatusCode();
+    if (status.is5xxServerError()) {
+      return ResponseEntity.internalServerError().body(handleInternalError(ex));
+    }
+    debugF("Request rejected: {}, status={}", ex.getClass().getSimpleName(), status.value());
+    String detail = error.getBody().getDetail();
+    // Set the content type so the body is written even when the Accept header excludes JSON.
+    return ResponseEntity.status(status)
+        .headers(error.getHeaders())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new SepExceptionResponse(detail != null ? detail : error.getBody().getTitle()));
   }
 
   @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)

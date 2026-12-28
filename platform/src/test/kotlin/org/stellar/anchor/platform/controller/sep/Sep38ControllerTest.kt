@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.Logger
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.sep.sep38.GetPriceResponse
 import org.stellar.anchor.api.sep.sep38.Sep38Context
 import org.stellar.anchor.api.sep.sep38.Sep38GetPriceRequest
@@ -135,14 +136,14 @@ class Sep38ControllerTest {
           mapOf(
             "sell_asset" to "iso4217:USD",
             "not_a_sep38_field" to "x",
-            "buy_asset" to "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+            "buy_asset" to "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}",
           )
         )
         .request
 
     assertEquals("iso4217:USD", result.sellAssetName)
     assertEquals(
-      "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}",
       result.buyAssetName,
     )
     assertNull(result.sellAmount)

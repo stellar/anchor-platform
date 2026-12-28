@@ -18,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.skyscreamer.jsonassert.JSONCompareMode
+import org.stellar.anchor.TestAccounts
 import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.api.event.AnchorEvent.Type.TRANSACTION_STATUS_CHANGED
 import org.stellar.anchor.api.exception.BadRequestException
@@ -92,16 +93,14 @@ class NotifyOnchainFundsReceivedHandlerTest {
   companion object {
     private const val TX_ID = "testId"
     private const val FIAT_USD = "iso4217:USD"
-    private const val STELLAR_USDC =
-      "stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val STELLAR_USDC = "stellar:USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
     private const val FIAT_USD_CODE = "USD"
     private const val STELLAR_TX_ID = "stellarTxId"
     private const val VALIDATION_ERROR_MESSAGE = "Invalid request"
     private const val STELLAR_PAYMENT_DATE = "2023-05-10T10:18:20Z"
     private const val WITHDRAW_ACCOUNT = "testTo"
     private const val LEDGER_MEMO = "12345"
-    private const val USDC_CODE_ISSUER =
-      "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    private const val USDC_CODE_ISSUER = "USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
 
     private val gson = GsonUtils.getInstance()
     val stellarTransactions: List<StellarTransaction> =
@@ -1450,8 +1449,7 @@ class NotifyOnchainFundsReceivedHandlerTest {
 
   private val usdcXdr = org.stellar.sdk.Asset.create(USDC_CODE_ISSUER).toXdr()
   private val eurcXdr =
-    org.stellar.sdk.Asset.create("EURC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN")
-      .toXdr()
+    org.stellar.sdk.Asset.create("EURC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}").toXdr()
 
   /** A transaction waiting for the user's payment, stored in the mocked stores. */
   private fun stubTransaction(
@@ -1700,7 +1698,7 @@ class NotifyOnchainFundsReceivedHandlerTest {
 
   @Test
   fun test_handle_accepts_muxed_destination_with_memo_id() {
-    val account = "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
+    val account = TestAccounts.OBSERVED_PAYMENT_DESTINATION
     val muxed = org.stellar.sdk.MuxedAccount(account, BigInteger.valueOf(12345)).address
 
     val txn31 = stubTransaction("31", account)
@@ -1716,7 +1714,7 @@ class NotifyOnchainFundsReceivedHandlerTest {
   @CsvSource(value = ["24", "6", "31"])
   @ParameterizedTest
   fun test_handle_accepts_muxed_destination_from_a_classic_sender(protocol: String) {
-    val account = "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
+    val account = TestAccounts.OBSERVED_PAYMENT_DESTINATION
     val muxed = org.stellar.sdk.MuxedAccount(account, BigInteger.valueOf(12345)).address
     val txn = stubTransaction(protocol, account)
 
@@ -1853,8 +1851,8 @@ class NotifyOnchainFundsReceivedHandlerTest {
   @CsvSource(value = ["24", "6", "31"])
   @ParameterizedTest
   fun test_handle_accepts_the_payment_the_observer_forwards(protocol: String) {
-    val account = "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
-    val sender = "GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5"
+    val account = TestAccounts.OBSERVED_PAYMENT_DESTINATION
+    val sender = TestAccounts.OBSERVED_PAYMENT_SOURCE
     val txn = stubTransaction(protocol, account)
     val ledgerTxn = ledgerOf(Memo.id(12345), payment(to = account, from = sender))
 
@@ -1871,8 +1869,8 @@ class NotifyOnchainFundsReceivedHandlerTest {
   @CsvSource(value = ["24", "6", "31"])
   @ParameterizedTest
   fun test_handle_accepts_the_muxed_payment_the_observer_forwards(protocol: String) {
-    val account = "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
-    val sender = "GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5"
+    val account = TestAccounts.OBSERVED_PAYMENT_DESTINATION
+    val sender = TestAccounts.OBSERVED_PAYMENT_SOURCE
     val muxed = org.stellar.sdk.MuxedAccount(account, BigInteger.valueOf(12345)).address
     val txn = stubTransaction(protocol, account)
     val ledgerTxn = ledgerOf(Memo.none(), payment(to = muxed, from = sender))
@@ -1895,8 +1893,8 @@ class NotifyOnchainFundsReceivedHandlerTest {
   @CsvSource(value = ["24", "6", "31"])
   @ParameterizedTest
   fun test_handle_accepts_a_memo_of_another_type_the_observer_routes_by_value(protocol: String) {
-    val account = "GBZ4HPSEHKEEJ6MOZBSVV2B3LE27EZLV6LJY55G47V7BGBODWUXQM364"
-    val sender = "GBT7YF22QEVUDUTBUIS2OWLTZMP7Z4J4ON6DCSHR3JXYTZRKCPXVV5J5"
+    val account = TestAccounts.OBSERVED_PAYMENT_DESTINATION
+    val sender = TestAccounts.OBSERVED_PAYMENT_SOURCE
     val txn = stubTransaction(protocol, account)
     val ledgerTxn = ledgerOf(Memo.text("12345"), payment(to = account, from = sender))
 
@@ -2363,7 +2361,7 @@ private const val stellarTransactionRecord =
         "id": "12345",
         "amount": {
           "amount": "15.0000000",
-          "asset": "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+          "asset": "USDC:${TestAccounts.CIRCLE_USDC_ISSUER_MAINNET}"
         },
         "asset_type": "credit_alphanum4",
         "payment_type": "payment",

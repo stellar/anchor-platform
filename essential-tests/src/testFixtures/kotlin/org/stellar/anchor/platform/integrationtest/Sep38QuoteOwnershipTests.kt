@@ -20,6 +20,7 @@ import org.stellar.anchor.client.Sep6Client
 import org.stellar.anchor.platform.IntegrationTestBase
 import org.stellar.anchor.platform.TestConfig
 import org.stellar.anchor.platform.TestSecrets.CLIENT_WALLET_SECRET
+import org.stellar.anchor.platform.TestnetAccounts
 import org.stellar.anchor.platform.integrationtest.Sep12Tests.Companion.testCustomer1Json
 import org.stellar.anchor.platform.integrationtest.Sep12Tests.Companion.testCustomer2Json
 import org.stellar.anchor.util.GsonUtils
@@ -273,9 +274,9 @@ class Sep38QuoteOwnershipTests : IntegrationTestBase(TestConfig()) {
   }
 
   private companion object {
-    const val USDC = "GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val USDC = TestnetAccounts.USDC_ISSUER
     const val USD = "iso4217:USD"
-    const val JPYC = "stellar:JPYC:GDQOE23CFSUMSVQK4Y5JHPPYK73VYCNHZHA7ENKCV37P6SUEO6XQBKPP"
+    val JPYC = "stellar:JPYC:${TestnetAccounts.USDC_ISSUER}"
     const val SEP24_AMOUNT = "5"
     const val SEP6_AMOUNT = "10"
     const val SEP31_AMOUNT = "10"
