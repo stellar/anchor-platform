@@ -43,6 +43,7 @@ class SepTransactionLookupIndexesMigrationTest {
     private val controlListPlans = mutableMapOf<String, List<PlanNode>>()
     private lateinit var countsBefore: Map<String, Int>
     private lateinit var schemaBefore: List<String>
+    private lateinit var schemaAfterV38: List<String>
     private var migrationError: Throwable? = null
 
     private fun flyway(schema: String, target: String? = null): Flyway =
@@ -92,7 +93,14 @@ class SepTransactionLookupIndexesMigrationTest {
       countsBefore = tables.associateWith { count(it) }
       schemaBefore = schemaSnapshot()
 
-      migrationError = runCatching { flyway(SCHEMA).migrate() }.exceptionOrNull()
+      migrationError =
+        runCatching {
+            // Stop at V38 for its own snapshot: later migrations may add columns.
+            flyway(SCHEMA, "38").migrate()
+            schemaAfterV38 = schemaSnapshot()
+            flyway(SCHEMA).migrate()
+          }
+          .exceptionOrNull()
       tables.forEach { jdbc.execute("ANALYZE $it") }
     }
 
@@ -227,7 +235,7 @@ class SepTransactionLookupIndexesMigrationTest {
   @Test
   fun `V38 leaves columns and constraints unchanged`() {
     assertNull(migrationError, "the migrations must complete")
-    assertEquals(schemaBefore, schemaSnapshot())
+    assertEquals(schemaBefore, schemaAfterV38)
   }
 
   // MIG-02

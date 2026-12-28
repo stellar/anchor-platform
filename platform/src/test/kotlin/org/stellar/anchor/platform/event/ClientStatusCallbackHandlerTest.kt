@@ -272,6 +272,7 @@ class ClientStatusCallbackHandlerTest {
         .clientDomain("client.com")
         .quoteId("quote-id")
         .message("message")
+        .locationId("store-42")
         .build()
 
     // Act
@@ -296,6 +297,7 @@ class ClientStatusCallbackHandlerTest {
     assertEquals("client.com", sep6Txn.clientDomain)
     assertEquals("quote-id", sep6Txn.quoteId)
     assertEquals("message", sep6Txn.message)
+    assertEquals("store-42", sep6Txn.locationId)
   }
 
   @Test

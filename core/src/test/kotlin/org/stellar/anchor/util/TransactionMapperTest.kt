@@ -468,6 +468,7 @@ class TransactionMapperTest {
         memoType = "text"
         refundMemo = "refundMemo"
         refundMemoType = "text"
+        locationId = "store-42"
         clientDomain = "clientDomain"
         clientName = "clientName"
         webAuthAccount = "webAuthAccount"
@@ -518,6 +519,7 @@ class TransactionMapperTest {
         .memoType(sepTxn.memoType)
         .refundMemo(sepTxn.refundMemo)
         .refundMemoType(sepTxn.refundMemoType)
+        .locationId("store-42")
         .clientDomain(sepTxn.clientDomain)
         .clientName(sepTxn.clientName)
         .requiredInfoMessage(sepTxn.requiredInfoMessage)

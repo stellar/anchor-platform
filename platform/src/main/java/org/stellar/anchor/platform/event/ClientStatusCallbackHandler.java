@@ -318,6 +318,7 @@ public class ClientStatusCallbackHandler extends EventHandler {
     sep6Txn.setRefunds(txn.getRefunds());
     sep6Txn.setRefundMemo(txn.getRefundMemo());
     sep6Txn.setRefundMemoType(txn.getRefundMemoType());
+    sep6Txn.setLocationId(txn.getLocationId());
     sep6Txn.setRequiredInfoMessage(txn.getRequiredInfoMessage());
     sep6Txn.setRequiredInfoUpdates(txn.getRequiredInfoUpdates());
     sep6Txn.setInstructions(txn.getInstructions());

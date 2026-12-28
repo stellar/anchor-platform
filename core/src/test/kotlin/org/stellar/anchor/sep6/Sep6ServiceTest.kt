@@ -1116,6 +1116,120 @@ class Sep6ServiceTest {
     verify(exactly = 0) { txnStore.save(any()) }
   }
 
+  /** Creates a transaction through [endpoint] and returns the stored transaction and the event. */
+  private fun createWithLocation(
+    endpoint: String,
+    locationId: String?,
+  ): Pair<Sep6Transaction, AnchorEvent> {
+    val slotTxn = slot<Sep6Transaction>()
+    every { txnStore.save(capture(slotTxn)) } returns null
+    val slotEvent = slot<AnchorEvent>()
+    every { eventSession.publish(capture(slotEvent)) } returns Unit
+
+    when (endpoint) {
+      "deposit" ->
+        sep6Service.deposit(
+          token,
+          StartDepositRequest.builder()
+            .assetCode(TEST_ASSET)
+            .fundingMethod("bank_account")
+            .amount("100")
+            .locationId(locationId)
+            .build(),
+        )
+      "deposit-exchange" ->
+        sep6Service.depositExchange(
+          token,
+          StartDepositExchangeRequest.builder()
+            .sourceAsset("iso4217:USD")
+            .destinationAsset(TEST_ASSET)
+            .fundingMethod("bank_account")
+            .amount("100")
+            .locationId(locationId)
+            .build(),
+        )
+      "withdraw" ->
+        sep6Service.withdraw(
+          token,
+          StartWithdrawRequest.builder()
+            .assetCode(TEST_ASSET)
+            .fundingMethod("bank_account")
+            .amount("100")
+            .locationId(locationId)
+            .build(),
+        )
+      else ->
+        sep6Service.withdrawExchange(
+          token,
+          StartWithdrawExchangeRequest.builder()
+            .sourceAsset(TEST_ASSET)
+            .destinationAsset("iso4217:USD")
+            .fundingMethod("bank_account")
+            .amount("100")
+            .locationId(locationId)
+            .build(),
+        )
+    }
+    return slotTxn.captured to slotEvent.captured
+  }
+
+  private fun transactionJson(event: AnchorEvent) =
+    gson.toJsonTree(event).asJsonObject.getAsJsonObject("transaction")
+
+  // LOC-01, LOC-02, LOC-03, LOC-10, LOC-11
+  @ParameterizedTest
+  @ValueSource(strings = ["deposit", "deposit-exchange", "withdraw", "withdraw-exchange"])
+  fun `test every start endpoint stores location_id and publishes it in the event`(
+    endpoint: String
+  ) {
+    val (txn, event) = createWithLocation(endpoint, " Loja São Paulo/42 ")
+
+    assertEquals(" Loja São Paulo/42 ", txn.locationId)
+    assertEquals(AnchorEvent.Type.TRANSACTION_CREATED, event.type)
+    assertEquals(" Loja São Paulo/42 ", transactionJson(event).get("location_id").asString)
+  }
+
+  // LOC-05
+  @ParameterizedTest
+  @ValueSource(strings = ["deposit", "deposit-exchange", "withdraw", "withdraw-exchange"])
+  fun `test every start endpoint without location_id publishes no location`(endpoint: String) {
+    val (txn, event) = createWithLocation(endpoint, null)
+
+    Assertions.assertNull(txn.locationId)
+    Assertions.assertFalse(transactionJson(event).has("location_id"))
+  }
+
+  // LOC-08
+  @ParameterizedTest
+  @ValueSource(strings = ["deposit", "deposit-exchange", "withdraw", "withdraw-exchange"])
+  fun `test every start endpoint accepts a location_id of 255 characters`(endpoint: String) {
+    val (txn, _) = createWithLocation(endpoint, "a".repeat(255))
+
+    assertEquals("a".repeat(255), txn.locationId)
+  }
+
+  // LOC-08
+  @ParameterizedTest
+  @ValueSource(strings = ["deposit", "deposit-exchange", "withdraw", "withdraw-exchange"])
+  fun `test every start endpoint refuses a location_id of 256 characters`(endpoint: String) {
+    val ex = assertThrows<SepValidationException> { createWithLocation(endpoint, "a".repeat(256)) }
+
+    assertEquals("location_id exceeds 255 characters", ex.message)
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { eventSession.publish(any()) }
+  }
+
+  // LOC-09
+  @ParameterizedTest
+  @ValueSource(strings = ["deposit", "deposit-exchange", "withdraw", "withdraw-exchange"])
+  fun `test every start endpoint refuses a location_id with a NUL character`(endpoint: String) {
+    val ex = assertThrows<SepValidationException> { createWithLocation(endpoint, "\u0000a") }
+
+    assertEquals("location_id contains a NUL character", ex.message)
+    verify(exactly = 0) { txnStore.save(any()) }
+    verify(exactly = 0) { eventSession.publish(any()) }
+  }
+
   @Test
   fun `test withdraw from requested account`() {
     val slotTxn = slot<Sep6Transaction>()

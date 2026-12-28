@@ -63,7 +63,8 @@ public class Sep6Controller {
       @RequestParam(value = "amount", required = false) String amount,
       @RequestParam(value = "country_code", required = false) String countryCode,
       @RequestParam(value = "claimable_balances_supported", required = false)
-          String claimableBalancesSupported)
+          String claimableBalancesSupported,
+      @RequestParam(value = "location_id", required = false) String locationId)
       throws AnchorException {
     debugF("GET /deposit");
     WebAuthJwt token = SepRequestHelper.getToken(request);
@@ -83,6 +84,7 @@ public class Sep6Controller {
             .amount(amount)
             .countryCode(countryCode)
             .claimableBalancesSupported(parseFlag(claimableBalancesSupported))
+            .locationId(locationId)
             .requestClientIpAddress(getClientIpAddress(request))
             .build();
     return sep6Service.deposit(token, startDepositRequest);
@@ -107,7 +109,8 @@ public class Sep6Controller {
       @RequestParam(value = "lang", required = false) String lang,
       @RequestParam(value = "country_code", required = false) String countryCode,
       @RequestParam(value = "claimable_balances_supported", required = false)
-          String claimableBalancesSupported)
+          String claimableBalancesSupported,
+      @RequestParam(value = "location_id", required = false) String locationId)
       throws AnchorException {
     debugF("GET /deposit-exchange");
     WebAuthJwt token = SepRequestHelper.getToken(request);
@@ -126,6 +129,7 @@ public class Sep6Controller {
             .lang(lang)
             .countryCode(countryCode)
             .claimableBalancesSupported(parseFlag(claimableBalancesSupported))
+            .locationId(locationId)
             .requestClientIpAddress(getClientIpAddress(request))
             .build();
     return sep6Service.depositExchange(token, startDepositExchangeRequest);
@@ -145,7 +149,8 @@ public class Sep6Controller {
       @RequestParam(value = "amount", required = false) String amount,
       @RequestParam(value = "country_code", required = false) String countryCode,
       @RequestParam(value = "refund_memo", required = false) String refundMemo,
-      @RequestParam(value = "refund_memo_type", required = false) String refundMemoType)
+      @RequestParam(value = "refund_memo_type", required = false) String refundMemoType,
+      @RequestParam(value = "location_id", required = false) String locationId)
       throws AnchorException {
     debugF("GET /withdraw");
     WebAuthJwt token = SepRequestHelper.getToken(request);
@@ -167,6 +172,7 @@ public class Sep6Controller {
             .refundMemo(StringHelper.isEmpty(refundMemo) ? refundMemoAlias : refundMemo)
             .refundMemoType(
                 StringHelper.isEmpty(refundMemoType) ? refundMemoTypeAlias : refundMemoType)
+            .locationId(locationId)
             .requestClientIpAddress(getClientIpAddress(request))
             .build();
     return sep6Service.withdraw(token, startWithdrawRequest);
@@ -188,7 +194,8 @@ public class Sep6Controller {
       @RequestParam(value = "type", required = false) String type,
       @RequestParam(value = "country_code", required = false) String countryCode,
       @RequestParam(value = "refund_memo", required = false) String refundMemo,
-      @RequestParam(value = "refund_memo_type", required = false) String refundMemoType)
+      @RequestParam(value = "refund_memo_type", required = false) String refundMemoType,
+      @RequestParam(value = "location_id", required = false) String locationId)
       throws AnchorException {
     debugF("GET /withdraw-exchange");
     WebAuthJwt token = SepRequestHelper.getToken(request);
@@ -205,6 +212,7 @@ public class Sep6Controller {
             .countryCode(countryCode)
             .refundMemo(refundMemo)
             .refundMemoType(refundMemoType)
+            .locationId(locationId)
             .requestClientIpAddress(getClientIpAddress(request))
             .build();
     return sep6Service.withdrawExchange(token, startWithdrawExchangeRequest);

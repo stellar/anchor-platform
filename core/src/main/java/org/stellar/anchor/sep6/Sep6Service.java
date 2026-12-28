@@ -35,6 +35,9 @@ import org.stellar.anchor.util.ExchangeAmountsCalculator.Amounts;
 import org.stellar.sdk.Memo;
 
 public class Sep6Service {
+  /** The size of the {@code location_id} column. */
+  static final int MAX_LOCATION_ID_LENGTH = 255;
+
   private final LanguageConfig languageConfig;
   private final Sep6Config sep6Config;
   private final AssetService assetService;
@@ -147,6 +150,7 @@ public class Sep6Service {
     String destinationAccount =
         StringHelper.isEmpty(request.getAccount()) ? token.getOwnerAccount() : request.getAccount();
     requestValidator.validateDestinationAccount(token, destinationAccount);
+    validateLocationId(request.getLocationId());
 
     String id = generateSepTransactionId();
     Sep6TransactionBuilder builder =
@@ -169,6 +173,7 @@ public class Sep6Service {
             .toAccount(destinationAccount)
             .clientDomain(token.getClientDomain())
             .clientName(token.getClientName())
+            .locationId(request.getLocationId())
             .requestClientIpAddress(request.getRequestClientIpAddress());
 
     if (accountType(token.getAccount()) == Contract) {
@@ -237,6 +242,7 @@ public class Sep6Service {
     String destinationAccount =
         StringHelper.isEmpty(request.getAccount()) ? token.getOwnerAccount() : request.getAccount();
     requestValidator.validateDestinationAccount(token, destinationAccount);
+    validateLocationId(request.getLocationId());
 
     Amounts amounts;
     if (request.getQuoteId() != null) {
@@ -299,6 +305,7 @@ public class Sep6Service {
             .clientDomain(token.getClientDomain())
             .clientName(token.getClientName())
             .quoteId(request.getQuoteId())
+            .locationId(request.getLocationId())
             .requestClientIpAddress(request.getRequestClientIpAddress());
 
     if (memo != null) {
@@ -360,6 +367,7 @@ public class Sep6Service {
         StringHelper.isEmpty(request.getAccount()) ? token.getOwnerAccount() : request.getAccount();
     requestValidator.validateDestinationAccount(token, sourceAccount);
     validateRefundMemo(request.getRefundMemo(), request.getRefundMemoType());
+    validateLocationId(request.getLocationId());
 
     String id = generateSepTransactionId();
 
@@ -387,6 +395,7 @@ public class Sep6Service {
             .clientName(token.getClientName())
             .refundMemo(request.getRefundMemo())
             .refundMemoType(request.getRefundMemoType())
+            .locationId(request.getLocationId())
             .requestClientIpAddress(request.getRequestClientIpAddress());
 
     Sep6Transaction txn = builder.build();
@@ -439,6 +448,7 @@ public class Sep6Service {
         StringHelper.isEmpty(request.getAccount()) ? token.getOwnerAccount() : request.getAccount();
     requestValidator.validateDestinationAccount(token, sourceAccount);
     validateRefundMemo(request.getRefundMemo(), request.getRefundMemoType());
+    validateLocationId(request.getLocationId());
 
     String id = generateSepTransactionId();
 
@@ -494,6 +504,7 @@ public class Sep6Service {
             .clientName(token.getClientName())
             .refundMemo(request.getRefundMemo())
             .refundMemoType(request.getRefundMemoType())
+            .locationId(request.getLocationId())
             .quoteId(request.getQuoteId())
             .requestClientIpAddress(request.getRequestClientIpAddress());
 
@@ -538,6 +549,21 @@ public class Sep6Service {
     } catch (SepException | IllegalArgumentException e) {
       throw new SepValidationException(
           String.format("Invalid refund_memo/refund_memo_type: %s", e.getMessage()), e);
+    }
+  }
+
+  // The anchor owns the catalog of locations, so the value is only checked against what the
+  // location_id column can store.
+  private void validateLocationId(String locationId) throws SepValidationException {
+    if (locationId == null) {
+      return;
+    }
+    if (locationId.length() > MAX_LOCATION_ID_LENGTH) {
+      throw new SepValidationException(
+          String.format("location_id exceeds %d characters", MAX_LOCATION_ID_LENGTH));
+    }
+    if (locationId.indexOf('\0') >= 0) {
+      throw new SepValidationException("location_id contains a NUL character");
     }
   }
 

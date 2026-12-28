@@ -45,6 +45,7 @@ public class PojoSep6Transaction implements Sep6Transaction {
   Refunds refunds;
   String refundMemo;
   String refundMemoType;
+  String locationId;
   String requiredInfoMessage;
   String requestClientIpAddress;
   List<String> requiredInfoUpdates;

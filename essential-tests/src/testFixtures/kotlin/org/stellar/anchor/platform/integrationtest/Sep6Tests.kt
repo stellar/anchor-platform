@@ -2038,6 +2038,74 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
   }
 
   @Test
+  fun `test sep6 deposit and deposit-exchange store the location_id they are sent`() {
+    val deposit =
+      sep6Client.deposit(
+        mapOf(
+          "asset_code" to "USDC",
+          "account" to clientWalletAccount,
+          "amount" to "1",
+          "type" to "SWIFT",
+          "location_id" to "store-40",
+        )
+      )
+    val exchange =
+      sep6Client.deposit(
+        mapOf(
+          "destination_asset" to "USDC",
+          "source_asset" to "iso4217:USD",
+          "amount" to "1",
+          "account" to clientWalletAccount,
+          "type" to "SWIFT",
+          "location_id" to "store-41",
+        ),
+        exchange = true,
+      )
+
+    Assertions.assertEquals(
+      "store-40",
+      platformApiClient.getTransactionByRpc(deposit.id!!).locationId,
+    )
+    Assertions.assertEquals(
+      "store-41",
+      platformApiClient.getTransactionByRpc(exchange.id!!).locationId,
+    )
+  }
+
+  @Test
+  fun `test sep6 withdraw and withdraw-exchange store the location_id they are sent`() {
+    val withdraw =
+      sep6Client.withdraw(
+        mapOf(
+          "asset_code" to "USDC",
+          "type" to "bank_account",
+          "amount" to "1",
+          "location_id" to "store-42",
+        )
+      )
+    val exchange =
+      sep6Client.withdraw(
+        mapOf(
+          "destination_asset" to "iso4217:USD",
+          "source_asset" to "USDC",
+          "amount" to "1",
+          "type" to "bank_account",
+          "location_id" to "store-43",
+        ),
+        exchange = true,
+      )
+
+    Assertions.assertEquals(
+      "store-42",
+      platformApiClient.getTransactionByRpc(withdraw.id!!).locationId,
+    )
+    Assertions.assertEquals(
+      "store-43",
+      platformApiClient.getTransactionByRpc(exchange.id!!).locationId,
+    )
+  }
+
+  @Test
   fun `test sep6 withdraw-exchange rejects a malformed refund memo`() {
     val ex =
       assertThrows<SepValidationException> {
