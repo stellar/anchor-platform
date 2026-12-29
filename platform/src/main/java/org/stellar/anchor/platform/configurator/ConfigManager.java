@@ -80,6 +80,7 @@ public abstract class ConfigManager
         adapter.preValidate(applicationContext.getEnvironment(), config);
         adapter.validate(config);
       } catch (InvalidConfigException icex) {
+        // log-and-throw: a readable line for the operator, apart from the stack trace of Spring.
         errorF(
             "Invalid configuration. {}{} Reason={}{}",
             System.lineSeparator(),

@@ -84,6 +84,12 @@ tasks.test {
     .withPropertyName("testSourcesOfAllModules")
     .withPathSensitivity(PathSensitivity.RELATIVE)
 
+  // LogAndThrowGuardTest reads the main code of every module.
+  inputs
+    .files(rootProject.subprojects.map { fileTree(it.file("src/main")) { include("**/*.java", "**/*.kt") } })
+    .withPropertyName("mainSourcesOfAllModules")
+    .withPathSensitivity(PathSensitivity.RELATIVE)
+
   testLogging {
     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     events = setOf(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)

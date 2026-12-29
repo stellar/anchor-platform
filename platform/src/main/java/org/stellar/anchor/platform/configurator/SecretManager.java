@@ -86,6 +86,7 @@ public class SecretManager
                 + " the official image does), or pass -Dfile.encoding=UTF-8 through JVM_FLAGS, or"
                 + " use a secret with ASCII characters only.",
             var);
+    // log-and-throw: a readable line for the operator, apart from the stack trace of Spring.
     error(message);
     throw new IllegalStateException(message);
   }

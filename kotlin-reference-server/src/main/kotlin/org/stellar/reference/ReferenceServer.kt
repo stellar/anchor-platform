@@ -37,6 +37,7 @@ internal fun runEventConsumer(consumer: EventConsumer, logger: KLogger = log) {
     runBlocking { consumer.start() }
     logger.info { "Event consumer stopped" }
   } catch (t: Throwable) {
+    // log-and-throw: nothing reads the Future that receives this exception.
     logger.error(t) { "Event consumer stopped unexpectedly" }
     throw t
   }
