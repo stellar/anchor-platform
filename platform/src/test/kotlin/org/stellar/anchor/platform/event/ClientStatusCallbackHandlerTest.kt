@@ -135,7 +135,8 @@ class ClientStatusCallbackHandlerTest {
         clientConfig,
         assetService,
         sep6MoreInfoUrlConstructor,
-        sep24MoreInfoUrlConstructor
+        sep24MoreInfoUrlConstructor,
+        mockk(relaxed = true),
       )
   }
 
@@ -405,7 +406,8 @@ class ClientStatusCallbackHandlerTest {
           client,
           assetService,
           sep6MoreInfoUrlConstructor,
-          sep24MoreInfoUrlConstructor
+          sep24MoreInfoUrlConstructor,
+          mockk(relaxed = true),
         )
 
       // the poisoned event is acknowledged (true) and nothing is sent
@@ -442,7 +444,8 @@ class ClientStatusCallbackHandlerTest {
       client,
       assetService,
       sep6MoreInfoUrlConstructor,
-      sep24MoreInfoUrlConstructor
+      sep24MoreInfoUrlConstructor,
+      mockk(relaxed = true),
     )
   }
 
@@ -779,7 +782,8 @@ class ClientStatusCallbackHandlerTest {
         nonCustodialClient,
         assetService,
         sep6MoreInfoUrlConstructor,
-        sep24MoreInfoUrlConstructor
+        sep24MoreInfoUrlConstructor,
+        mockk(relaxed = true),
       )
     val handlerSpy = spyk(ncHandler)
     event.transaction = null
@@ -809,7 +813,8 @@ class ClientStatusCallbackHandlerTest {
         nonCustodialClient,
         assetService,
         sep6MoreInfoUrlConstructor,
-        sep24MoreInfoUrlConstructor
+        sep24MoreInfoUrlConstructor,
+        mockk(relaxed = true),
       )
     val handlerSpy = spyk(ncHandler)
     event.transaction.clientName = null
@@ -837,7 +842,8 @@ class ClientStatusCallbackHandlerTest {
         nonCustodialClient,
         assetService,
         sep6MoreInfoUrlConstructor,
-        sep24MoreInfoUrlConstructor
+        sep24MoreInfoUrlConstructor,
+        mockk(relaxed = true),
       )
     val handlerSpy = spyk(ncHandler)
     event.transaction.clientName = "other-wallet"
@@ -888,7 +894,8 @@ class ClientStatusCallbackHandlerTest {
           circleClient,
           assetService,
           sep6MoreInfoUrlConstructor,
-          sep24MoreInfoUrlConstructor
+          sep24MoreInfoUrlConstructor,
+          mockk(relaxed = true),
         )
       val walletBHandler =
         ClientStatusCallbackHandler(
@@ -896,7 +903,8 @@ class ClientStatusCallbackHandlerTest {
           walletBClient,
           assetService,
           sep6MoreInfoUrlConstructor,
-          sep24MoreInfoUrlConstructor
+          sep24MoreInfoUrlConstructor,
+          mockk(relaxed = true),
         )
 
       val withdrawalEvent =
@@ -958,7 +966,8 @@ class ClientStatusCallbackHandlerTest {
           circleClient,
           assetService,
           sep6MoreInfoUrlConstructor,
-          sep24MoreInfoUrlConstructor
+          sep24MoreInfoUrlConstructor,
+          mockk(relaxed = true),
         )
 
       val sep31Event =

@@ -175,7 +175,8 @@ class ClientStatusCallbackProcessorTest {
           client,
           assetService,
           sep6MoreInfoUrlConstructor,
-          sep24MoreInfoUrlConstructor
+          sep24MoreInfoUrlConstructor,
+          mockk(relaxed = true),
         )
       val processor =
         spyk(

@@ -12,6 +12,7 @@ import org.stellar.anchor.event.EventService;
 import org.stellar.anchor.platform.component.sep.ApiClientBeans;
 import org.stellar.anchor.platform.config.CallbackApiConfig;
 import org.stellar.anchor.platform.config.EventProcessorConfig;
+import org.stellar.anchor.platform.data.JdbcSep12CallbackStatusStore;
 import org.stellar.anchor.platform.event.EventProcessorManager;
 import org.stellar.anchor.sep24.Sep24TransactionStore;
 import org.stellar.anchor.sep31.Sep31TransactionStore;
@@ -33,8 +34,8 @@ public class EventProcessorBeans {
       Sep24TransactionStore sep24TransactionStore,
       Sep31TransactionStore sep31TransactionStore,
       @Qualifier("sep6MoreInfoUrlConstructor") MoreInfoUrlConstructor sep6MoreInfoUrlConstructor,
-      @Qualifier("sep24MoreInfoUrlConstructor")
-          MoreInfoUrlConstructor sep24MoreInfoUrlConstructor) {
+      @Qualifier("sep24MoreInfoUrlConstructor") MoreInfoUrlConstructor sep24MoreInfoUrlConstructor,
+      JdbcSep12CallbackStatusStore sep12CallbackStatusStore) {
     return new EventProcessorManager(
         secretConfig,
         eventProcessorConfig,
@@ -46,6 +47,7 @@ public class EventProcessorBeans {
         sep24TransactionStore,
         sep31TransactionStore,
         sep6MoreInfoUrlConstructor,
-        sep24MoreInfoUrlConstructor);
+        sep24MoreInfoUrlConstructor,
+        sep12CallbackStatusStore);
   }
 }
