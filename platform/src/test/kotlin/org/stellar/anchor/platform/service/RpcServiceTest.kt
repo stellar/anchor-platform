@@ -15,6 +15,7 @@ import org.springframework.dao.OptimisticLockingFailureException
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.exception.BadRequestException
+import org.stellar.anchor.api.exception.NotFoundException
 import org.stellar.anchor.api.platform.GetTransactionResponse
 import org.stellar.anchor.api.rpc.RpcRequest
 import org.stellar.anchor.api.rpc.method.NotifyInteractiveFlowCompletedRequest
@@ -24,6 +25,7 @@ import org.stellar.anchor.platform.rpc.RpcMethodHandler
 import org.stellar.anchor.platform.utils.RpcUtil
 import org.stellar.anchor.platform.utils.RpcUtil.JSON_RPC_VERSION
 import org.stellar.anchor.util.GsonUtils
+import org.stellar.anchor.util.Log
 
 @ExtendWith(LockAndMockTest::class)
 class RpcServiceTest {
@@ -313,6 +315,32 @@ class RpcServiceTest {
     JSONAssert.assertEquals(expectedResponse, gson.toJson(response), JSONCompareMode.STRICT)
 
     verify(exactly = 0) { rpcMethodHandler.handle(any()) }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test a not found error is answered without an error log`() {
+    val rpcRequest =
+      RpcRequest.builder()
+        .method(VALID_RPC_METHOD_1)
+        .jsonrpc(JSON_RPC_VERSION)
+        .id(RPC_ID)
+        .params(RPC_PARAMS)
+        .build()
+    every { rpcConfig.batchSizeLimit } returns BATCH_SIZE_LIMIT
+    every { rpcMethodHandler.handle(any()) } throws NotFoundException(ERROR_MSG)
+
+    val response = rpcService.handle(listOf(rpcRequest))
+
+    JSONAssert.assertEquals(
+      """[{"jsonrpc": "2.0", "error": {"code": -32603, "message": "Error message"}, "id": 1}]""",
+      gson.toJson(response),
+      JSONCompareMode.STRICT,
+    )
+    verify(exactly = 0) { Log.errorEx(match<String> { it.contains("RPC request") }, any()) }
+    verify(exactly = 1) {
+      Log.infoF("RPC request with method[{}] and id[{}]: {}", VALID_RPC_METHOD_1, RPC_ID, ERROR_MSG)
+    }
   }
 
   @Test

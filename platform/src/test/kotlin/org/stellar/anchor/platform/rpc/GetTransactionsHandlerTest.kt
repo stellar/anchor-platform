@@ -3,12 +3,15 @@ package org.stellar.anchor.platform.rpc
 import io.mockk.*
 import io.mockk.impl.annotations.MockK
 import java.time.Instant
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.skyscreamer.jsonassert.JSONAssert
 import org.skyscreamer.jsonassert.JSONCompareMode
+import org.springframework.data.domain.Sort
 import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.api.platform.GetTransactionsResponse
+import org.stellar.anchor.api.platform.TransactionsOrderBy
 import org.stellar.anchor.api.platform.TransactionsSeps
 import org.stellar.anchor.api.rpc.method.GetTransactionsRpcRequest
 import org.stellar.anchor.api.sep.SepTransactionStatus
@@ -24,6 +27,7 @@ import org.stellar.anchor.sep38.Sep38QuoteStore
 import org.stellar.anchor.sep6.Sep6DepositInfoGenerator
 import org.stellar.anchor.sep6.Sep6TransactionStore
 import org.stellar.anchor.util.GsonUtils
+import org.stellar.anchor.util.TransactionsParams
 
 class GetTransactionsHandlerTest {
   companion object {
@@ -101,5 +105,33 @@ class GetTransactionsHandlerTest {
       gson.toJson(response),
       JSONCompareMode.STRICT
     )
+  }
+
+  @Test
+  fun `a request without order_by and order is sorted by created_at ascending`() {
+    val params = slot<TransactionsParams>()
+    every { txn31Store.findTransactions(capture(params)) } returns emptyList()
+
+    handler.handle(GetTransactionsRpcRequest.builder().sep(TransactionsSeps.SEP_31).build())
+
+    assertEquals(TransactionsOrderBy.CREATED_AT, params.captured.orderBy)
+    assertEquals(Sort.Direction.ASC, params.captured.order)
+  }
+
+  @Test
+  fun `a requested order_by and order are kept`() {
+    val params = slot<TransactionsParams>()
+    every { txn31Store.findTransactions(capture(params)) } returns emptyList()
+
+    handler.handle(
+      GetTransactionsRpcRequest.builder()
+        .sep(TransactionsSeps.SEP_31)
+        .orderBy(TransactionsOrderBy.TRANSFER_RECEIVED_AT)
+        .order(Sort.Direction.DESC)
+        .build()
+    )
+
+    assertEquals(TransactionsOrderBy.TRANSFER_RECEIVED_AT, params.captured.orderBy)
+    assertEquals(Sort.Direction.DESC, params.captured.order)
   }
 }

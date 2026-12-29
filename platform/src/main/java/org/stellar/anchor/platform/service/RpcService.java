@@ -5,12 +5,14 @@ import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 import static org.stellar.anchor.util.Log.debugF;
 import static org.stellar.anchor.util.Log.errorEx;
+import static org.stellar.anchor.util.Log.infoF;
 
 import java.util.List;
 import java.util.Map;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.stellar.anchor.api.exception.AnchorException;
 import org.stellar.anchor.api.exception.BadRequestException;
+import org.stellar.anchor.api.exception.NotFoundException;
 import org.stellar.anchor.api.exception.rpc.InternalErrorException;
 import org.stellar.anchor.api.exception.rpc.MethodNotFoundException;
 import org.stellar.anchor.api.exception.rpc.RpcException;
@@ -54,6 +56,14 @@ public class RpcService {
                 return RpcUtil.getRpcErrorResponse(rc, ex);
               } catch (BadRequestException ex) {
                 return RpcUtil.getRpcErrorResponse(rc, ex);
+              } catch (NotFoundException ex) {
+                // A wallet can cause this through the SEP server, so it is not a server error.
+                infoF(
+                    "RPC request with method[{}] and id[{}]: {}",
+                    rc.getMethod(),
+                    rpcId,
+                    ex.getMessage());
+                return RpcUtil.getRpcErrorResponse(rc, new InternalErrorException(ex.getMessage()));
               } catch (OptimisticLockingFailureException ex) {
                 errorEx(
                     String.format(
