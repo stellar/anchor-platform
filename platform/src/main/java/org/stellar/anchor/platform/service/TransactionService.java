@@ -23,10 +23,8 @@ import io.micrometer.core.instrument.Metrics;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -61,6 +59,7 @@ import org.stellar.anchor.platform.data.JdbcSep6Transaction;
 import org.stellar.anchor.platform.data.JdbcSepTransaction;
 import org.stellar.anchor.platform.utils.AssetValidationUtils;
 import org.stellar.anchor.platform.utils.PlatformTransactionHelper;
+import org.stellar.anchor.platform.utils.RequiredInfoUpdatesHelper;
 import org.stellar.anchor.platform.utils.SepTransactionLogSummary;
 import org.stellar.anchor.sep24.Sep24DepositInfoGenerator;
 import org.stellar.anchor.sep24.Sep24Refunds;
@@ -519,42 +518,9 @@ public class TransactionService {
         // business server supplies via requiredInfoUpdatesFields, falling back to a humanized
         // version of the field name only when it didn't supply one for that field.
         if (patch.getRequiredInfoUpdates() != null) {
-          Map<String, AssetInfo.Field> suppliedFieldMetadata = patch.getRequiredInfoUpdatesFields();
-          Map<String, AssetInfo.Field> requiredFields = new HashMap<>();
-          for (String fieldName : patch.getRequiredInfoUpdates()) {
-            // A null entry would NPE inside humanizeSnakeCase; a blank one would produce a
-            // required field with no usable name. Reject both outright instead of persisting an
-            // unusable entry.
-            if (fieldName == null || fieldName.trim().isEmpty()) {
-              throw new BadRequestException(
-                  "required_info_updates must not contain null or blank field names");
-            }
-            AssetInfo.Field suppliedField =
-                suppliedFieldMetadata == null ? null : suppliedFieldMetadata.get(fieldName);
-            AssetInfo.Field resolvedField;
-            if (suppliedField != null) {
-              // Only the description is synthesized when missing -- a blank description must not
-              // discard choices/optional the business server did supply alongside it.
-              String description =
-                  StringHelper.isNotEmpty(suppliedField.getDescription())
-                      ? suppliedField.getDescription()
-                      : StringHelper.humanizeSnakeCase(fieldName);
-              resolvedField =
-                  AssetInfo.Field.builder()
-                      .description(description)
-                      .choices(suppliedField.getChoices())
-                      .optional(suppliedField.isOptional())
-                      .build();
-            } else {
-              resolvedField =
-                  AssetInfo.Field.builder()
-                      .description(StringHelper.humanizeSnakeCase(fieldName))
-                      .build();
-            }
-            requiredFields.put(fieldName, resolvedField);
-          }
-          Sep31Info.Fields requiredInfoUpdates = new Sep31Info.Fields();
-          requiredInfoUpdates.setTransaction(requiredFields);
+          Sep31Info.Fields requiredInfoUpdates =
+              RequiredInfoUpdatesHelper.toSep31Fields(
+                  patch.getRequiredInfoUpdates(), patch.getRequiredInfoUpdatesFields());
           if (!Objects.equals(sep31Txn.getRequiredInfoUpdates(), requiredInfoUpdates)) {
             sep31Txn.setRequiredInfoUpdates(requiredInfoUpdates);
             txnUpdated = true;

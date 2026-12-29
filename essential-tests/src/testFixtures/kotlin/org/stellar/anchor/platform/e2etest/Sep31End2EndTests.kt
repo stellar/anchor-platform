@@ -302,7 +302,7 @@ open class Sep31End2EndTests : IntegrationTestBase(TestConfig()) {
 
     for (i in 0..maxTries) {
       // Get transaction info
-      val transaction = platformApiClient.getTransaction(id)
+      val transaction = platformApiClient.getTransactionByRpc(id)
 
       val current = transaction.status
       info("Expected: $expectedStatuses. Current: $current")
