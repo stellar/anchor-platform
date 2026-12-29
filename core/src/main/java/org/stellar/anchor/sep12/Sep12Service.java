@@ -343,7 +343,7 @@ public class Sep12Service {
         // `transactionId` should be used in conjunction with customer type `type` (sep6,
         // sep31-sender, sep-31-receiver) to get the customer account and memo
         GetTransactionResponse txn =
-            platformApiClient.getTransaction(requestBase.getTransactionId());
+            platformApiClient.getTransactionByRpc(requestBase.getTransactionId());
 
         // Verify transaction ownership.
         // SEP-31 stores the muxed M-address in creator.account, while SEP-6/24 store the

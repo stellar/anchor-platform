@@ -3,14 +3,17 @@ package org.stellar.anchor.platform.service;
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
+import static org.stellar.anchor.api.rpc.method.RpcMethod.GET_TRANSACTION;
 import static org.stellar.anchor.util.Log.debugF;
 import static org.stellar.anchor.util.Log.errorEx;
+import static org.stellar.anchor.util.Log.infoF;
 
 import java.util.List;
 import java.util.Map;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.stellar.anchor.api.exception.AnchorException;
 import org.stellar.anchor.api.exception.BadRequestException;
+import org.stellar.anchor.api.exception.NotFoundException;
 import org.stellar.anchor.api.exception.rpc.InternalErrorException;
 import org.stellar.anchor.api.exception.rpc.MethodNotFoundException;
 import org.stellar.anchor.api.exception.rpc.RpcException;
@@ -54,6 +57,18 @@ public class RpcService {
                 return RpcUtil.getRpcErrorResponse(rc, ex);
               } catch (BadRequestException ex) {
                 return RpcUtil.getRpcErrorResponse(rc, ex);
+              } catch (NotFoundException ex) {
+                if (GET_TRANSACTION.toString().equals(rc.getMethod())) {
+                  // A wallet can cause this through SEP-12, so it is not a server error.
+                  infoF(
+                      "RPC request with method[{}] and id[{}]: {}",
+                      rc.getMethod(),
+                      rpcId,
+                      ex.getMessage());
+                } else {
+                  logInternalError(rc, ex);
+                }
+                return RpcUtil.getRpcErrorResponse(rc, new InternalErrorException(ex.getMessage()));
               } catch (OptimisticLockingFailureException ex) {
                 errorEx(
                     String.format(
@@ -74,15 +89,19 @@ public class RpcService {
                     ex);
                 return RpcUtil.getRpcErrorResponse(rc, new InternalErrorException(message));
               } catch (Exception ex) {
-                errorEx(
-                    String.format(
-                        "An internal error occurred while processing an RPC request with method[%s] and id[%s]",
-                        rc.getMethod(), rpcId),
-                    ex);
+                logInternalError(rc, ex);
                 return RpcUtil.getRpcErrorResponse(rc, new InternalErrorException(ex.getMessage()));
               }
             })
         .collect(toList());
+  }
+
+  private static void logInternalError(RpcRequest rpcCall, Exception ex) {
+    errorEx(
+        String.format(
+            "An internal error occurred while processing an RPC request with method[%s] and id[%s]",
+            rpcCall.getMethod(), rpcCall.getId()),
+        ex);
   }
 
   private Object processRpcCall(RpcRequest rpcCall) throws AnchorException {

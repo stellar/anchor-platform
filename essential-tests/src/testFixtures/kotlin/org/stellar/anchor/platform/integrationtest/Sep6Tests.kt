@@ -25,11 +25,9 @@ import org.stellar.anchor.api.exception.SepValidationException
 import org.stellar.anchor.api.platform.PatchTransactionRequest
 import org.stellar.anchor.api.platform.PatchTransactionsRequest
 import org.stellar.anchor.api.platform.PlatformTransactionData
-import org.stellar.anchor.api.platform.PlatformTransactionData.builder
 import org.stellar.anchor.api.rpc.RpcRequest
 import org.stellar.anchor.api.rpc.RpcResponse
 import org.stellar.anchor.api.sep.SepTransactionStatus
-import org.stellar.anchor.api.sep.SepTransactionStatus.PENDING_TRANSACTION_INFO_UPDATE
 import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerRequest
 import org.stellar.anchor.api.sep.sep38.Sep38Context
 import org.stellar.anchor.api.sep.sep38.Sep38QuoteResponse
@@ -1570,50 +1568,11 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
       .id
   }
 
-  /**
-   * Moves a SEP-6 transaction into `pending_transaction_info_update` through the deprecated
-   * Platform API `PATCH /transactions` -- the only entry path into that status for SEP-6. The
-   * transaction just created by [Sep6Client.withdraw]/[Sep6Client.deposit] may still be
-   * concurrently touched by an async event/observer, racing this PATCH into the same
-   * OptimisticLockingFailureException `TransactionService` throws as "Transaction was modified by
-   * another request. Please re-read the transaction state and retry if appropriate." -- so retry on
-   * that exact message, as `Sep31Tests.kt`'s `requestInfoUpdate` does.
-   */
   private fun requestSep6InfoUpdate(
     txId: String,
     fieldNames: List<String>,
     message: String? = null,
-  ) {
-    val request =
-      PatchTransactionsRequest.builder()
-        .records(
-          listOf(
-            PatchTransactionRequest(
-              builder()
-                .id(txId)
-                .status(PENDING_TRANSACTION_INFO_UPDATE)
-                .requiredInfoUpdates(fieldNames)
-                .requiredInfoMessage(message)
-                .build()
-            )
-          )
-        )
-        .build()
-
-    var attempt = 0
-    while (true) {
-      try {
-        platformApiClient.patchTransaction(request)
-        return
-      } catch (ex: SepException) {
-        attempt++
-        if (attempt >= 5 || ex.message?.contains("modified by another request") != true) {
-          throw ex
-        }
-        Thread.sleep(500)
-      }
-    }
-  }
+  ) = platformApiClient.requestTransactionInfoUpdate(txId, fieldNames, message = message)
 
   @Test
   fun `test sep6 PATCH transaction supplies the requested fields`() {
@@ -1835,7 +1794,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
   }
 
   @Test
-  fun `test platform PATCH refuses SEP-6 info update with nothing requested`() {
+  fun `test platform RPC refuses SEP-6 info update with nothing requested`() {
     val keyPair = SigningKeyPair(KeyPair.random())
     val jwt = authenticateWithoutMemo(keyPair)
     val client = Sep6Client(toml.getString("TRANSFER_SERVER"), jwt)
@@ -1845,9 +1804,9 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
     val before = getTransactionRaw(client, txId).getAsJsonObject("transaction")
 
     val ex = assertThrows<SepException> { requestSep6InfoUpdate(txId, emptyList()) }
-    Assertions.assertEquals(
-      "required_info_updates must not be empty when status is pending_transaction_info_update",
-      errorMessage(ex),
+    Assertions.assertTrue(
+      ex.message!!.contains("required_info_updates must not be empty"),
+      ex.message,
     )
 
     val after = getTransactionRaw(client, txId).getAsJsonObject("transaction")
@@ -1855,7 +1814,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
   }
 
   @Test
-  fun `test platform PATCH moves SEP-6 to info update and exposes what was requested`() {
+  fun `test platform RPC moves SEP-6 to info update and exposes what was requested`() {
     val keyPair = SigningKeyPair(KeyPair.random())
     val jwt = authenticateWithoutMemo(keyPair)
     val client = Sep6Client(toml.getString("TRANSFER_SERVER"), jwt)
@@ -2619,37 +2578,27 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
 
   /**
    * Sets a SEP-6 transaction directly to [status] via the deprecated Platform API PATCH
-   * (`@Deprecated // ANCHOR-641`) -- the only writer of `required_info_message` /
-   * `required_info_updates` for SEP-6 (`TransactionService.java:386-394`), and the only way to
-   * reach `pending_transaction_info_update`, `too_small`, `too_large`, and `no_market`: no RPC or
-   * business flow ever sets any of the four for SEP-6.
+   * (`@Deprecated // ANCHOR-641`) -- the only way to reach `too_small`, `too_large`, and
+   * `no_market`, which no RPC method sets.
    */
   @Suppress("DEPRECATION")
   private fun patchStatus(
     txId: String,
     status: SepTransactionStatus,
-    requiredInfoMessage: String? = null,
-    requiredInfoUpdates: List<String>? = null,
   ) {
     val request =
       PatchTransactionsRequest.builder()
         .records(
           listOf(
             PatchTransactionRequest(
-              PlatformTransactionData.builder()
-                .id(txId)
-                .status(status)
-                .requiredInfoMessage(requiredInfoMessage)
-                .requiredInfoUpdates(requiredInfoUpdates)
-                .build()
+              PlatformTransactionData.builder().id(txId).status(status).build()
             )
           )
         )
         .build()
 
     // The transaction may still be concurrently touched by an async event/observer, racing this
-    // PATCH into the same OptimisticLockingFailureException Sep31Tests.kt's `requestInfoUpdate`
-    // retries on -- same defensive pattern, applied here for the same deprecated PATCH API.
+    // PATCH into the same refusal `requestTransactionInfoUpdate` retries on.
     var attempt = 0
     while (true) {
       try {
@@ -2671,12 +2620,7 @@ class Sep6Tests : IntegrationTestBase(TestConfig()) {
     val depositId = ids[0]
     val requiredInfoMessage = "Please provide additional destination details"
 
-    patchStatus(
-      depositId,
-      SepTransactionStatus.PENDING_TRANSACTION_INFO_UPDATE,
-      requiredInfoMessage,
-      listOf("dest", "dest_extra"),
-    )
+    requestSep6InfoUpdate(depositId, listOf("dest", "dest_extra"), requiredInfoMessage)
 
     val txn = getTransactionRaw(client, depositId).getAsJsonObject("transaction")
     Assertions.assertEquals("pending_transaction_info_update", txn.get("status").asString)

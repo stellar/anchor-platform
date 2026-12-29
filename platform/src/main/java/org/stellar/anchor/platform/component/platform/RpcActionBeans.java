@@ -428,6 +428,25 @@ public class RpcActionBeans {
   }
 
   @Bean
+  RequestTransactionInfoUpdateHandler requestTransactionInfoUpdateHandler(
+      Sep6TransactionStore txn6Store,
+      Sep24TransactionStore txn24Store,
+      Sep31TransactionStore txn31Store,
+      RequestValidator requestValidator,
+      AssetService assetService,
+      EventService eventService,
+      MetricsService metricsService) {
+    return new RequestTransactionInfoUpdateHandler(
+        txn6Store,
+        txn24Store,
+        txn31Store,
+        requestValidator,
+        assetService,
+        eventService,
+        metricsService);
+  }
+
+  @Bean
   RequestTrustlineHandler requestTrustHandler(
       Sep6TransactionStore txn6Store,
       Sep24TransactionStore txn24Store,

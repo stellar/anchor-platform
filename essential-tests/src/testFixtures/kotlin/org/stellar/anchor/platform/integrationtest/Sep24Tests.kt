@@ -29,6 +29,7 @@ import org.stellar.anchor.api.exception.SepException
 import org.stellar.anchor.api.exception.SepNotAuthorizedException
 import org.stellar.anchor.api.exception.SepNotFoundException
 import org.stellar.anchor.api.exception.SepValidationException
+import org.stellar.anchor.api.exception.rpc.InvalidRequestException
 import org.stellar.anchor.api.platform.PatchTransactionsRequest
 import org.stellar.anchor.api.rpc.RpcRequest
 import org.stellar.anchor.api.rpc.RpcResponse
@@ -231,7 +232,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
   @Test
   @Order(60)
   fun `test PlatformAPI GET transaction for deposit and withdrawal`() {
-    val actualWithdrawTxn = platformApiClient.getTransaction(savedWithdrawTxn.id)
+    val actualWithdrawTxn = platformApiClient.getTransactionByRpc(savedWithdrawTxn.id)
     assertEquals(actualWithdrawTxn.id, savedWithdrawTxn.id)
     JSONAssert.assertEquals(
       expectedWithdrawTransactionResponse,
@@ -239,7 +240,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
       JSONCompareMode.LENIENT,
     )
 
-    val actualDepositTxn = platformApiClient.getTransaction(savedDepositTxn.id)
+    val actualDepositTxn = platformApiClient.getTransactionByRpc(savedDepositTxn.id)
     printResponse(actualDepositTxn)
     assertEquals(actualDepositTxn.id, savedDepositTxn.id)
     JSONAssert.assertEquals(
@@ -259,7 +260,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
     platformApiClient.patchTransaction(patch)
 
     // check if the patched transactions are as expected
-    var afterPatchWithdraw = platformApiClient.getTransaction(savedWithdrawTxn.id)
+    var afterPatchWithdraw = platformApiClient.getTransactionByRpc(savedWithdrawTxn.id)
     assertEquals(afterPatchWithdraw.id, savedWithdrawTxn.id)
     JSONAssert.assertEquals(
       expectedAfterPatchWithdraw,
@@ -267,7 +268,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
       JSONCompareMode.LENIENT,
     )
 
-    var afterPatchDeposit = platformApiClient.getTransaction(savedDepositTxn.id)
+    var afterPatchDeposit = platformApiClient.getTransactionByRpc(savedDepositTxn.id)
     assertEquals(afterPatchDeposit.id, savedDepositTxn.id)
     JSONAssert.assertEquals(
       expectedAfterPatchDeposit,
@@ -276,7 +277,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
     )
 
     // Test patch idempotency
-    afterPatchWithdraw = platformApiClient.getTransaction(savedWithdrawTxn.id)
+    afterPatchWithdraw = platformApiClient.getTransactionByRpc(savedWithdrawTxn.id)
     assertEquals(afterPatchWithdraw.id, savedWithdrawTxn.id)
     JSONAssert.assertEquals(
       expectedAfterPatchWithdraw,
@@ -284,7 +285,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
       JSONCompareMode.LENIENT,
     )
 
-    afterPatchDeposit = platformApiClient.getTransaction(savedDepositTxn.id)
+    afterPatchDeposit = platformApiClient.getTransactionByRpc(savedDepositTxn.id)
     assertEquals(afterPatchDeposit.id, savedDepositTxn.id)
     JSONAssert.assertEquals(
       expectedAfterPatchDeposit,
@@ -298,7 +299,7 @@ class Sep24Tests : IntegrationTestBase(TestConfig()) {
   fun `test GET transactions with bad ids`() {
     val badTxnIds = listOf("null", "bad id", "123", null)
     for (txnId in badTxnIds) {
-      assertThrows<SepException> { platformApiClient.getTransaction(txnId) }
+      assertThrows<InvalidRequestException> { platformApiClient.getTransactionByRpc(txnId) }
     }
   }
 
