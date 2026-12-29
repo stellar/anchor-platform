@@ -1,14 +1,27 @@
 package org.stellar.anchor.platform.integrationtest
 
+import io.ktor.http.Url
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import org.apache.hc.core5.http.HttpStatus.SC_OK
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.MethodOrderer
 import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestMethodOrder
+import org.stellar.anchor.api.callback.SendEventRequest
+import org.stellar.anchor.api.callback.SendEventRequestPayload
+import org.stellar.anchor.api.event.AnchorEvent
 import org.stellar.anchor.api.sep.sep12.Sep12PutCustomerRequest
 import org.stellar.anchor.platform.TestnetAccounts
+import org.stellar.reference.client.AnchorReferenceServerClient
+import org.stellar.reference.retryOnException
 
 @TestMethodOrder(MethodOrderer.OrderAnnotation::class)
 class Sep6PlatformApiTests : PlatformApiTests() {
+  private val anchorReferenceServerClient =
+    AnchorReferenceServerClient(Url(config.env["reference.server.url"]!!))
 
   /**
    * 1. incomplete -> notify_customer_info_updated
@@ -163,6 +176,35 @@ class Sep6PlatformApiTests : PlatformApiTests() {
     )
   }
 
+  /**
+   * Leaves the transaction to this test: the reference server reacts to the same events, and a step
+   * it takes in between makes the platform refuse the test's next RPC.
+   *
+   * The opt-out needs the transaction id, so a reaction to the creation event may already be
+   * running. The reference server handles one event at a time and answers `POST /event` once its
+   * consumer takes the event, so when an event of our own is taken that reaction has finished. The
+   * event is for the opted-out transaction, so nothing reacts to it.
+   */
+  private fun driveOnlyFromThisTest(txId: String) = runBlocking {
+    anchorReferenceServerClient.skipSep6AutoAdvance(txId)
+
+    val barrier =
+      SendEventRequest().apply {
+        id = UUID.randomUUID().toString()
+        type = AnchorEvent.Type.TRANSACTION_STATUS_CHANGED.type
+        timestamp = Instant.now().toString()
+        payload =
+          SendEventRequestPayload().apply {
+            transaction = platformApiClient.getTransactionByRpc(txId)
+          }
+      }
+    // The consumer may be busy with a payment for another class's transaction for longer than the
+    // client's read timeout.
+    retryOnException(maxAttempts = 6, delaySeconds = 1) {
+      assertEquals(SC_OK, anchorReferenceServerClient.sendEvent(barrier).code)
+    }
+  }
+
   private fun `test sep6 withdraw flow`(actionRequests: String, actionResponse: String) {
     val withdrawRequest = gson.fromJson(SEP_6_WITHDRAW_FLOW_REQUEST, HashMap::class.java)
 
@@ -174,6 +216,7 @@ class Sep6PlatformApiTests : PlatformApiTests() {
 
     @Suppress("UNCHECKED_CAST")
     val withdrawResponse = sep6Client.withdraw(withdrawRequest as HashMap<String, String>)
+    driveOnlyFromThisTest(withdrawResponse.id)
     `test flow`(withdrawResponse.id, updatedActionRequests, actionResponse)
   }
 
@@ -189,6 +232,7 @@ class Sep6PlatformApiTests : PlatformApiTests() {
     @Suppress("UNCHECKED_CAST")
     val withdrawResponse =
       sep6Client.withdraw(withdrawRequest as HashMap<String, String>, exchange = true)
+    driveOnlyFromThisTest(withdrawResponse.id)
     `test flow`(withdrawResponse.id, updatedActionRequests, actionResponse)
   }
 
@@ -203,6 +247,7 @@ class Sep6PlatformApiTests : PlatformApiTests() {
 
     @Suppress("UNCHECKED_CAST")
     val depositResponse = sep6Client.deposit(depositRequest as HashMap<String, String>)
+    driveOnlyFromThisTest(depositResponse.id)
     `test flow`(depositResponse.id, updatedActionRequests, actionResponse)
   }
 
@@ -218,6 +263,7 @@ class Sep6PlatformApiTests : PlatformApiTests() {
     @Suppress("UNCHECKED_CAST")
     val depositResponse =
       sep6Client.deposit(depositRequest as HashMap<String, String>, exchange = true)
+    driveOnlyFromThisTest(depositResponse.id)
     `test flow`(depositResponse.id, updatedActionRequests, actionResponse)
   }
 }
