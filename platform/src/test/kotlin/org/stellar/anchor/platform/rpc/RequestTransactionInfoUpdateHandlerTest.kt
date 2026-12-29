@@ -296,4 +296,22 @@ class RequestTransactionInfoUpdateHandlerTest {
       assertNothingSaved()
     }
   }
+
+  @Test
+  fun `test a user_action_required_by in the past is refused`() {
+    givenSep6()
+
+    val ex =
+      assertThrows<InvalidParamsException> {
+        handler.handle(
+          params(
+            "required_info_updates" to listOf("dest"),
+            "user_action_required_by" to Instant.now().minusSeconds(60).toString(),
+          )
+        )
+      }
+
+    assertEquals("user_action_required_by can not be in the past", ex.message)
+    assertNothingSaved()
+  }
 }
