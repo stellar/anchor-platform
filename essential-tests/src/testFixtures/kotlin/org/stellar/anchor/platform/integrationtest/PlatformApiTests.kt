@@ -8,6 +8,7 @@ import com.google.gson.reflect.TypeToken
 import org.apache.hc.core5.http.HttpStatus.SC_OK
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.MethodOrderer
 import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
@@ -314,26 +315,32 @@ abstract class PlatformApiTests : PlatformAPITestBase(TestConfig()) {
       sendRpcBatch(requests.subList(0, firstWithHash)).forEach { actual.add(it) }
     }
 
-    val payment = sendPaymentFor(platformApiClient.getTransactionByRpc(txId))
+    val waitingTxn = platformApiClient.getTransactionByRpc(txId)
+    val payment = sendPaymentFor(waitingTxn)
     val paymentValues = testPaymentValuesOf(payment)!!
     val rest =
       JsonArray().apply { requests.subList(firstWithHash, requests.size).forEach { add(it) } }
     val restRequests =
       JsonParser.parseString(injectWith(rest.toString(), paymentValues)).asJsonArray.toList()
 
-    // The payment is real, so the platform's payment observer sees it too and records it on the
-    // transaction itself (DefaultPaymentListener -> notify_onchain_funds_received). Usually this
-    // request lands first; when the observer does, this one is refused. Then the observer's
-    // record of the same payment stands in for it, and the flow goes on from there.
+    // The payment is real, so the platform's payment observer sees it too and may act on the
+    // transaction first (DefaultPaymentListener).
     val withHash = restRequests.first()
-    val withHashResponse = sendRpcBatch(listOf(withHash)).single()
-    var observerRecordedId: String? = null
-    if (withHashResponse.asJsonObject.has("error") && isNotifyOnchainFundsReceived(withHash)) {
-      if (awaitObserverRecorded(txId, payment.hash)) {
-        observerRecordedId = withHash.asJsonObject.get("id").asString
+    val sendWithHash = { sendRpcBatch(listOf(withHash)).single() }
+    val withHashResponse =
+      if (isNotifyOnchainFundsReceived(withHash)) {
+        sendFundsReceivedOrAcceptObserver(
+          hash = payment.hash,
+          statusBefore = waitingTxn.status,
+          send = sendWithHash,
+          readTransaction = { platformApiClient.getTransactionByRpc(txId) },
+        )
+      } else {
+        sendWithHash()
       }
-    }
-    if (observerRecordedId == null) actual.add(withHashResponse)
+    val observerRecordedId =
+      if (withHashResponse == null) withHash.asJsonObject.get("id").asString else null
+    withHashResponse?.let { actual.add(it) }
     if (restRequests.size > 1) {
       sendRpcBatch(restRequests.subList(1, restRequests.size)).forEach { actual.add(it) }
     }
@@ -355,17 +362,6 @@ abstract class PlatformApiTests : PlatformAPITestBase(TestConfig()) {
   private fun isNotifyOnchainFundsReceived(request: JsonElement): Boolean =
     request.asJsonObject.get("method")?.asString == "notify_onchain_funds_received"
 
-  /** Whether the payment observer records the payment with this hash on the transaction. */
-  private fun awaitObserverRecorded(txId: String, hash: String): Boolean {
-    val deadline = System.currentTimeMillis() + 30_000
-    while (System.currentTimeMillis() < deadline) {
-      val txn = platformApiClient.getTransactionByRpc(txId)
-      if (txn.stellarTransactions?.any { it.id == hash } == true) return true
-      Thread.sleep(500)
-    }
-    return false
-  }
-
   private fun sendRpcBatch(requests: List<JsonElement>): List<JsonElement> {
     val rpcRequests = requests.map { gson.fromJson(it, RpcRequest::class.java) }
     val body = platformApiClient.sendRpcRequest(rpcRequests).body?.string()
@@ -373,6 +369,14 @@ abstract class PlatformApiTests : PlatformAPITestBase(TestConfig()) {
   }
 
   private fun assertRpcResponses(expected: String, actual: String?) {
+    // JSONAssert only says that a result is missing. Report the platform's own message instead.
+    val refusals =
+      unexpectedRpcErrors(
+        JsonParser.parseString(expected).asJsonArray,
+        JsonParser.parseString(actual).asJsonArray,
+      )
+    assertTrue(refusals.isEmpty()) { refusals.joinToString("\n") }
+
     JSONAssert.assertEquals(
       expected,
       actual,
