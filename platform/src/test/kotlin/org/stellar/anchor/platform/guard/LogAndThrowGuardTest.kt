@@ -31,7 +31,15 @@ class LogAndThrowGuardTest {
 
   @Test
   fun `test every warn and error form is found`() {
-    val calls = listOf("error(m)", "Log.error(m)", "errorEx(m, e)", "warnF(m)", "Log.warnEx(e)")
+    val calls =
+      listOf(
+        "error(m)",
+        "Log.error(m)",
+        "errorEx(m, e)",
+        "warnF(m)",
+        "Log.warnEx(e)",
+        "org.stellar.anchor.util.Log.error(m)",
+      )
     calls.forEachIndexed { i, call -> write("a/src/main/java/A$i.java", "$call;\nthrow e;\n") }
     write("b/src/main/kotlin/B.kt", "logger.error(t) { \"stopped\" }\nthrow t\n")
     write("b/src/main/kotlin/C.kt", "log.warn { \"stopped\" }\n// why\nthrow t\n")

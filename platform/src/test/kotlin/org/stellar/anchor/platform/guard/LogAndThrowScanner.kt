@@ -14,7 +14,7 @@ object LogAndThrowScanner {
   const val MARKER = "log-and-throw:"
 
   private val LOG_CALL =
-    Regex("""(?<![\w.])(?:(?:[Ll]og|[Ll]ogger|LOG)\.)?(?:warn|error)(?:F|Ex)?\s*[({]""")
+    Regex("""(?<![\w.])(?:(?:\w+\.)*(?:[Ll]og|[Ll]ogger|LOG)\.)?(?:warn|error)(?:F|Ex)?\s*[({]""")
   private val THROW = Regex("""(?:;|\s|//[^\n]*\n)*throw\b""")
   private val LAMBDA = Regex("""\s*\{""")
 
