@@ -166,6 +166,22 @@ class Sep10ControllerTest {
     assertTrue(line.contains("; caused by: IOException: " + "a".repeat(253) + "...; caused by: "))
   }
 
+  // The URL in a cause repeats client_domain, which must not start a log line of its own
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test handleSepValidationException replaces line breaks and control characters`() {
+    every { Log.getLogger() } returns logger
+    val cause = IOException("fetching https://a\r\nERROR forged\u001b[31m\u0085b\u2028c")
+
+    controller.handleSepValidationException(SepException("Unable to read", cause))
+
+    assertEquals(
+      "SEP-10 request rejected: SepException: Unable to read" +
+        "; caused by: IOException: fetching https://a__ERROR forged_[31m_b_c",
+      logger.linesAt(Level.INFO).single { it.startsWith("SEP-10 request rejected: SepException") }
+    )
+  }
+
   // S10LOG-27: the GET /auth DEBUG line cuts each value at 256 characters and gives its length
   @Test
   @LockAndMockStatic([Log::class])

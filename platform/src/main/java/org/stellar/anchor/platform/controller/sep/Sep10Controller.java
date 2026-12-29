@@ -4,6 +4,7 @@ import static org.stellar.anchor.util.Log.*;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -32,6 +33,10 @@ public class Sep10Controller {
 
   /** How many levels of causes are written. */
   private static final int MAX_LOGGED_CAUSE_DEPTH = 5;
+
+  /** Characters that could start a new log line or change how a terminal shows it. */
+  private static final Pattern CONTROL_CHARACTERS =
+      Pattern.compile("[\\p{Cntrl}\\x{85}\\x{2028}\\x{2029}]");
 
   private static final String ELLIPSIS = "...";
 
@@ -108,7 +113,9 @@ public class Sep10Controller {
     describe(ex, 0, description);
     infoF(
         "SEP-10 request rejected: {}",
-        abbreviate(description.toString(), MAX_LOGGED_CAUSES_LENGTH));
+        CONTROL_CHARACTERS
+            .matcher(abbreviate(description.toString(), MAX_LOGGED_CAUSES_LENGTH))
+            .replaceAll("_"));
     return new SepExceptionResponse(ex.getMessage());
   }
 
