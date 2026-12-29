@@ -700,3 +700,32 @@ class UnreadableBodyHandlerTest {
     assertFalse(logger.allLines.any { it.contains("a".repeat(20)) })
   }
 }
+
+/** ANCHOR-779: throw sites no longer log, so the 502 entry must carry the cause by itself. */
+@ExtendWith(LockAndMockTest::class)
+class ServerErrorHandlerTest {
+  private val logger = CapturingLogger()
+
+  @Test
+  @LockAndMockStatic([Log::class, Sentry::class])
+  fun `a server error is logged once with its cause and the stack trace`() {
+    every { Log.getLogger() } returns logger
+    every { Sentry.captureException(any()) } returns SentryId.EMPTY_ID
+    val ex = ServerErrorException("unable to verify", IllegalStateException("connection reset"))
+
+    val response = SepControllerExceptionHandler().handleServerErrorException(ex)
+
+    assertEquals("unable to verify", response.error)
+    val error = logger.linesAt(Level.ERROR).single()
+    assertTrue(
+      error.contains("org.stellar.anchor.api.exception.ServerErrorException: unable to verify"),
+      error,
+    )
+    assertTrue(
+      error.contains("Caused by: java.lang.IllegalStateException: connection reset"),
+      error,
+    )
+    assertTrue(error.contains("\tat "), error)
+    verify(exactly = 1) { Sentry.captureException(ex) }
+  }
+}
