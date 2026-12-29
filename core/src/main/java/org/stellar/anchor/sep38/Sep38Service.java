@@ -154,6 +154,7 @@ public class Sep38Service {
     Sep38Context context = getPriceRequest.getContext();
 
     if (this.rateIntegration == null) {
+      // log-and-throw: the exception hides the reason from the caller.
       Log.error("rateIntegration should not be null!");
       throw new ServerErrorException("internal server error");
     }

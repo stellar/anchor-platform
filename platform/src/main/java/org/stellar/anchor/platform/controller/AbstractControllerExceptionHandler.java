@@ -166,7 +166,8 @@ public abstract class AbstractControllerExceptionHandler {
   @ResponseStatus(HttpStatus.BAD_GATEWAY)
   @ExceptionHandler({ServerErrorException.class})
   public SepExceptionResponse handleServerErrorException(Exception ex) {
-    errorF("An upstream server returns a invalid response: {}", ex);
+    // The throw sites do not log, so this entry carries the cause chain and the stack trace.
+    errorEx("An upstream server returned an invalid response.", ex);
     captureException(ex);
     return new SepExceptionResponse(ex.getMessage());
   }

@@ -34,6 +34,7 @@ public class CallbackApiEventHandler extends EventHandler {
           sendEventResponse.getMessage());
       return true;
     } catch (HttpException hex) {
+      // log-and-throw: the processor uses the status to retry or drop, and does not log it.
       errorF(
           "Callback API rejected event {} with HTTP status {}.",
           event.getId(),

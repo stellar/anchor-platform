@@ -97,8 +97,7 @@ public class ClientDomainHelper {
       if (future != null) {
         future.cancel(true);
       }
-      infoF("client_domain resolution unavailable (bounded pool saturated or timed out)");
-      throw new SepException("client_domain resolution unavailable");
+      throw new SepException("client_domain resolution unavailable", e);
     } catch (ExecutionException e) {
       Throwable cause = e.getCause();
       if (cause instanceof SepException) {
@@ -161,7 +160,6 @@ public class ClientDomainHelper {
     try {
       clientSigningKey = tryReadSigningKey(url, allowHttpRetry, client);
       if (clientSigningKey == null) {
-        infoF("SIGNING_KEY not present in 'client_domain' TOML.");
         throw new SepException("SIGNING_KEY not present in 'client_domain' TOML");
       }
 
@@ -170,15 +168,12 @@ public class ClientDomainHelper {
       KeyPair.fromAccountId(clientSigningKey);
       return clientSigningKey;
     } catch (IllegalArgumentException e) {
-      infoF("SIGNING_KEY {} is not a valid Stellar account Id.", clientSigningKey);
       throw new SepException(
           String.format("SIGNING_KEY %s is not a valid Stellar account Id.", clientSigningKey));
     } catch (IOException e) {
-      infoF("Unable to read from {}", url);
       throw new SepException("Unable to read client_domain's SIGNING_KEY", e);
     } catch (InvalidConfigException e) {
-      infoF("Invalid config: {}", e.getMessage());
-      throw new SepException(String.format("Invalid config: %s", e.getMessage()));
+      throw new SepException(String.format("Invalid config: %s", e.getMessage()), e);
     } finally {
       // Closes anything still pooled, so no socket outlives the call (ANCHOR-1598, #4144603).
       client.connectionPool().evictAll();
@@ -196,7 +191,8 @@ public class ClientDomainHelper {
           var httpUrl = url.replaceFirst("^https://", "http://");
           debugF("Fetching {}", httpUrl);
           return Sep1Helper.readSigningKey(httpUrl, client);
-        } catch (Exception ignored) {
+        } catch (Exception httpFailure) {
+          e.addSuppressed(httpFailure);
         }
       }
       throw e;

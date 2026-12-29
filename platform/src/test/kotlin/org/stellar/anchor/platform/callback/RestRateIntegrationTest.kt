@@ -160,6 +160,27 @@ class RestRateIntegrationTest {
     rateIntegration.validateRateResponse(request, rateResponseWithoutFee)
   }
 
+  @Test
+  fun `test an invalid rate request is refused with its reason`() {
+    fun refusal() =
+      assertThrows<IllegalArgumentException> { rateIntegration.validateRateRequest(request) }
+        .message
+
+    request.buyAmount = "1"
+    assertEquals(
+      "Only one of 'sell_amount' and 'buy_amount' can exist but both provided",
+      refusal(),
+    )
+    request.sellAmount = null
+    request.buyAmount = null
+    assertEquals(
+      "One of 'sell_amount' and 'buy_amount' must exist but none provided",
+      refusal(),
+    )
+    request.type = null
+    assertEquals("'type' is missing in the GET /rate request", refusal())
+  }
+
   @ParameterizedTest
   @ValueSource(strings = ["indicative", "firm"])
   fun `test bad sell and buy amounts without fee`(type: String) {

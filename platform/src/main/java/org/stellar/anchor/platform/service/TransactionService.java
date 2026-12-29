@@ -260,6 +260,7 @@ public class TransactionService {
     try {
       return doPatchTransaction(patch);
     } catch (OptimisticLockingFailureException ex) {
+      // log-and-throw: the 400 does not carry the cause, so this is its only record.
       Log.errorEx(
           String.format(
               "Concurrent modification detected while patching transaction(id=%s)",

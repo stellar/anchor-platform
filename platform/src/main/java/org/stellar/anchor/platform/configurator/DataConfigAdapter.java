@@ -1,6 +1,5 @@
 package org.stellar.anchor.platform.configurator;
 
-import static org.stellar.anchor.util.Log.error;
 import static org.stellar.anchor.util.StringHelper.isEmpty;
 
 import java.net.URLEncoder;
@@ -174,7 +173,6 @@ public class DataConfigAdapter extends SpringConfigAdapter {
         configureFlyway(config);
         break;
       default:
-        Log.errorF("Invalid config[data.type]={}", type);
         throw new InvalidConfigException(String.format("Invalid config[data.type]=%s", type));
     }
 
@@ -370,7 +368,6 @@ public class DataConfigAdapter extends SpringConfigAdapter {
   }
 
   private static void refuse(String message) throws InvalidConfigException {
-    error(message);
     throw new InvalidConfigException(message);
   }
 
@@ -396,7 +393,6 @@ public class DataConfigAdapter extends SpringConfigAdapter {
           String.format(
               "Invalid config[data.ssl_mode]=%s. It must be one of: %s.",
               config.getString("data.ssl_mode"), String.join(", ", SSL_MODES));
-      error(msg);
       throw new InvalidConfigException(msg);
     }
     if (mode.equals("verify-ca")) {
@@ -433,9 +429,8 @@ public class DataConfigAdapter extends SpringConfigAdapter {
               SecretManager.getInstance().get(PropertySecretConfig.SECRET_DATA_PASSWORD));
           DriverManager.getConnection(url, props);
         } catch (SQLException e) {
-          error(e.getMessage());
           throw new InvalidConfigException(
-              String.format("Unable to connect to database. url=%s", url));
+              List.of(String.format("Unable to connect to database. url=%s", url)), e);
         }
         break;
     }
@@ -453,14 +448,12 @@ public class DataConfigAdapter extends SpringConfigAdapter {
           String msg =
               PropertySecretConfig.SECRET_DATA_USERNAME
                   + " is not set. Please provide the datasource username.";
-          error(msg);
           throw new InvalidConfigException(msg);
         }
         if (isEmpty(SecretManager.getInstance().get(PropertySecretConfig.SECRET_DATA_PASSWORD))) {
           String msg =
               PropertySecretConfig.SECRET_DATA_PASSWORD
                   + " is not set. Please provide the datasource username.";
-          error(msg);
           throw new InvalidConfigException(msg);
         }
         break;

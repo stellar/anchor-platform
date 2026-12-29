@@ -291,13 +291,11 @@ public class KafkaSession implements EventService.Session {
     if (isEmpty(secret(SECRET_EVENTS_QUEUE_KAFKA_USERNAME))) {
       String msg =
           SECRET_EVENTS_QUEUE_KAFKA_USERNAME + " is not set. Please provide the Kafka username.";
-      Log.error(msg);
       throw new InvalidConfigException(msg);
     }
     if (isEmpty(secret(SECRET_EVENTS_QUEUE_KAFKA_PASSWORD))) {
       String msg =
           SECRET_EVENTS_QUEUE_KAFKA_PASSWORD + " is not set. Please provide the Kafka password.";
-      Log.error(msg);
       throw new InvalidConfigException(msg);
     }
 

@@ -207,7 +207,6 @@ public class SimpleInteractiveUrlConstructor extends InteractiveUrlConstructor {
         } catch (NotFoundException e) {
           existing = null;
         } catch (Exception e) {
-          Log.warnEx(e);
           throw new ServerErrorException("unable to verify customer ownership", e);
         }
 
@@ -253,7 +252,6 @@ public class SimpleInteractiveUrlConstructor extends InteractiveUrlConstructor {
                         .type(FORWARD_KYC_CUSTOMER_TYPE)
                         .build());
           } catch (Exception e) {
-            Log.warnEx(e);
             throw new ServerErrorException("unable to verify customer ownership", e);
           }
           if (callbackCustomer == null || !forwarded.getId().equals(callbackCustomer.getId())) {

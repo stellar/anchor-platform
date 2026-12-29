@@ -131,7 +131,8 @@ public class Horizon implements LedgerClient {
       if (code != null && code == 404) {
         throw new AccountNotFoundException(account);
       }
-      // Log the upstream status for diagnosability, but keep it out of the exception message:
+      // log-and-throw: log the upstream status for diagnosability, but keep it out of the exception
+      // message:
       // this exception is surfaced to unauthenticated SEP-10 callers via
       // Sep10Service.fetchAccount(), and the WAF/CDN/proxy status code in front of Horizon is
       // an internal infrastructure detail that shouldn't leak into that response.
@@ -156,6 +157,7 @@ public class Horizon implements LedgerClient {
         debug("Transaction not found: " + txnHash);
         return null;
       }
+      // log-and-throw: the exception does not carry the upstream status and body.
       errorF("Error getting transaction: {}. Code: {}, body: {}", txnHash, code, brex.getBody());
       throw new LedgerException("Error getting transaction: " + txnHash, brex);
     } catch (NetworkException nex) {

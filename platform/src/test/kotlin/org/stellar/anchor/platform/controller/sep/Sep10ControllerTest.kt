@@ -3,6 +3,8 @@ package org.stellar.anchor.platform.controller.sep
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.io.IOException
+import java.net.ConnectException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.event.Level
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
+import org.stellar.anchor.api.exception.SepException
 import org.stellar.anchor.api.exception.SepValidationException
 import org.stellar.anchor.api.sep.SepExceptionResponse
 import org.stellar.anchor.api.sep.sep10.ValidationRequest
@@ -123,6 +126,60 @@ class Sep10ControllerTest {
     assertEquals(rejectedPrefix + "null", rejectedLines().single())
     assertTrue(logger.linesAt(Level.ERROR).isEmpty())
     assertNull(response.error)
+  }
+
+  // ANCHOR-779: nothing below logs why a client_domain fetch failed, so the line has the causes
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test handleSepValidationException logs the causes and suppressed failures in one line`() {
+    every { Log.getLogger() } returns logger
+    val https = IOException("fetching https://wallet.test", ConnectException("Connection refused"))
+    https.addSuppressed(IOException("fetching http://wallet.test"))
+
+    val response = controller.handleSepValidationException(SepException("Unable to read", https))
+
+    assertEquals(
+      "SEP-10 request rejected: SepException: Unable to read" +
+        "; caused by: IOException: fetching https://wallet.test" +
+        "; caused by: ConnectException: Connection refused" +
+        " (suppressed: IOException: fetching http://wallet.test)",
+      logger.linesAt(Level.INFO).single { it.startsWith("SEP-10 request rejected: SepException") }
+    )
+    assertTrue(logger.linesAt(Level.ERROR).isEmpty())
+    assertEquals("Unable to read", response.error)
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test handleSepValidationException bounds a long or circular chain of causes`() {
+    every { Log.getLogger() } returns logger
+    val first = IOException("a".repeat(100_000))
+    val second = IOException("b".repeat(100_000), first)
+    first.initCause(second)
+    repeat(50) { first.addSuppressed(IOException("s".repeat(100_000))) }
+
+    controller.handleSepValidationException(SepException("Unable to read", first))
+
+    val line =
+      logger.linesAt(Level.INFO).single { it.startsWith("SEP-10 request rejected: SepException") }
+    assertEquals("SEP-10 request rejected: ".length + 2048, line.length)
+    assertTrue(line.contains("; caused by: IOException: " + "a".repeat(253) + "...; caused by: "))
+  }
+
+  // The URL in a cause repeats client_domain, which must not start a log line of its own
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test handleSepValidationException replaces line breaks and control characters`() {
+    every { Log.getLogger() } returns logger
+    val cause = IOException("fetching https://a\r\nERROR forged\u001b[31m\u0085b\u2028c")
+
+    controller.handleSepValidationException(SepException("Unable to read", cause))
+
+    assertEquals(
+      "SEP-10 request rejected: SepException: Unable to read" +
+        "; caused by: IOException: fetching https://a__ERROR forged_[31m_b_c",
+      logger.linesAt(Level.INFO).single { it.startsWith("SEP-10 request rejected: SepException") }
+    )
   }
 
   // S10LOG-27: the GET /auth DEBUG line cuts each value at 256 characters and gives its length

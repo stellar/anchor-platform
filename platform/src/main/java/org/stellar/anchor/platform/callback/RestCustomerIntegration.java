@@ -80,6 +80,7 @@ public class RestCustomerIntegration implements CustomerIntegration {
       }
 
       if (getCustomerResponse.getStatus() == null) {
+        // log-and-throw: the exception hides from the caller which field is missing.
         Log.error("GET {callbackAPI}/customer response is missing the status field");
         throw new ServerErrorException(
             "internal server error: result from Anchor backend is invalid");

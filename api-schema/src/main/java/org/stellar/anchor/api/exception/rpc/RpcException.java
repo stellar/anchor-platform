@@ -14,4 +14,9 @@ public class RpcException extends AnchorException {
     super(message);
     this.errorCode = errorCode;
   }
+
+  public RpcException(RpcErrorCode errorCode, String message, Exception cause) {
+    super(message, cause);
+    this.errorCode = errorCode;
+  }
 }

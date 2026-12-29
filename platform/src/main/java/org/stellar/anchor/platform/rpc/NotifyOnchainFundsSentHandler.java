@@ -8,7 +8,6 @@ import static org.stellar.anchor.api.sep.SepTransactionStatus.PENDING_ANCHOR;
 import static org.stellar.anchor.api.sep.SepTransactionStatus.PENDING_STELLAR;
 import static org.stellar.anchor.platform.utils.LedgerPaymentMatcher.requirePayment;
 import static org.stellar.anchor.platform.utils.PaymentHelper.addStellarTransaction;
-import static org.stellar.anchor.util.Log.errorEx;
 
 import com.google.common.collect.ImmutableSet;
 import java.time.Instant;
@@ -135,11 +134,11 @@ public class NotifyOnchainFundsSentHandler
       requirePayment(sacToAssetMapper, ledgerTxn, expectedPayout(txn));
       addStellarTransaction(sacToAssetMapper, ledgerTxn, txn);
     } catch (LedgerException ex) {
-      errorEx(String.format("Failed to retrieve stellar transaction by ID[%s]", stellarTxnId), ex);
       throw new InternalErrorException(
           String.format(
               "Failed to retrieve Stellar transaction by ID[%s]: %s",
-              stellarTxnId, ex.getMessage()));
+              stellarTxnId, ex.getMessage()),
+          ex);
     }
 
     txn.setTransferReceivedAt(transferReceivedAt);

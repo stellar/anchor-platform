@@ -2,17 +2,21 @@ package org.stellar.anchor.util
 
 import com.sun.net.httpserver.HttpServer
 import io.mockk.every
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -230,6 +234,25 @@ class ClientDomainHelperTest {
   }
 
   @Test
+  @LockAndMockStatic([Sep1Helper::class])
+  fun `test a failed http retry is kept with the https failure`() {
+    val httpsFailure = IOException("https failed")
+    val httpFailure = IOException("http failed")
+    every { Sep1Helper.readSigningKey(any(), any()) } answers
+      {
+        throw if (firstArg<String>().startsWith("https://")) httpsFailure else httpFailure
+      }
+
+    val ex =
+      assertThrows(SepException::class.java) {
+        ClientDomainHelper.fetchSigningKeyFromClientDomain("8.8.8.8", true)
+      }
+
+    assertSame(httpsFailure, ex.cause)
+    assertEquals(listOf(httpFailure), httpsFailure.suppressed.toList())
+  }
+
+  @Test
   fun `test fetchSigningKeyFromClientDomain does not leak the attempted URL on failure`() {
     val domain = "this-domain-does-not-exist-xyz123.invalid"
     val ex =
@@ -272,6 +295,7 @@ class ClientDomainHelperTest {
           ClientDomainHelper.fetchSigningKeyFromClientDomainBounded("8.8.8.8", false)
         }
       assertEquals("client_domain resolution unavailable", ex.message)
+      assertInstanceOf(RejectedExecutionException::class.java, ex.cause)
       val elapsedMs = System.currentTimeMillis() - start
       assertTrue(elapsedMs < 2_500, "expected fast rejection, took ${elapsedMs}ms")
     } finally {

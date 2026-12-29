@@ -4,6 +4,7 @@ import static org.stellar.anchor.util.Log.*;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -26,6 +27,16 @@ public class Sep10Controller {
 
   /** Longest exception message written to the log for a rejected request. */
   private static final int MAX_LOGGED_MESSAGE_LENGTH = 256;
+
+  /** Longest text written for a rejected request, with its causes. */
+  private static final int MAX_LOGGED_CAUSES_LENGTH = 2048;
+
+  /** How many levels of causes are written. */
+  private static final int MAX_LOGGED_CAUSE_DEPTH = 5;
+
+  /** Characters that could start a new log line or change how a terminal shows it. */
+  private static final Pattern CONTROL_CHARACTERS =
+      Pattern.compile("[\\p{Cntrl}\\x{85}\\x{2028}\\x{2029}]");
 
   private static final String ELLIPSIS = "...";
 
@@ -96,11 +107,15 @@ public class Sep10Controller {
   })
   @ResponseStatus(value = HttpStatus.BAD_REQUEST)
   public SepExceptionResponse handleSepValidationException(Exception ex) {
-    // A client error needs no stack trace; the message can repeat a request value, so cut it
+    // A client error needs no stack trace; the message can repeat a request value, so cut it. The
+    // causes are the only record of why a client_domain could not be read.
+    StringBuilder description = new StringBuilder();
+    describe(ex, 0, description);
     infoF(
-        "SEP-10 request rejected: {}: {}",
-        ex.getClass().getSimpleName(),
-        abbreviate(ex.getMessage(), MAX_LOGGED_MESSAGE_LENGTH));
+        "SEP-10 request rejected: {}",
+        CONTROL_CHARACTERS
+            .matcher(abbreviate(description.toString(), MAX_LOGGED_CAUSES_LENGTH))
+            .replaceAll("_"));
     return new SepExceptionResponse(ex.getMessage());
   }
 
@@ -127,6 +142,28 @@ public class Sep10Controller {
   public SepExceptionResponse handleRestClientException(RestClientException ex) {
     errorEx(ex);
     return new SepExceptionResponse(ex.getMessage());
+  }
+
+  /** Appends the class and message of an exception, of its causes and of its suppressed ones. */
+  private static void describe(Throwable ex, int depth, StringBuilder out) {
+    out.append(ex.getClass().getSimpleName())
+        .append(": ")
+        .append(abbreviate(ex.getMessage(), MAX_LOGGED_MESSAGE_LENGTH));
+    if (depth == MAX_LOGGED_CAUSE_DEPTH) {
+      return;
+    }
+    if (ex.getCause() != null) {
+      out.append("; caused by: ");
+      describe(ex.getCause(), depth + 1, out);
+    }
+    for (Throwable suppressed : ex.getSuppressed()) {
+      if (out.length() > MAX_LOGGED_CAUSES_LENGTH) {
+        return;
+      }
+      out.append(" (suppressed: ");
+      describe(suppressed, depth + 1, out);
+      out.append(")");
+    }
   }
 
   private static String abbreviate(String message, int max) {

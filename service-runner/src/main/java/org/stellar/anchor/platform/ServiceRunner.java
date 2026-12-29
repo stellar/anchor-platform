@@ -112,23 +112,13 @@ public class ServiceRunner {
   }
 
   public static void startKotlinReferenceServer(Map<String, String> envMap, boolean wait) {
-    try {
-      info("Starting Kotlin reference server...");
-      ReferenceServerStartKt.start(envMap, wait);
-    } catch (Exception e) {
-      errorEx("Error starting reference server", e);
-      throw e;
-    }
+    info("Starting Kotlin reference server...");
+    ReferenceServerStartKt.start(envMap, wait);
   }
 
   public static void startWalletServer(Map<String, String> envMap, boolean wait) {
-    try {
-      info("Starting wallet server...");
-      WalletServerStartKt.start(envMap, wait);
-    } catch (Exception e) {
-      errorEx("Error starting wallet server", e);
-      throw e;
-    }
+    info("Starting wallet server...");
+    WalletServerStartKt.start(envMap, wait);
   }
 
   public static void startTestProfileRunner() {

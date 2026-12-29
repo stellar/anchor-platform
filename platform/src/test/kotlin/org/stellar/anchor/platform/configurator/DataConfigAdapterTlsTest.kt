@@ -20,6 +20,7 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -205,6 +206,7 @@ class DataConfigAdapterTlsTest {
         }
 
       assertTrue(failure.message!!.contains("Unable to connect"), failure.message)
+      assertInstanceOf(SQLException::class.java, failure.cause)
       assertTrue(db.failedHandshakesReach(1), "the stand-in was never asked for a handshake")
       assertEquals(listOf<String>(), db.passwords.toList())
     }

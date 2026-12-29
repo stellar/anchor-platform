@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -957,18 +958,43 @@ class Sep12ServiceTest {
   }
 
   @Test
+  @LockAndMockStatic([Log::class])
   fun `test put customer fails closed when the pre-check callback lookup errors`() {
     // A callback outage must abort before the mutating PUT, not be treated as "no existing
     // customer" and let the write through.
-    every { customerIntegration.getCustomer(any()) } throws RuntimeException("callback unavailable")
+    val outage = RuntimeException("callback unavailable")
+    every { customerIntegration.getCustomer(any()) } throws outage
 
     val request = Sep12PutCustomerRequest.builder().account(TEST_ACCOUNT).firstName("Jane").build()
     val jwtToken = createJwtToken(TEST_ACCOUNT)
 
     val ex: AnchorException = assertThrows { sep12Service.putCustomer(jwtToken, request) }
     assertInstanceOf(ServerErrorException::class.java, ex)
+    // The exception handler logs the cause, so the service does not.
+    assertSame(outage, ex.cause)
+    verify(exactly = 0) { Log.warnEx(any()) }
     verify(exactly = 0) { customerIntegration.putCustomer(any()) }
     verify(exactly = 0) { customerIdOwnerStore.verifyOrClaim(any(), any(), any()) }
+  }
+
+  @Test
+  @LockAndMockStatic([Log::class])
+  fun `test put customer keeps the cause when the lookup after the PUT errors`() {
+    val outage = RuntimeException("callback unavailable")
+    every { customerIdOwnerStore.isClaimed("new-id") } returns false
+    every { customerIntegration.putCustomer(any()) } returns
+      PutCustomerResponse.builder().id("new-id").status(Sep12Status.ACCEPTED.name).build()
+    every { customerIntegration.getCustomer(any()) } returns
+      GetCustomerResponse.builder().build() andThenThrows
+      outage
+
+    val request = Sep12PutCustomerRequest.builder().account(TEST_ACCOUNT).firstName("Jane").build()
+
+    val ex: ServerErrorException = assertThrows {
+      sep12Service.putCustomer(createJwtToken(TEST_ACCOUNT), request)
+    }
+    assertSame(outage, ex.cause)
+    verify(exactly = 0) { Log.warnEx(any()) }
   }
 
   @Test
