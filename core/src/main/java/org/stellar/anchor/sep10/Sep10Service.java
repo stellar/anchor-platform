@@ -201,7 +201,6 @@ public class Sep10Service implements ISep10Service {
       trace("challengeResponse:", challengeResponse);
       return challengeResponse;
     } catch (InvalidSep10ChallengeException ex) {
-      warnEx(ex);
       throw new SepException("Failed to create the sep-10 challenge.", ex);
     }
   }

@@ -39,9 +39,6 @@ class SepHelper(cfg: Config) {
 
     if (resp.status != HttpStatusCode.OK) {
       val respBody = resp.bodyAsText()
-
-      log.error { "Unexpected status code on patch transaction. Response body: $respBody" }
-
       throw Exception(respBody)
     }
   }
@@ -61,7 +58,6 @@ class SepHelper(cfg: Config) {
       resp.status != HttpStatusCode.OK ||
         gson.fromJson<List<RpcResponse>>(respBody, rpcResponseType)[0].error != null
     ) {
-      log.error { "Unexpected error on rpc request. Response body: $respBody" }
       throw Exception(respBody)
     }
   }

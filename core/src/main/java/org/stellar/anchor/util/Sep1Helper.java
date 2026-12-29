@@ -29,12 +29,10 @@ public class Sep1Helper {
     } catch (IOException e) {
       String obfuscatedMessage =
           String.format("An error occurred while fetching the TOML from %s", url);
-      Log.errorEx(obfuscatedMessage, e);
       throw new IOException(obfuscatedMessage, e);
     } catch (InvalidConfigException e) {
       String obfuscatedMessage =
           String.format("An error occurred while parsing the TOML from %s", url);
-      Log.errorEx(obfuscatedMessage, e);
       throw new InvalidConfigException(List.of(obfuscatedMessage), e);
     }
   }
@@ -54,12 +52,10 @@ public class Sep1Helper {
     } catch (IOException e) {
       String obfuscatedMessage =
           String.format("An error occurred while fetching the TOML from %s", url);
-      Log.errorEx(obfuscatedMessage, e);
       throw new IOException(obfuscatedMessage, e);
     } catch (InvalidConfigException e) {
       String obfuscatedMessage =
           String.format("An error occurred while parsing the TOML from %s", url);
-      Log.errorEx(obfuscatedMessage, e);
       throw new InvalidConfigException(List.of(obfuscatedMessage), e);
     }
   }
@@ -172,13 +168,15 @@ public class Sep1Helper {
   public static TomlContent parse(String tomlString) throws InvalidConfigException {
     try {
       return new TomlContent(tomlString);
+    } catch (InvalidConfigException e) {
+      throw e;
     } catch (Throwable e) {
       // Obfuscate the message and rethrow. Caught as Throwable because toml4j can raise
       // StackOverflowError on pathologically nested inline tables/arrays, not just Exception.
       String obfuscatedMessage = "Failed to parse TOML content. Invalid Config.";
-      Log.error(e.toString()); // Log the parsing exception
-      throw new InvalidConfigException(
-          obfuscatedMessage); // Preserve the original exception as the cause
+      // log-and-throw: the exception hides the parser's reason, so this is its only record.
+      Log.error(e.toString());
+      throw new InvalidConfigException(obfuscatedMessage);
     }
   }
 
@@ -193,9 +191,9 @@ public class Sep1Helper {
         // Obfuscate the message and rethrow. Caught as Throwable because toml4j can raise
         // StackOverflowError on pathologically nested inline tables/arrays, not just Exception.
         String obfuscatedMessage = "Failed to parse TOML content. Invalid Config.";
-        Log.error(e.toString()); // Log the parsing exception
-        throw new InvalidConfigException(
-            obfuscatedMessage); // Preserve the original exception as the cause
+        // log-and-throw: the exception hides the parser's reason, so this is its only record.
+        Log.error(e.toString());
+        throw new InvalidConfigException(obfuscatedMessage);
       }
     }
 

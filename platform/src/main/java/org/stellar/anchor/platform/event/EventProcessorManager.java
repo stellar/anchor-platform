@@ -99,7 +99,6 @@ public class EventProcessorManager {
               CLIENT_STATUS_CALLBACK_EVENT_PROCESSOR_NAME_PREFIX
                   + String.join(",", ((NonCustodialClient) clientConfig).getDomains());
         } else {
-          errorF("Unknown client type: {}", clientConfig.getClass().getName());
           throw new InternalServerErrorException(
               "Unknown client type: " + clientConfig.getClass().getName());
         }

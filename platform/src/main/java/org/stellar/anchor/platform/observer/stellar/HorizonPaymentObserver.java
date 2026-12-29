@@ -197,13 +197,7 @@ public class HorizonPaymentObserver extends AbstractPaymentObserver {
    * @throws NetworkException if the root resource cannot be fetched.
    */
   void verifyCursorWithinRetention(long storedCursor) {
-    Long elderLedger;
-    try {
-      elderLedger = horizon.getServer().root().execute().getHistoryElderLedger();
-    } catch (NetworkException e) {
-      Log.errorEx("Error fetching the Horizon root resource.", e);
-      throw e;
-    }
+    Long elderLedger = horizon.getServer().root().execute().getHistoryElderLedger();
     if (elderLedger == null) {
       warn(
           "The Horizon root resource has no history_elder_ledger. Cannot verify the stored cursor.");
@@ -220,23 +214,17 @@ public class HorizonPaymentObserver extends AbstractPaymentObserver {
   }
 
   String fetchLatestCursorFromHorizon() {
-    // Fetch the latest cursor from the stellar network
-    Page<OperationResponse> pageOpResponse;
-    try {
-      infoF("Fetching the latest payments records. (limit={})", MIN_RESULTS);
-      pageOpResponse =
-          horizon
-              .getServer()
-              .payments()
-              .order(RequestBuilder.Order.DESC)
-              .limit(MIN_RESULTS)
-              .execute();
-    } catch (NetworkException e) {
-      // Never fall back to a null cursor: the stream would start from the oldest ledger. The
-      // exception sends the observer to STREAM_ERROR, where the status watcher retries.
-      Log.errorEx("Error fetching the latest /payments result.", e);
-      throw e;
-    }
+    // Fetch the latest cursor from the stellar network. On a failure, never fall back to a null
+    // cursor: the stream would start from the oldest ledger. The exception is logged by the caller
+    // and sends the observer to STREAM_ERROR, where the status watcher retries.
+    infoF("Fetching the latest payments records. (limit={})", MIN_RESULTS);
+    Page<OperationResponse> pageOpResponse =
+        horizon
+            .getServer()
+            .payments()
+            .order(RequestBuilder.Order.DESC)
+            .limit(MIN_RESULTS)
+            .execute();
 
     if (pageOpResponse == null
         || pageOpResponse.getRecords() == null

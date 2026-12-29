@@ -7,6 +7,7 @@ import io.mockk.impl.annotations.MockK
 import java.math.BigInteger
 import java.time.Instant
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -222,13 +223,16 @@ class NotifyOnchainFundsSentHandlerTest {
     every { txn24Store.findByTransactionId(TX_ID) } returns txn24
     every { txn31Store.findByTransactionId(any()) } returns null
     every { txn24Store.save(capture(sep24TxnCapture)) } returns null
-    every { horizon.getTransaction(any()) } throws LedgerException("Invalid stellar transaction")
+    val ledgerFailure = LedgerException("Invalid stellar transaction")
+    every { horizon.getTransaction(any()) } throws ledgerFailure
 
     val ex = assertThrows<InternalErrorException> { handler.handle(request) }
     assertEquals(
       "Failed to retrieve Stellar transaction by ID[stellarTxId]: Invalid stellar transaction",
       ex.message
     )
+    // RpcService logs the exception, so the ledger failure must be in it.
+    assertSame(ledgerFailure, ex.cause)
 
     verify(exactly = 0) { txn6Store.save(any()) }
     verify(exactly = 0) { txn24Store.save(any()) }

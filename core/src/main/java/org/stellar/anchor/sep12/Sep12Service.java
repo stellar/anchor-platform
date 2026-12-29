@@ -129,7 +129,6 @@ public class Sep12Service {
       } catch (NotFoundException e) {
         existing = null;
       } catch (Exception e) {
-        Log.warnEx(e);
         throw new ServerErrorException("unable to verify customer ownership", e);
       }
 
@@ -171,7 +170,6 @@ public class Sep12Service {
                       .type(request.getType())
                       .build());
         } catch (Exception e) {
-          Log.warnEx(e);
           throw new ServerErrorException("unable to verify customer ownership", e);
         }
         if (callbackCustomer == null || !updatedCustomer.getId().equals(callbackCustomer.getId())) {
@@ -418,6 +416,7 @@ public class Sep12Service {
         } catch (SepNotAuthorizedException e) {
           throw e;
         } catch (Exception e) {
+          // log-and-throw: the 403 does not carry the cause, so this is its only record.
           Log.warnEx(e);
           throw new SepNotAuthorizedException(ERR_CUSTOMER_ID_NOT_AUTHORIZED);
         }
@@ -521,7 +520,6 @@ public class Sep12Service {
       MemoHelper.makeMemo(memo, memoType);
     } catch (Exception e) {
       infoF("Invalid memo (length {}) for memo_type ({})", memo.length(), memoType);
-      Log.warnEx(e);
       throw new SepValidationException("Invalid 'memo' for 'memo_type'");
     }
   }

@@ -60,8 +60,7 @@ public class Sep1Service implements ISep1Service {
     } catch (SepException sepEx) {
       throw sepEx;
     } catch (Exception e) {
-      Log.error("Failed to read stellar.toml", e);
-      throw new SepException("Unable to read SEP-1 value");
+      throw new SepException("Unable to read SEP-1 value", e);
     }
   }
 

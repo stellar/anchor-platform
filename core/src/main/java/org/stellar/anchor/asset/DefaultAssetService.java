@@ -81,7 +81,6 @@ public class DefaultAssetService implements AssetService {
           throw new InvalidConfigException(ex.getMessage());
         }
       default:
-        Log.infoF("assets type {} is not supported", assetsConfig.getType());
         throw new InvalidConfigException(
             String.format("assets type %s is not supported", assetsConfig.getType()));
     }

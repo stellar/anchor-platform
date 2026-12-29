@@ -6,6 +6,7 @@ import io.mockk.*
 import io.mockk.impl.annotations.MockK
 import org.junit.jupiter.api.*
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.stellar.anchor.api.exception.SepException
 import org.stellar.anchor.config.Sep1Config
 import org.stellar.anchor.config.Sep1Config.TomlType.*
@@ -36,18 +37,22 @@ internal class Sep1ServiceTest {
     every { sep1Config.value } returns "toml content"
     val sep1Service = spyk(Sep1Service(sep1Config))
     every { sep1Config.type } returns FILE
-    every { sep1Service.readTomlFromFile(any()) } throws Exception("readTomlFromFile failed")
+    val fileFailure = Exception("readTomlFromFile failed")
+    every { sep1Service.readTomlFromFile(any()) } throws fileFailure
 
     // When, Then
     var ex = assertThrows<SepException> { sep1Service.toml }
     assertEquals("Unable to read SEP-1 value", ex.message)
+    assertSame(fileFailure, ex.cause)
 
     // Given
-    every { sep1Service.readTomlFromURL(any()) } throws Exception("readTomlFromURL failed")
+    val urlFailure = Exception("readTomlFromURL failed")
+    every { sep1Service.readTomlFromURL(any()) } throws urlFailure
     every { sep1Config.type } returns URL
     // When, Then
     ex = assertThrows<SepException> { sep1Service.toml }
     assertEquals("Unable to read SEP-1 value", ex.message)
+    assertSame(urlFailure, ex.cause)
   }
 
   @Test

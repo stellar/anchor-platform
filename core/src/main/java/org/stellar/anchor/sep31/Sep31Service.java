@@ -521,12 +521,6 @@ public class Sep31Service {
     boolean feeInSellAsset = amountInAsset.equals(feeResponse.getAsset());
     boolean feeInBuyAsset = amountOutAsset.equals(feeResponse.getAsset());
     if (!feeInSellAsset && !feeInBuyAsset) {
-      infoF(
-          "Fee asset ({}) from /rate response matches neither the sell asset ({}) nor the buy "
-              + "asset ({})",
-          feeResponse.getAsset(),
-          amountInAsset,
-          amountOutAsset);
       throw new ServerErrorException(
           String.format(
               "Fee asset [%s] must match either the sell asset [%s] or the buy asset [%s]",
