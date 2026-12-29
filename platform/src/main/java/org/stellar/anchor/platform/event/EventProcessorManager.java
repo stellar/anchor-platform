@@ -21,6 +21,7 @@ import org.stellar.anchor.event.EventService;
 import org.stellar.anchor.event.EventService.EventQueue;
 import org.stellar.anchor.platform.config.CallbackApiConfig;
 import org.stellar.anchor.platform.config.EventProcessorConfig;
+import org.stellar.anchor.platform.data.JdbcSep12CallbackStatusStore;
 import org.stellar.anchor.sep24.Sep24TransactionStore;
 import org.stellar.anchor.sep31.Sep31TransactionStore;
 import org.stellar.anchor.sep6.Sep6TransactionStore;
@@ -41,6 +42,7 @@ public class EventProcessorManager {
   private final Sep31TransactionStore sep31TransactionStore;
   private final MoreInfoUrlConstructor sep6MoreInfoUrlConstructor;
   private final MoreInfoUrlConstructor sep24MoreInfoUrlConstructor;
+  private final JdbcSep12CallbackStatusStore sep12CallbackStatusStore;
   private final List<EventProcessor> processors = new ArrayList<>();
 
   public EventProcessorManager(
@@ -54,7 +56,8 @@ public class EventProcessorManager {
       Sep24TransactionStore sep24TransactionStore,
       Sep31TransactionStore sep31TransactionStore,
       MoreInfoUrlConstructor sep6MoreInfoUrlConstructor,
-      MoreInfoUrlConstructor sep24MoreInfoUrlConstructor) {
+      MoreInfoUrlConstructor sep24MoreInfoUrlConstructor,
+      JdbcSep12CallbackStatusStore sep12CallbackStatusStore) {
     this.secretConfig = secretConfig;
     this.eventProcessorConfig = eventProcessorConfig;
     this.callbackApiConfig = callbackApiConfig;
@@ -66,6 +69,7 @@ public class EventProcessorManager {
     this.sep31TransactionStore = sep31TransactionStore;
     this.sep6MoreInfoUrlConstructor = sep6MoreInfoUrlConstructor;
     this.sep24MoreInfoUrlConstructor = sep24MoreInfoUrlConstructor;
+    this.sep12CallbackStatusStore = sep12CallbackStatusStore;
   }
 
   @PostConstruct
@@ -113,7 +117,8 @@ public class EventProcessorManager {
                     clientConfig,
                     assetService,
                     sep6MoreInfoUrlConstructor,
-                    sep24MoreInfoUrlConstructor)));
+                    sep24MoreInfoUrlConstructor,
+                    sep12CallbackStatusStore)));
       }
     }
 

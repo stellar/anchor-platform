@@ -3,6 +3,7 @@ package org.stellar.anchor.platform.event;
 import static org.stellar.anchor.sep24.Sep24Helper.fromTxn;
 import static org.stellar.anchor.util.Log.debugF;
 import static org.stellar.anchor.util.Log.errorF;
+import static org.stellar.anchor.util.Log.warnF;
 import static org.stellar.anchor.util.NetUtil.getDomainFromURL;
 import static org.stellar.anchor.util.OkHttpUtil.buildJsonRequestBody;
 import static org.stellar.anchor.util.StringHelper.json;
@@ -67,19 +68,22 @@ public class ClientStatusCallbackHandler extends EventHandler {
   private final AssetService assetService;
   private final MoreInfoUrlConstructor sep6MoreInfoUrlConstructor;
   private final MoreInfoUrlConstructor sep24MoreInfoUrlConstructor;
+  private final JdbcSep12CallbackStatusStore sep12CallbackStatusStore;
 
   public ClientStatusCallbackHandler(
       SecretConfig secretConfig,
       ClientConfig clientConfig,
       AssetService assetService,
       MoreInfoUrlConstructor sep6MoreInfoUrlConstructor,
-      MoreInfoUrlConstructor sep24MoreInfoUrlConstructor) {
+      MoreInfoUrlConstructor sep24MoreInfoUrlConstructor,
+      JdbcSep12CallbackStatusStore sep12CallbackStatusStore) {
     super();
     this.secretConfig = secretConfig;
     this.clientConfig = clientConfig;
     this.assetService = assetService;
     this.sep6MoreInfoUrlConstructor = sep6MoreInfoUrlConstructor;
     this.sep24MoreInfoUrlConstructor = sep24MoreInfoUrlConstructor;
+    this.sep12CallbackStatusStore = sep12CallbackStatusStore;
   }
 
   @Override
@@ -123,6 +127,13 @@ public class ClientStatusCallbackHandler extends EventHandler {
     }
 
     if (request != null) {
+      if (!mustDeliver(event)) {
+        debugF(
+            "Skipping event id={}: its customer status was already delivered to client {}",
+            event.getId(),
+            clientConfig.getName());
+        return true;
+      }
       try (Response response = httpClient.newCall(request).execute()) {
         debugF("Sending event: {} to client status api: {}", redactedJson(event), request.url());
         if (response.code() < 200 || response.code() >= 300) {
@@ -130,9 +141,49 @@ public class ClientStatusCallbackHandler extends EventHandler {
           return false;
         }
       }
+      recordCustomerStatus(event);
     }
 
     return true;
+  }
+
+  /**
+   * One status change can publish several customer events: PUT /customer publishes one, and so does
+   * the notify_customer_info_updated RPC the anchor calls while handling that PUT. SEP-12 calls the
+   * wallet when the status changes, so a status equal to the last delivered one is not sent again.
+   * If the store fails, the callback is sent: a duplicate is better than a lost status.
+   */
+  private boolean mustDeliver(AnchorEvent event) {
+    if (!hasCustomerStatus(event)) return true;
+    try {
+      return sep12CallbackStatusStore.beginDelivery(
+          clientConfig.getName(),
+          event.getCustomer().getId(),
+          event.getCustomer().getStatus().name());
+    } catch (RuntimeException ex) {
+      warnF("Failed to check the last SEP-12 status for event {}: {}", event.getId(), ex);
+      return true;
+    }
+  }
+
+  private void recordCustomerStatus(AnchorEvent event) {
+    if (!hasCustomerStatus(event)) return;
+    try {
+      sep12CallbackStatusStore.recordDelivered(
+          clientConfig.getName(),
+          event.getCustomer().getId(),
+          event.getCustomer().getStatus().name());
+    } catch (RuntimeException ex) {
+      // The callback was delivered, so the event is done: failing here would send it again.
+      warnF("Failed to record the SEP-12 status of event {}: {}", event.getId(), ex);
+    }
+  }
+
+  private static boolean hasCustomerStatus(AnchorEvent event) {
+    return event.getTransaction() == null
+        && event.getCustomer() != null
+        && event.getCustomer().getId() != null
+        && event.getCustomer().getStatus() != null;
   }
 
   @SneakyThrows

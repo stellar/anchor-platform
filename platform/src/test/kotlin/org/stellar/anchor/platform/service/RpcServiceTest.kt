@@ -3,27 +3,33 @@ package org.stellar.anchor.platform.service
 import io.mockk.MockKAnnotations
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
+import io.mockk.mockk
 import io.mockk.verify
 import kotlin.test.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.skyscreamer.jsonassert.JSONAssert
 import org.skyscreamer.jsonassert.JSONCompareMode
 import org.springframework.dao.OptimisticLockingFailureException
 import org.stellar.anchor.LockAndMockStatic
 import org.stellar.anchor.LockAndMockTest
 import org.stellar.anchor.api.exception.BadRequestException
+import org.stellar.anchor.api.exception.NotFoundException
 import org.stellar.anchor.api.platform.GetTransactionResponse
 import org.stellar.anchor.api.rpc.RpcRequest
 import org.stellar.anchor.api.rpc.method.NotifyInteractiveFlowCompletedRequest
+import org.stellar.anchor.api.rpc.method.RpcMethod
 import org.stellar.anchor.api.rpc.method.RpcMethod.NOTIFY_INTERACTIVE_FLOW_COMPLETED
 import org.stellar.anchor.platform.config.RpcConfig
 import org.stellar.anchor.platform.rpc.RpcMethodHandler
 import org.stellar.anchor.platform.utils.RpcUtil
 import org.stellar.anchor.platform.utils.RpcUtil.JSON_RPC_VERSION
 import org.stellar.anchor.util.GsonUtils
+import org.stellar.anchor.util.Log
 
 @ExtendWith(LockAndMockTest::class)
 class RpcServiceTest {
@@ -313,6 +319,41 @@ class RpcServiceTest {
     JSONAssert.assertEquals(expectedResponse, gson.toJson(response), JSONCompareMode.STRICT)
 
     verify(exactly = 0) { rpcMethodHandler.handle(any()) }
+  }
+
+  @ParameterizedTest
+  @CsvSource("get_transaction, 0, 1", "notify_onchain_funds_received, 1, 0")
+  @LockAndMockStatic([Log::class])
+  fun `test only get_transaction answers a not found error without an error log`(
+    method: String,
+    errorLogs: Int,
+    infoLogs: Int,
+  ) {
+    val rpcRequest =
+      RpcRequest.builder()
+        .method(method)
+        .jsonrpc(JSON_RPC_VERSION)
+        .id(RPC_ID)
+        .params(RPC_PARAMS)
+        .build()
+    every { rpcConfig.batchSizeLimit } returns BATCH_SIZE_LIMIT
+    val handler = mockk<RpcMethodHandler<*>>()
+    every { handler.rpcMethod } returns RpcMethod.from(method)
+    every { handler.handle(any()) } throws NotFoundException(ERROR_MSG)
+
+    val response = RpcService(listOf(handler), rpcConfig).handle(listOf(rpcRequest))
+
+    JSONAssert.assertEquals(
+      """[{"jsonrpc": "2.0", "error": {"code": -32603, "message": "Error message"}, "id": 1}]""",
+      gson.toJson(response),
+      JSONCompareMode.STRICT,
+    )
+    verify(exactly = errorLogs) {
+      Log.errorEx(match<String> { it.contains("RPC request") }, any<NotFoundException>())
+    }
+    verify(exactly = infoLogs) {
+      Log.infoF("RPC request with method[{}] and id[{}]: {}", method, RPC_ID, ERROR_MSG)
+    }
   }
 
   @Test

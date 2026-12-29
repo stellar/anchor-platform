@@ -59,6 +59,11 @@ public class DataBeans {
   }
 
   @Bean
+  JdbcSep12CallbackStatusStore sep12CallbackStatusStore(JdbcSep12CallbackStatusRepo repo) {
+    return new JdbcSep12CallbackStatusStore(repo, Clock.systemUTC());
+  }
+
+  @Bean
   JdbcStellarPaymentStreamerCursorStore stellarPaymentStreamerCursorStore(
       PaymentStreamerCursorRepo paymentStreamerCursorRepo) {
     return new JdbcStellarPaymentStreamerCursorStore(paymentStreamerCursorRepo);

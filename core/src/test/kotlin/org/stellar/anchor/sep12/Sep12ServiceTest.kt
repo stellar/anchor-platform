@@ -281,7 +281,7 @@ class Sep12ServiceTest {
             .build()
         )
         .build()
-    every { platformApiClient.getTransaction(any()) } returns transaction
+    every { platformApiClient.getTransactionByRpc(any()) } returns transaction
 
     val request = Sep12GetCustomerRequest.builder().transactionId(TEST_TRANSACTION_ID).build()
     val jwtToken = createJwtToken(TEST_ACCOUNT)
@@ -313,7 +313,7 @@ class Sep12ServiceTest {
 
     assertInstanceOf(SepNotAuthorizedException::class.java, ex)
     assertEquals("The transaction specified does not exist", ex.message)
-    verify(exactly = 0) { platformApiClient.getTransaction(any()) }
+    verify(exactly = 0) { platformApiClient.getTransactionByRpc(any()) }
   }
 
   @Test
@@ -326,7 +326,7 @@ class Sep12ServiceTest {
             .build()
         )
         .build()
-    every { platformApiClient.getTransaction(any()) } returns transaction
+    every { platformApiClient.getTransactionByRpc(any()) } returns transaction
 
     val request = Sep12GetCustomerRequest.builder().transactionId(TEST_TRANSACTION_ID).build()
     val jwtToken = createJwtToken(TEST_ACCOUNT)
@@ -346,7 +346,7 @@ class Sep12ServiceTest {
             .build()
         )
         .build()
-    every { platformApiClient.getTransaction(any()) } returns transaction
+    every { platformApiClient.getTransactionByRpc(any()) } returns transaction
 
     val request = Sep12GetCustomerRequest.builder().transactionId(TEST_TRANSACTION_ID).build()
     val jwtToken = createJwtToken(TEST_ACCOUNT)
@@ -364,7 +364,7 @@ class Sep12ServiceTest {
           Customers.builder().receiver(StellarId.builder().id("victim-customer-id").build()).build()
         )
         .build()
-    every { platformApiClient.getTransaction(any()) } returns transaction
+    every { platformApiClient.getTransactionByRpc(any()) } returns transaction
     every { customerIdOwnerStore.isClaimed("victim-customer-id") } returns true
     every { customerIdOwnerStore.verify("victim-customer-id", TEST_ACCOUNT, null, true) } returns
       false
@@ -397,7 +397,7 @@ class Sep12ServiceTest {
             .build()
         )
         .build()
-    every { platformApiClient.getTransaction(any()) } returns transaction
+    every { platformApiClient.getTransactionByRpc(any()) } returns transaction
     every { customerIdOwnerStore.isClaimed("receiver-under-other-memo") } returns true
     every {
       customerIdOwnerStore.verify("receiver-under-other-memo", TEST_ACCOUNT, TEST_MEMO, true)
@@ -444,7 +444,7 @@ class Sep12ServiceTest {
     val customers =
       if (role == "sep31-receiver") Customers.builder().receiver(customer).build()
       else Customers.builder().sender(customer).build()
-    every { platformApiClient.getTransaction(any()) } returns
+    every { platformApiClient.getTransactionByRpc(any()) } returns
       GetTransactionResponse.builder()
         .creator(StellarId.builder().account(creatorAccount).memo(creatorMemo).build())
         .customers(customers)
@@ -716,7 +716,7 @@ class Sep12ServiceTest {
     every { customerIntegration.putCustomer(capture(callbackApiPutRequestSlot)) } returns
       mockCallbackApiPutCustomerResponse
     every { eventSession.publish(capture(kycUpdateEventSlot)) } returns Unit
-    every { platformApiClient.getTransaction(any()) } returns
+    every { platformApiClient.getTransactionByRpc(any()) } returns
       GetTransactionResponse.builder()
         .creator(StellarId.builder().account(TEST_ACCOUNT).build())
         .customers(
