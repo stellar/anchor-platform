@@ -38,25 +38,26 @@ class RpcFlowSupportTests {
     }
 
   private var sent = 0
+  private var read = 0
 
-  /** Answers the requests with [responses] in order, then keeps giving the last one. */
+  /** Answers with [responses] and [transactions] in order, then keeps giving the last one. */
   private fun send(
     vararg responses: JsonElement,
-    transaction: GetTransactionResponse,
+    transactions: List<GetTransactionResponse>,
     timeoutMillis: Long = 5_000,
   ): JsonElement? =
     sendFundsReceivedOrAcceptObserver(
       hash = hash,
       statusBefore = PENDING_USR_TRANSFER_START,
       send = { responses[minOf(sent++, responses.size - 1)] },
-      readTransaction = { transaction },
+      readTransaction = { transactions[minOf(read++, transactions.size - 1)] },
       timeoutMillis = timeoutMillis,
       pollMillis = 1,
     )
 
   @Test
   fun `an accepted request is sent once`() {
-    val response = send(accepted, transaction = transaction(PENDING_ANCHOR, hash))
+    val response = send(accepted, transactions = listOf(transaction(PENDING_ANCHOR, hash)))
 
     assertEquals(accepted, response)
     assertEquals(1, sent)
@@ -66,7 +67,7 @@ class RpcFlowSupportTests {
   fun `a version conflict is sent again even when the observer recorded the hash`() {
     val underpaid = transaction(PENDING_USR_TRANSFER_START, hash)
 
-    val response = send(conflict, conflict, accepted, transaction = underpaid)
+    val response = send(conflict, conflict, accepted, transactions = listOf(underpaid))
 
     assertEquals(accepted, response)
     assertEquals(3, sent)
@@ -74,7 +75,8 @@ class RpcFlowSupportTests {
 
   @Test
   fun `the observer stands in when it recorded the hash and moved the status`() {
-    val response = send(conflict, wrongStatus, transaction = transaction(PENDING_ANCHOR, hash))
+    val response =
+      send(conflict, wrongStatus, transactions = listOf(transaction(PENDING_ANCHOR, hash)))
 
     assertNull(response)
     assertEquals(2, sent)
@@ -84,21 +86,37 @@ class RpcFlowSupportTests {
   fun `a recorded hash with the status unchanged does not stand in for the request`() {
     val underpaid = transaction(PENDING_USR_TRANSFER_START, hash)
 
-    assertEquals(wrongStatus, send(wrongStatus, transaction = underpaid, timeoutMillis = 50))
+    assertEquals(
+      wrongStatus,
+      send(wrongStatus, transactions = listOf(underpaid), timeoutMillis = 50)
+    )
   }
 
   @Test
   fun `a moved status without the hash does not stand in for the request`() {
     val moved = transaction(PENDING_ANCHOR, "b".repeat(64))
 
-    assertEquals(wrongStatus, send(wrongStatus, transaction = moved, timeoutMillis = 50))
+    assertEquals(wrongStatus, send(wrongStatus, transactions = listOf(moved), timeoutMillis = 50))
   }
 
   @Test
-  fun `a conflict that never clears returns the last refusal`() {
+  fun `the observer stands in when it moves the status after the refusal`() {
+    val before = transaction(PENDING_USR_TRANSFER_START)
+
+    val response =
+      send(wrongStatus, transactions = listOf(before, before, transaction(PENDING_ANCHOR, hash)))
+
+    assertNull(response)
+    assertEquals(3, read)
+  }
+
+  @Test
+  fun `a request still refused at the end of the wait returns the last refusal`() {
     val underpaid = transaction(PENDING_USR_TRANSFER_START, hash)
 
-    assertEquals(conflict, send(conflict, transaction = underpaid, timeoutMillis = 50))
+    val response = send(conflict, wrongStatus, transactions = listOf(underpaid), timeoutMillis = 50)
+
+    assertEquals(wrongStatus, response)
   }
 
   @Test

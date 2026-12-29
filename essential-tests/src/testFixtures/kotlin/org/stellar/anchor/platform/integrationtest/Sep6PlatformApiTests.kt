@@ -35,6 +35,9 @@ class Sep6PlatformApiTests : PlatformApiTests() {
   @Test
   @Order(10)
   fun `SEP-6 deposit complete full with trust flow`() {
+    // The first step expects a customer with missing fields. Other classes complete the customer of
+    // this same wallet account, so start from a new one.
+    sep12Client.deleteCustomer(clientWalletAccount)
     `test sep6 deposit flow`(
       SEP_6_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_REQUESTS,
       SEP_6_DEPOSIT_COMPLETE_FULL_WITH_TRUST_FLOW_ACTION_RESPONSES,
