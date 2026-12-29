@@ -26,6 +26,9 @@ public enum RpcMethod {
   @SerializedName("request_trust")
   REQUEST_TRUST("request_trust"),
 
+  @SerializedName("request_transaction_info_update")
+  REQUEST_TRANSACTION_INFO_UPDATE("request_transaction_info_update"),
+
   @SerializedName("notify_trust_set")
   NOTIFY_TRUST_SET("notify_trust_set"),
 
