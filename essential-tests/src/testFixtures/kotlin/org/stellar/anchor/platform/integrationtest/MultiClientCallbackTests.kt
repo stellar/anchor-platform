@@ -8,7 +8,6 @@ import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.*
 import org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS
-import org.stellar.anchor.api.platform.PatchTransactionsRequest
 import org.stellar.anchor.api.sep.sep24.Sep24GetTransactionResponse
 import org.stellar.anchor.apiclient.PlatformApiClient
 import org.stellar.anchor.auth.AuthHelper
@@ -71,7 +70,7 @@ class MultiClientCallbackTests : IntegrationTestBase(TestConfig()) {
           )
       val txnId = response.id
 
-      platformApiClient.patchTransaction(buildPatchRequest(txnId))
+      platformApiClient.notifyTransactionError(txnId, "error set by MultiClientCallbackTests")
 
       val callbacks =
         walletServerClient.pollTransactionCallbacks(
@@ -90,27 +89,6 @@ class MultiClientCallbackTests : IntegrationTestBase(TestConfig()) {
         )
         .isEqualTo(0)
     }
-
-  private fun buildPatchRequest(txnId: String): PatchTransactionsRequest =
-    GsonUtils.getInstance()
-      .fromJson(
-        """
-        {
-          "records": [{
-            "transaction": {
-              "id": "$txnId",
-              "status": "completed",
-              "amount_in":  {"amount": "10", "asset": "stellar:USDC:$USDC_ISSUER"},
-              "amount_out": {"amount": "10", "asset": "iso4217:USD"},
-              "fee_details": {"total": "1",  "asset": "stellar:USDC:$USDC_ISSUER"},
-              "message": "completed by MultiClientCallbackTests"
-            }
-          }]
-        }
-        """
-          .trimIndent(),
-        PatchTransactionsRequest::class.java,
-      )
 
   companion object {
     private const val CIRCLE_WALLET_PORT = 19091

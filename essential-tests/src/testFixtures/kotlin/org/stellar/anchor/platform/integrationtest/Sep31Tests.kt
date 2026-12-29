@@ -439,7 +439,7 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
     pageSize: Int? = null,
     pageNumber: Int? = null
   ): GetTransactionsResponse {
-    return platformApiClient.getTransactions(
+    return platformApiClient.getTransactionsByRpc(
       TransactionsSeps.SEP_31,
       orderBy,
       order,
@@ -496,52 +496,18 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
     )
   }
 
-  // The transaction just created by createTx() may still be concurrently touched by an async
-  // event/observer, racing this PATCH into the same OptimisticLockingFailureException
-  // TransactionService throws as "Transaction was modified by another request. Please re-read
-  // the transaction state and retry if appropriate." — so retry on that exact message.
   private fun requestInfoUpdate(
     txId: String,
     vararg fieldNames: String,
     fieldMetadata: Map<String, AssetInfo.Field>? = null
-  ) {
-    val request =
-      PatchTransactionsRequest.builder()
-        .records(
-          listOf(
-            PatchTransactionRequest(
-              builder()
-                .id(txId)
-                .status(PENDING_TRANSACTION_INFO_UPDATE)
-                .requiredInfoUpdates(fieldNames.toList())
-                .requiredInfoUpdatesFields(fieldMetadata)
-                .build()
-            )
-          )
-        )
-        .build()
-
-    var attempt = 0
-    while (true) {
-      try {
-        platformApiClient.patchTransaction(request)
-        return
-      } catch (ex: SepException) {
-        attempt++
-        if (attempt >= 5 || ex.message?.contains("modified by another request") != true) {
-          throw ex
-        }
-        Thread.sleep(500)
-      }
-    }
-  }
+  ) = platformApiClient.requestTransactionInfoUpdate(txId, fieldNames.toList(), fieldMetadata)
 
   @Test
   fun `test PATCH sep31 transactions endpoint updates a requested field`() {
     val (senderCustomer, receiverCustomer) = mkCustomers()
     val postTxResponse = createTx(senderCustomer, receiverCustomer)
 
-    // Simulate the business server requesting corrected info via the internal Platform API.
+    // Simulate the business server requesting corrected info via the Platform API.
     requestInfoUpdate(postTxResponse.id, "receiver_account_number")
 
     // Submit the corrected field via the real SEP-31 PATCH /transactions/{id} endpoint.
@@ -656,7 +622,10 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
     val posted = postWithFields(fields)
 
     assertFalse(posted.id.isNullOrBlank())
-    assertEquals(PENDING_RECEIVER.status, platformApiClient.getTransaction(posted.id).status.status)
+    assertEquals(
+      PENDING_RECEIVER.status,
+      platformApiClient.getTransactionByRpc(posted.id).status.status
+    )
   }
 
   @Test
@@ -666,7 +635,7 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
     val posted = postWithFields(fields)
 
     assertFalse(posted.id.isNullOrBlank())
-    assertEquals(fields, platformApiClient.getTransaction(posted.id).fields)
+    assertEquals(fields, platformApiClient.getTransactionByRpc(posted.id).fields)
   }
 
   @Test
@@ -676,7 +645,7 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
     val posted = postWithFields(fields)
 
     assertFalse(posted.id.isNullOrBlank())
-    assertEquals(fields, platformApiClient.getTransaction(posted.id).fields)
+    assertEquals(fields, platformApiClient.getTransactionByRpc(posted.id).fields)
   }
 
   @Test
@@ -685,7 +654,7 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
 
     val posted = postWithFields(fields)
 
-    val stored = platformApiClient.getTransaction(posted.id).fields
+    val stored = platformApiClient.getTransactionByRpc(posted.id).fields
     assertEquals(fields.keys, stored.keys)
     fields.forEach { (name, value) -> assertEquals(value, stored[name], name) }
   }
@@ -734,7 +703,7 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
 
     val posted = postWithFields(fields)
 
-    assertEquals(fields, platformApiClient.getTransaction(posted.id).fields)
+    assertEquals(fields, platformApiClient.getTransactionByRpc(posted.id).fields)
   }
 
   @Test
@@ -748,7 +717,7 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
 
     val posted = postWithFields(fields)
 
-    assertEquals(fields, platformApiClient.getTransaction(posted.id).fields)
+    assertEquals(fields, platformApiClient.getTransactionByRpc(posted.id).fields)
   }
 
   @Test
@@ -804,7 +773,7 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
       )
 
     assertEquals(PENDING_RECEIVER.status, patched.transaction.status)
-    val stored = platformApiClient.getTransaction(posted.id).fields
+    val stored = platformApiClient.getTransactionByRpc(posted.id).fields
     assertEquals(longValue, stored["receiver_account_number"])
     // The merge keeps the fields the PATCH did not mention.
     assertEquals("r0123", stored["receiver_routing_number"])
@@ -827,7 +796,7 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
 
     requestInfoUpdate(posted.id, *requested.keys.toTypedArray(), fieldMetadata = requested)
 
-    val stored = platformApiClient.getTransaction(posted.id).requiredInfoUpdatesFields
+    val stored = platformApiClient.getTransactionByRpc(posted.id).requiredInfoUpdatesFields
     assertEquals(requested.keys, stored.keys)
     requested.forEach { (name, expected) ->
       assertEquals(expected.description, stored[name]!!.description, "$name description")
@@ -956,22 +925,22 @@ class Sep31Tests : IntegrationTestBase(TestConfig()) {
     patchRetryingOnConflict(patch)
 
     // check if the patched transactions are as expected
-    var afterPatch = platformApiClient.getTransaction(txId)
+    var afterPatch = platformApiClient.getTransactionByRpc(txId)
     assertEquals(afterPatch.id, txId)
     JSONAssert.assertEquals(expectedAfterPatch, json(afterPatch), LENIENT)
 
     // Test patch idempotency
-    afterPatch = platformApiClient.getTransaction(txId)
+    afterPatch = platformApiClient.getTransactionByRpc(txId)
     assertEquals(afterPatch.id, txId)
     JSONAssert.assertEquals(expectedAfterPatch, json(afterPatch), LENIENT)
   }
 
   private fun awaitStatus(txId: String, status: SepTransactionStatus) {
     val deadline = System.currentTimeMillis() + 60_000
-    var current = platformApiClient.getTransaction(txId).status
+    var current = platformApiClient.getTransactionByRpc(txId).status
     while (current != status && System.currentTimeMillis() < deadline) {
       Thread.sleep(250)
-      current = platformApiClient.getTransaction(txId).status
+      current = platformApiClient.getTransactionByRpc(txId).status
     }
     assertEquals(status, current, "transaction $txId did not reach ${status.status} in 60 s")
   }
