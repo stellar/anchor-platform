@@ -140,6 +140,7 @@ val essentialSuites =
         "integrationtest.Sep6Tests",
         "integrationtest.Sep6PlatformApiTests",
         "integrationtest.AnchorReferenceServerClientRequestTests",
+        "integrationtest.RpcFlowSupportTests",
         "e2etest.Sep6End2EndTest",
       ),
     "Sep24" to
